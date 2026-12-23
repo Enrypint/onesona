@@ -1,0 +1,95 @@
+# Onesona
+
+Your own avatar in games that were never made for it. You build it once and wear it in all of them.
+
+![Pip, the sample avatar, next to a player with a normal skin in Minecraft](docs/images/minecraft.jpg)
+
+Onesona turns a VRM or GLB model into one `.sona` file. A mod for each game loads that file and puts the avatar on your
+character. When you change the avatar, it changes in every game. The mods, the editor and the file format are called Sona.
+
+> Inspired by [DigitalHeaven](https://pitr.dev/project/digitalheaven) by PITR and Molten. This is a separate open-source
+> project: it is not affiliated with them and contains none of their code or art.
+
+## Games
+
+| Game | How it works | State |
+|---|---|---|
+| [Minecraft Java](games/minecraft) | Fabric mod | works in 26.4.1 |
+| [Garry's Mod](games/garrysmod) | converts to a player model | in testing |
+| [Project Zomboid](games/project-zomboid) | Java mod for Build 42 | in testing |
+| [Schedule I](games/schedule-one) | MelonLoader mod | in testing |
+| [Megabonk](games/megabonk) | BepInEx mod | in testing |
+| [BONELAB](games/bonelab) | MelonLoader mod | in testing |
+| [POSTAL 2](games/postal2) | converts to game packages | in testing |
+| [Deadlock](games/deadlock) | replaces a hero with a `.vpk` | works |
+
+*In testing* means that the mod is finished and its parts are tested, but nobody has played with it yet. The README in each
+folder says how to install it and what does not work.
+
+## What it does
+
+- Copies the game's movements to your avatar and keeps the avatar's own proportions
+- Moves ears, tails, hair and scarves with spring physics
+- Switches clothes, colours, props and faces from a menu or a wheel
+- Reacts to damage, fire, sleep and death with faces and sounds
+- Lets one game differ from the others, for example with a prop in another place
+- Shows your avatar to other players through a [relay](docs/multiplayer.md) that anyone can run
+
+![The wheel in Minecraft, trying on a red jacket](docs/images/wheel.jpg)
+
+A converted avatar can do less than this. The game's README says what.
+
+## Make an avatar
+
+[Sona Studio](studio) is an editor that runs in the browser. Drop in a model, set it up, try it, save the file. Nothing is
+uploaded. To run it you need [Node.js](https://nodejs.org) 22.12 or newer and [Rust](https://rustup.rs) 1.91 or newer.
+
+![Sona Studio with the sample avatar](docs/images/studio.jpg)
+
+```sh
+rustup target add wasm32-unknown-unknown
+cd studio
+npm install
+npm run dev
+```
+
+Pip is the sample avatar. It uses every feature, so [its folder](avatars/pip) is a good place to start from.
+
+![Pip in four outfits](docs/images/pip.jpg)
+
+Without the editor, `new` starts a folder with the model and its settings, and `build` packs the folder into a `.sona` file:
+
+```sh
+cargo run -p sona-cli -- new model.vrm my-avatar
+cargo run -p sona-cli -- build my-avatar
+```
+
+The settings are one short JSON file, described in [Avatar format](docs/avatar-format.md).
+
+## Wear it
+
+1. Get the mod for your game from the [downloads](https://github.com/Enrypint/onesona/releases). Its README says how to
+   install it.
+2. Put a `.sona` file into the avatars folder, such as `pip.sona` from the downloads: `%APPDATA%\Sona\avatars` on Windows, `~/.local/share/Sona/avatars` on
+   Linux, `~/Library/Application Support/Sona/avatars` on macOS.
+3. Choose the avatar in the game's Sona menu. The other games remember the choice.
+
+## How it is built
+
+One Rust library knows everything about avatars: loading, posing, physics, outfits, sound and network. A mod only tells it
+where the character's bones are and draws the triangles that come back.
+
+- [Architecture](docs/architecture.md)
+- [Adding a game](docs/adding-a-game.md)
+
+```sh
+cargo test --all-features              # everything written in Rust
+cargo build --release -p sona-native   # the library that the mods load
+```
+
+On Linux, both need the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
+
+## Licence
+
+[MIT](LICENSE). Pip, the sample avatar, is [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The games belong to their
+owners, who have nothing to do with this project.
