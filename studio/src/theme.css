@@ -1,0 +1,163 @@
+/* Neutral greys, so that the interface does not change how an avatar's colours look.
+   Yellow is only for what is selected and what to press next. */
+:root {
+  color-scheme: light dark;
+  --stage: light-dark(#d4d4d4, #3b3b3b);
+  --stage-line: light-dark(#b9b9b9, #505050);
+  --panel: light-dark(#f3f3f3, #232323);
+  --field: light-dark(#ffffff, #313131);
+  --hover: light-dark(#e4e4e4, #2f2f2f);
+  --fill: light-dark(#d2d2d2, #4b4b4b);
+  --line: light-dark(#d0d0d0, #383838);
+  --text: light-dark(#1b1b1b, #e8e8e8);
+  --dim: light-dark(#5e5e5e, #a3a3a3);
+  --faint: light-dark(#a0a0a0, #6b6b6b);
+  --bad: light-dark(#b3261e, #ff8a75);
+  --accent: #ffd21f;
+  --on-accent: #171400;
+
+  --small: 11px;
+  --body: 12px;
+  --title: 13px;
+  --display: 20px;
+  --row: 24px;
+  --pad: 10px;
+
+  font: 400 var(--body) / 16px 'Commissioner Variable', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+  background: var(--panel);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+  user-select: none;
+}
+
+p,
+ul,
+h1,
+h2 {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  white-space: nowrap;
+  cursor: default;
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+  &:disabled {
+    color: var(--faint);
+  }
+  &[aria-pressed='true'] {
+    background: var(--fill);
+    color: var(--text);
+  }
+  &.icon {
+    color: var(--dim);
+    justify-content: center;
+    flex: none;
+    width: 22px;
+    padding: 0;
+  }
+  &.primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  &.primary:hover {
+    background: light-dark(#f2c400, #ffdf5c);
+    color: var(--on-accent);
+  }
+}
+
+input {
+  width: 100%;
+  height: 22px;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line);
+  user-select: text;
+
+  &::placeholder {
+    color: var(--faint);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
+}
+
+/* A bar in the margin: the chosen game has its own value here. */
+.changed::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  width: 4px;
+  height: 14px;
+  background: currentColor;
+}
+
+.popup {
+  position: fixed;
+  margin: 0;
+  border: 1px solid var(--faint);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* A text button at the end of a row lines its text up with the column. */
+.last {
+  margin-right: -8px;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid var(--panel);
+  background: var(--fill);
+}

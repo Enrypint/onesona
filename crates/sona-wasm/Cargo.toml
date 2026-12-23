@@ -1,0 +1,17 @@
+[package]
+name = "sona-wasm"
+description = "The engine for the browser, used by Sona Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+glam = "0.34.4"
+js-sys = "0.3.107"
+serde_json = "1.0.157"
+sona = { path = "../sona" }
+wasm-bindgen = "0.2.130"
