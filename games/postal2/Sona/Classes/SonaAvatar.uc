@@ -40,13 +40,13 @@ var array<int> SpringMesh;             // Ears and tails.
 var array<name> SpringBone;
 var array<float> SpringShare;
 
-// The arms for a weapon mesh. Unknown weapons get the most common arms.
-function int FindArms(Mesh Weapon)
+// The arms, or the leg, for the mesh of a weapon.
+function int FindArms(Mesh Weapon, int Otherwise)
 {
 	local int i;
 
 	for (i = 0; i < Weapons.Length; i++)
 		if (Right(string(Weapon), Len(Weapons[i])) ~= Weapons[i])
 			return WeaponArms[i];
-	return 0;
+	return Otherwise;
 }

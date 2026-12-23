@@ -10,7 +10,7 @@ use sona_native::settings::Settings;
 use crate::face;
 use crate::fit::Fit;
 use crate::game::{Game, Weapons, is_limb};
-use crate::geometry::{Cut, Cutter, Piece};
+use crate::geometry::{Cut, Cutter, Piece, heaviest};
 use crate::package::{Ref, Value, Writer};
 use crate::skeletal::{Bone, Place, rotation, write_mesh};
 use crate::{sound, surface};
@@ -22,6 +22,9 @@ const HEAD_OFFSET: Vec3 = Vec3::new(-0.8, -2.0, 0.0);
 const HEAD_ROTATION: [i32; 3] = [0, -16384, 16384];
 /// The game's own scale (Head.uc).
 const UNITS_PER_METER: f32 = 80.0;
+/// How large the hands before the eyes are, measured like `hand_size`. The game's own have 3.0 with every weapon, and paws
+/// may be a little larger. Whole arms get this thickness, because thick sleeves would cover the view.
+const HAND_SIZE: f32 = 3.75;
 /// The bone of the arms that takes the place of the weapon's first bone. It must not have the name of an animated bone.
 const ARMS_ROOT: &str = "SonaRoot";
 
@@ -67,7 +70,7 @@ pub fn convert(package: &Package, game: &Game, settings: &Settings) -> Result<Co
     let mut shapes = chosen.clone();
     shapes.extend(face::shapes(model).filter(|shape| !chosen.contains(shape)));
 
-    let fit = Fit::new(model, &game.body);
+    let fit = Fit::new(model, &game.body, f32::INFINITY);
     let cutter = Cutter { avatar: &avatar, fit: &fit, shapes: &shapes };
     let mut movers = Movers::default();
 
@@ -171,7 +174,8 @@ pub fn convert(package: &Package, game: &Game, settings: &Settings) -> Result<Co
 /// Arms, or a leg, that hang from the first bone of a weapon and follow the weapon's own animations.
 fn cut_arms(avatar: &Avatar, rig: &Weapons, shapes: &[usize]) -> Result<Piece> {
     let skeleton = &rig.skeleton;
-    let fit = Fit::new(&avatar.model, skeleton);
+    let hand = if rig.is_foot { None } else { hand_size(avatar) };
+    let fit = Fit::new(&avatar.model, skeleton, hand.map_or(f32::INFINITY, |hand| HAND_SIZE / hand));
     let place = skeleton.place.matrix();
     let size = place.determinant().abs().cbrt();
     let to_arms = (rigid(place * skeleton.bones[0].rest) * Mat4::from_scale(Vec3::splat(size))).inverse();
@@ -192,6 +196,29 @@ fn cut_arms(avatar: &Avatar, rig: &Weapons, shapes: &[usize]) -> Result<Piece> {
     let cutter = Cutter { avatar, fit: &fit, shapes };
     let cut = if rig.is_foot { Cut::Leg } else { Cut::Arms };
     cutter.cut(cut, bones, |bone| number[fit.bones[bone]], Place { scale: Vec3::splat(size), ..Place::NONE }, to_arms)
+}
+
+/// The usual distance of a hand's skin from the line between wrist and knuckles, without anything it holds.
+fn hand_size(avatar: &Avatar) -> Option<f32> {
+    use HumanBone::*;
+    let model = &avatar.model;
+    let (mut sum, mut count) = (0.0, 0);
+    for (hand, knuckle) in [(LeftHand, LeftMiddleProximal), (RightHand, RightMiddleProximal)] {
+        let Some(hand) = model.human[hand] else { continue };
+        let at = |bone: usize| model.bones[bone].rest.w_axis.truncate();
+        let from = model.human[knuckle].or(model.bones[hand].parent)?;
+        let along = (at(from) - at(hand)).try_normalize()?;
+        for (part, _) in model.parts.iter().zip(&avatar.optional).filter(|(_, optional)| !**optional) {
+            for &vertex in &model.indices[part.range()] {
+                if heaviest(model, vertex) == hand {
+                    let offset = model.vertices[vertex as usize].position - at(hand);
+                    sum += offset.reject_from_normalized(along).length_squared();
+                    count += 1;
+                }
+            }
+        }
+    }
+    (count > 0).then(|| (sum / count as f32).sqrt())
 }
 
 impl Movers {

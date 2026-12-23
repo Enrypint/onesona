@@ -156,6 +156,19 @@ impl Skeleton {
         r.ints()
     }
 
+    /// The bones that the mesh's own animation set moves, if the set is in the same package.
+    pub fn animated_bones(&self, package: &Package) -> Option<Vec<String>> {
+        let set = self.animation.as_ref()?.rsplit('.').next()?;
+        let mut r = package.object(package.of_class("MeshAnimation").find(|animation| animation.name == set)?).ok()?;
+        r.skip(4).ok()?;
+        let mut names = Vec::new();
+        for _ in 0..r.index().ok()? {
+            names.push(r.name().ok()?.to_owned());
+            r.skip(8).ok()?;
+        }
+        Some(names)
+    }
+
     pub fn find(&self, name: &str) -> Option<usize> {
         self.bones.iter().position(|bone| bone.name.eq_ignore_ascii_case(name))
     }

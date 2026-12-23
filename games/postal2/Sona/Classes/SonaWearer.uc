@@ -26,6 +26,7 @@ var SonaArms Arms, Leg;
 var bool bStranger;                    // Not the player.
 var string StrangerId;                 // Keeps the avatar of a stranger the same after saving and loading.
 var int LastHealth;
+var transient bool bWasHit;            // Since the last tick, by anything that the game counts as damage.
 var bool bFiring;
 var int WasOn[7];                      // The states, by the numbers above.
 
@@ -85,6 +86,7 @@ event Tick(float Delta)
 function Change()
 {
 	local SonaAvatar Avatar;
+	local int State;
 
 	if (Body.Health <= 0)
 		return;
@@ -96,6 +98,13 @@ function Change()
 	Outfit = new(None) class'SonaOutfit';
 	Outfit.Wear(Avatar);
 	Menu.RestoreToggles(Outfit);
+	// What lasts already, for example after loading, shows without its sound.
+	for (State = DEAD; State < ArrayCount(WasOn); State++)
+	{
+		WasOn[State] = int(IsOn(State));
+		if (WasOn[State] != 0)
+			Outfit.React(State, 1.0);
+	}
 }
 
 function PutOn()
@@ -164,40 +173,53 @@ function TakeOff()
 	Outfit = None;
 }
 
+// The game complains about every look at an actor that is gone, so nothing may keep one.
 function DropArms()
 {
 	if (Arms != None)
 		Arms.Destroy();
 	if (Leg != None)
 		Leg.Destroy();
+	Arms = None;
+	Leg = None;
+	if (Menu != None && !bStranger)
+		Menu.DropCornerDoll();
 }
 
 function Notice()
 {
+	local int State;
 	local bool bNow;
 
-	if (Body.Health < LastHealth)
-	{
+	// Health also falls without a hit: when the game restores it after loading, or when a script of the map sets it.
+	if (bWasHit && Body.Health < LastHealth)
 		React(DAMAGED, float(LastHealth - Body.Health) / Body.HealthMax);
-		if (Body.Health <= 0)
-			React(DYING, 1.0);
-	}
+	if (LastHealth > 0 && Body.Health <= 0)
+		React(DYING, 1.0);
+	bWasHit = false;
 	LastHealth = Body.Health;
 	bNow = P2Weapon(Body.Weapon) != None && P2Weapon(Body.Weapon).IsFiring();
 	if (bNow && !bFiring)
 		React(ATTACKING, 1.0);
 	bFiring = bNow;
-	NoticeState(DEAD, Body.Health <= 0);
-	NoticeState(LOW_HEALTH, Body.Health > 0 && Body.Health < Body.HealthMax * LOW_HEALTH_SHARE);
-	NoticeState(BURNING, Body.MyBodyFire != None);
+	for (State = DEAD; State < ArrayCount(WasOn); State++)
+	{
+		if (WasOn[State] == int(IsOn(State)))
+			continue;
+		WasOn[State] = 1 - WasOn[State];
+		React(State, WasOn[State]);
+	}
 }
 
-function NoticeState(int State, bool bNow)
+function bool IsOn(int State)
 {
-	if (WasOn[State] == int(bNow))
-		return;
-	WasOn[State] = int(bNow);
-	React(State, float(bNow));
+	switch (State)
+	{
+		case DEAD: return Body.Health <= 0;
+		case LOW_HEALTH: return Body.Health > 0 && Body.Health < Body.HealthMax * LOW_HEALTH_SHARE;
+		case BURNING: return Body.MyBodyFire != None;
+	}
+	return false;
 }
 
 function NoticeKill()
@@ -217,11 +239,14 @@ function React(int What, float Value)
 
 function Hold(out SonaArms Limb, P2Weapon Weapon)
 {
-	if (Limb != None && (Weapon == None || Outfit.Avatar.Arms.Length == 0))
-		Limb.Destroy();
 	if (Weapon == None || Outfit.Avatar.Arms.Length == 0)
+	{
+		if (Limb != None)
+			Limb.Destroy();
+		Limb = None;
 		return;
-	if (Limb == None || Limb.bDeleteMe)
+	}
+	if (Limb == None)
 		Limb = Spawn(class'SonaArms', Body);
 	Limb.Hold(Weapon, Outfit);
 }
@@ -229,6 +254,8 @@ function Hold(out SonaArms Limb, P2Weapon Weapon)
 event Destroyed()
 {
 	DropArms();
+	if (Menu != None && Menu.Me == self)
+		Menu.Me = None;
 	Super.Destroyed();
 }
 

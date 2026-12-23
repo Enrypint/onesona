@@ -139,8 +139,9 @@ fn joints_of_the_avatar_reach_those_of_the_game() {
     let (_folder, game) = stand_in();
     let avatar = Avatar::load(&pip(), GAME, 64).unwrap();
     let model = &avatar.model;
-    let fit = Fit::new(model, &game.body);
+    let fit = Fit::new(model, &game.body, f32::INFINITY);
     let place = game.body.place.matrix();
+    let at = |bone: usize| model.bones[bone].rest.w_axis.truncate();
     let game_joint = |name: &str| (place * game.body.bones[game.body.find(name).unwrap()].rest).w_axis.truncate();
     for (bone, name) in [
         (HumanBone::Hips, "MALE01 pelvis"),
@@ -162,6 +163,13 @@ fn joints_of_the_avatar_reach_those_of_the_game() {
     assert!((fit.matrices[foot].transform_point3(Vec3::new(ankle.x, 0.0, ankle.z)).z - ground).abs() < 0.01);
     let shin = model.human[HumanBone::LeftLowerLeg].unwrap();
     assert!(fit.matrices[shin].transform_point3(ankle).distance(game_joint("MALE01 l foot")) < 0.01);
+    // Thinner arms still reach the same joints.
+    let thin = Fit::new(model, &game.body, 100.0);
+    let hand = model.human[HumanBone::LeftHand].unwrap();
+    let lower = thin.matrices[lower];
+    assert!(lower.transform_point3(at(hand)).distance(game_joint("MALE01 l hand")) < 0.01);
+    let across = |matrix: Mat4| matrix.transform_vector3((at(hand) - elbow).any_orthogonal_vector().normalize()).length();
+    assert!((across(lower) - 100.0).abs() < 0.1 && across(fit.matrices[model.human[HumanBone::LeftLowerArm].unwrap()]) > 120.0);
     // Ears and tails keep their shape on a stretched body.
     for joint in model.springs.iter().flat_map(|spring| &spring.joints) {
         let size = |axis: Vec3| fit.matrices[joint.bone].transform_vector3(axis).length();
@@ -231,6 +239,8 @@ fn the_sample_avatar_fits_the_real_game() {
     let kicks = |weapons: &Weapons| weapons.is_foot && weapons.names == ["FP_Dude_Foot"];
     assert_eq!(game.weapons.iter().filter(|weapons| kicks(weapons)).count(), 1);
     assert!(game.weapons.len() > 5 && game.weapons.iter().all(|weapons| weapons.is_foot || hands(&weapons.skeleton)));
+    // Its animations leave out the right hand, so no other weapon can share its arms.
+    assert!(game.weapons.iter().any(|weapons| weapons.names == ["LS_Sledgehammer"]));
     for name in ["MP_LS_Shovel", "MP_LS_Nothing", "ED_Axe_NEW", "FP_Dude_Foot"] {
         assert!(game.weapons.iter().any(|weapons| weapons.names.iter().any(|weapon| weapon == name)), "{name}");
     }

@@ -10,10 +10,19 @@ const NEWS_AHEAD = 10;                 // The converter may have run several tim
 const ROWS = 12;                       // Rows of the menu's lists.
 const FIRST_F_KEY = 112;
 const WHEEL_REACH = 40.0;              // How far the mouse moves before the wheel picks something.
+const DOLL_HEIGHT = 25.0;              // Dolls are small and near, so that no wall and no fog gets in between.
+const DOLL_FOV = 30.0;                 // A narrow view keeps them straight in the corners.
+const DOLL_TURN = 0.7;                 // How far they turn to the side, in radians.
+const DOLL_ROOM = 0.4;                 // Half of a doll's width, tail included, as a share of its height.
+const DOLL_EDGE = 0.04;                // Space above and below, as a share of the screen's height.
+const DOLL_LARGEST = 45;
+const DOLL_SMALLEST = 15;
 
 var config string Worn;                // Id of the avatar. Empty until the player chooses one here.
 var config float Volume;
 var config bool bOwnHeight, bBystanders;
+var config string DollCorner;          // One of Corners.
+var config int DollSize;               // Percent of the screen's height.
 var config int MenuKey, WheelKey;
 var config array<string> Toggled;      // "id/toggle=1" for every toggle that was switched.
 
@@ -27,15 +36,16 @@ var bool bOpen, bWheel, bClicked;
 var int Binding;                       // Which key the next press sets: 1 menu, 2 wheel.
 var int FirstRow;
 var float WheelX, WheelY, SinceNews, Turned;
-var SonaDoll Doll;
+var SonaDoll Doll, CornerDoll;
 var SonaOutfit DollOutfit;
+var string Corners[5];
 var float Unit, Margin;                // Size of a menu unit, and where the 1024 units wide menu starts.
 
 var Font MenuFont;
 var Texture CellTexture, FillTexture;
 var Sound OpenSound, ClickSound;
 var localized string TitleText, DudeText, TogglesText, HeightText, OwnText, GameText, VolumeText, BystandersText;
-var localized string OnText, OffText, MenuKeyText, WheelKeyText, PressText, NoneText;
+var localized string OnText, OffText, MenuKeyText, WheelKeyText, PressText, NoneText, DollText, SizeText, CornerText[5];
 
 static function SonaMenu Of(PlayerController Player)
 {
@@ -142,13 +152,15 @@ function ShowDoll()
 	local SonaAvatar Avatar;
 
 	DollOutfit = None;
+	if (Doll != None)
+		Doll.Destroy();
+	Doll = None;
 	if (Index != None)
 		Avatar = Load(Find(Worn));
 	if (!bOpen || Avatar == None)
 		return;
-	if (Doll == None || Doll.bDeleteMe)
-		Doll = PlayerOwner.Spawn(class'SonaDoll', PlayerOwner);
-	Doll.Show(Avatar);
+	Doll = class'SonaDoll'.static.Make(PlayerOwner, Avatar);
+	Doll.LoopAnim('s_base1');
 	DollOutfit = new(None) class'SonaOutfit';
 	DollOutfit.Wear(Avatar);
 	RestoreToggles(DollOutfit);
@@ -222,10 +234,7 @@ function Close()
 {
 	bOpen = false;
 	Binding = 0;
-	DollOutfit = None;
-	if (Doll != None)
-		Doll.Destroy();
-	Doll = None;
+	ShowDoll();
 	ResumeGame();
 }
 
@@ -304,6 +313,11 @@ event Tick(float Delta)
 	Super.Tick(Delta);
 	if (Me != None && Me.bDeleteMe)
 		Me = None;
+	if (IsCornerDollWanted() && (CornerDoll == None || CornerDoll.Avatar != Mine().Avatar))
+	{
+		DropCornerDoll();
+		CornerDoll = class'SonaDoll'.static.Make(PlayerOwner, Mine().Avatar);
+	}
 	if (!bOpen)
 		return;
 	// Quitting to the main menu closes this one.
@@ -320,7 +334,7 @@ event Tick(float Delta)
 	{
 		DollOutfit.Advance(Delta, Doll);
 		DollOutfit.Dress(Doll, 0);
-		DollOutfit.Dress(Doll.Head, 1);
+		DollOutfit.Dress(Doll.HeadDoll, 1);
 	}
 }
 
@@ -328,6 +342,7 @@ event NotifyLevelChanged(string OldL, string NewL)
 {
 	Me = None;
 	Doll = None;
+	CornerDoll = None;
 	DollOutfit = None;
 	bOpen = false;
 	bWheel = false;
@@ -349,6 +364,8 @@ function PreRender(Canvas C)
 
 function PostRender(Canvas C)
 {
+	if (CornerDoll != None && IsCornerDollWanted())
+		DrawCornerDoll(C);
 	if (!bOpen && !bWheel)
 		return;
 	Unit = C.ClipY / 768.0;
@@ -404,9 +421,9 @@ function DrawMenu(Canvas C)
 			Choose(Index.Ids[i]);
 	}
 
-	DrawDoll(C);
 	if (DollOutfit != None)
 	{
+		DrawDoll(C, Doll, Margin + 512.0 * Unit, 390.0 * Unit, 280.0 * Unit, DOLL_TURN * Sin(Turned));
 		Write(C, 688.0, 104.0, 280.0, 14.0, TogglesText);
 		for (i = 0; i < DollOutfit.ToggleOn.Length && i < ROWS; i++)
 			if (Cell(C, 688.0, 134.0 + i * 46.0, 280.0, DollOutfit.Avatar.Toggles[i], DollOutfit.ToggleOn[i] != 0, false))
@@ -428,6 +445,18 @@ function DrawSettings(Canvas C)
 {
 	local bool bChanged;
 
+	if (Cell(C, 362.0, 402.0, 300.0, DollText $ ":" @ CornerText[Corner()], true, false))
+	{
+		DollCorner = Corners[(Corner() + 1) % ArrayCount(Corners)];
+		bChanged = true;
+	}
+	if (Cell(C, 362.0, 448.0, 300.0, SizeText $ ":" @ DollSize $ "%", true, false))
+	{
+		DollSize += 5;
+		if (DollSize > DOLL_LARGEST)
+			DollSize = DOLL_SMALLEST;
+		bChanged = true;
+	}
 	if (Cell(C, 362.0, 494.0, 300.0, HeightText $ ":" @ Either(bOwnHeight, OwnText, GameText), true, false))
 	{
 		bOwnHeight = !bOwnHeight;
@@ -457,20 +486,67 @@ function DrawSettings(Canvas C)
 	ChangeAll();
 }
 
-function DrawDoll(Canvas C)
+// The number of the chosen corner in Corners.
+function int Corner()
 {
-	local vector Eye, X, Y, Z;
-	local rotator View, Facing;
+	local int i;
 
-	if (DollOutfit == None)
-		return;
+	for (i = ArrayCount(Corners) - 1; i > 0; i--)
+		if (Corners[i] ~= DollCorner)
+			break;
+	return i;
+}
+
+// The doll shows the player to himself, so it is only there while he sees through his own eyes.
+function bool IsCornerDollWanted()
+{
+	return Corner() > 0 && !bOpen && Mine() != None && Me.Body.Health > 0 && PlayerOwner.ViewTarget == Me.Body
+		&& !PlayerOwner.bBehindView && PlayerOwner.CurrentScreen == None && PlayerOwner.HudViewState > 0
+		&& PlayerOwner.MyHud != None && !PlayerOwner.MyHud.bHideHud && !AreAnyRootWindowsRunning();
+}
+
+function DropCornerDoll()
+{
+	if (CornerDoll != None)
+		CornerDoll.Destroy();
+	CornerDoll = None;
+}
+
+function DrawCornerDoll(Canvas C)
+{
+	local float X, Y, Height, Turn;
+
+	Height = C.ClipY * DollSize / 100.0;
+	X = Height * DOLL_ROOM;
+	Y = C.ClipY * (1.0 - DOLL_EDGE);
+	Turn = DOLL_TURN;
+	if (Right(DollCorner, 5) ~= "Right")
+	{
+		X = C.ClipX - X;
+		Turn = -Turn;
+	}
+	if (Left(DollCorner, 3) ~= "top")
+		Y = C.ClipY * DOLL_EDGE + Height;
+	Mine().Dress(CornerDoll, 0);
+	Mine().Dress(CornerDoll.HeadDoll, 1);
+	DrawDoll(C, CornerDoll, X, Y, Height, Turn, Me.Body);
+}
+
+// X and Y are where the feet stand and Height is the size, all in pixels.
+function DrawDoll(Canvas C, SonaDoll Figure, float X, float Y, float Height, float Turn, optional P2MoCapPawn Body)
+{
+	local vector Eye, Ahead, Side, Up, Front;
+	local rotator View;
+	local float Pixel;
+
 	C.GetCameraLocation(Eye, View);
-	GetAxes(View, X, Y, Z);
-	Facing.Yaw = View.Yaw + 32768 + 5000 * Sin(Turned);
-	Facing.Pitch = -View.Pitch;
-	Doll.SetLocation(Eye + X * 330.0 + Z * 30.0);
-	Doll.SetRotation(Facing);
-	C.DrawActor(Doll, false, true, 40.0);
+	GetAxes(View, Ahead, Side, Up);
+	Pixel = DOLL_HEIGHT / Height;
+	Eye += Ahead * (C.ClipX / 2.0 / Tan(DOLL_FOV / 360.0 * PI) * Pixel);
+	Eye += Side * ((X - C.ClipX / 2.0) * Pixel) + Up * ((C.ClipY / 2.0 - Y) * Pixel);
+	Front = Side * Sin(Turn) - Ahead * Cos(Turn);
+	Figure.Stand(Eye, OrthoRotation(Front, Up cross Front, Up), DOLL_HEIGHT / Figure.Tall, Body);
+	C.DrawActor(Figure, false, true, DOLL_FOV);
 }
 
 function Choose(string Id)
@@ -540,6 +616,13 @@ function string KeyName(int Key)
 defaultproperties
 {
 	Volume=-1.0
+	DollCorner="bottomLeft"
+	DollSize=25
+	Corners(0)="off"
+	Corners(1)="topLeft"
+	Corners(2)="topRight"
+	Corners(3)="bottomLeft"
+	Corners(4)="bottomRight"
 	MenuKey=118
 	WheelKey=66
 	MenuFont=Font'P2Fonts.Fancy48'
@@ -560,5 +643,12 @@ defaultproperties
 	MenuKeyText="This menu"
 	WheelKeyText="Toggle wheel"
 	PressText="press a key"
+	DollText="Doll"
+	SizeText="Doll size"
+	CornerText(0)="off"
+	CornerText(1)="top left"
+	CornerText(2)="top right"
+	CornerText(3)="bottom left"
+	CornerText(4)="bottom right"
 	NoneText="There are no avatars yet. Run sona-postal2, then come back."
 }

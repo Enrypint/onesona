@@ -9,19 +9,20 @@ var transient P2Weapon Gun;
 var transient Mesh GunMesh;            // Weapons change their mesh, for example with a cat on the barrel.
 var transient int Number;
 var transient name Playing;
+var transient bool bDrawn, bBlending;
 var transient array<Material> Hands;    // What the weapon had on its hands before they were hidden.
 
 function Hold(P2Weapon NewGun, SonaOutfit Outfit)
 {
 	local P2DualWieldWeapon Pair;
 
-	if (Gun != NewGun || GunMesh != NewGun.Mesh || Mesh != Outfit.Avatar.Arms[Number])
+	if (Gun != NewGun || GunMesh != NewGun.Mesh)
 	{
-		if (Gun != NewGun)
-			ShowHands();
+		ShowHands();
 		Grip(NewGun, Outfit.Avatar);
 	}
-	HideHands(Outfit.Avatar.Nothing);
+	if (bHidden)
+		return;
 	AmbientGlow = Gun.AmbientGlow;
 	Outfit.Dress(self, 2 + Number);
 
@@ -29,19 +30,29 @@ function Hold(P2Weapon NewGun, SonaOutfit Outfit)
 	Pair = P2DualWieldWeapon(Gun);
 	if (Pair != None)
 		SetBoneScale(0, float(!Pair.bDualWielding), Pair.LeftHandBoneName);
+
+	// The game's hands stay until the engine has drawn something in their place.
+	if (LastRenderTime > 0.0)
+		HideHands(Outfit.Avatar.Nothing);
 }
 
 function Grip(P2Weapon NewGun, SonaAvatar Avatar)
 {
 	Gun = NewGun;
 	GunMesh = Gun.Mesh;
-	Number = Avatar.FindArms(GunMesh);
+	Playing = '';
+	// Unknown weapons get the most common arms, but arms cannot stand in for a leg.
+	Number = Avatar.FindArms(GunMesh, -int(Gun.IsA('FootWeapon')));
+	bHidden = Number < 0 || !Gun.AttachToBone(self, Avatar.ArmsBone[Number]);
+	if (bHidden)
+	{
+		Log("Sona: nothing fits" @ GunMesh);
+		return;
+	}
 	LinkMesh(Avatar.Arms[Number]);
 	LinkSkelAnim(GetDefaultAnim(SkeletalMesh(GunMesh)));
-	Gun.AttachToBone(self, Avatar.ArmsBone[Number]);
 	SetRelativeLocation(vect(0,0,0));
 	SetRelativeRotation(rot(0,0,0));
-	Playing = '';
 }
 
 // Copies the weapon's animation. Called right before the picture is drawn, when the weapon has already moved.
@@ -50,17 +61,23 @@ function Follow()
 	local name Sequence;
 	local float Frame, Rate;
 
-	if (Gun == None)
+	if (Gun == None || bHidden)
 		return;
-	Gun.GetAnimParams(0, Sequence, Frame, Rate);
-	if (Sequence != Playing)
+	// The engine draws attachments together with the weapon. The log tells that it did.
+	if (!bDrawn && LastRenderTime > 0.0)
 	{
-		PlayAnim(Sequence, 1.0, TWEEN);
-		Playing = Sequence;
+		bDrawn = true;
+		Log("Sona: drew" @ Mesh @ "on" @ GunMesh);
 	}
-	// The frame is negative while the weapon still blends.
+	Gun.GetAnimParams(0, Sequence, Frame, Rate);
+	// The frame is a share of the whole animation, and negative while the weapon still blends into it. The blending runs by
+	// itself once it has started, but it also starts when the same swing is repeated.
 	if (Frame >= 0.0)
-		FreezeAnimAt(Frame);
+		PlayAnimAt(Sequence, 1.0, 0.0, 0, Frame);
+	else if (Sequence != Playing || !bBlending)
+		PlayAnimAt(Sequence, 1.0, TWEEN, 0, Frame);
+	Playing = Sequence;
+	bBlending = Frame < 0.0;
 }
 
 // The game has no list of the skins that are hands, but their textures have telling names.
@@ -106,7 +123,6 @@ defaultproperties
 {
 	DrawType=DT_Mesh
 	RemoteRole=ROLE_None
-	bOnlyOwnerSee=true
 	bCollideActors=false
 	bCollideWorld=false
 	bBlockActors=false

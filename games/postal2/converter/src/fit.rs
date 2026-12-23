@@ -26,7 +26,7 @@ pub fn to_actor() -> Mat4 {
 }
 
 /// Limbs that are stretched, with the joints they may reach to. The first one that both skeletons have counts.
-const LIMBS: [(HumanBone, &[HumanBone]); 15] = [
+const LIMBS: [(HumanBone, &[HumanBone]); 17] = [
     (Hips, &[Spine, Chest]),
     (Spine, &[Chest, UpperChest, Neck, Head]),
     (Chest, &[UpperChest, Neck, Head]),
@@ -38,18 +38,21 @@ const LIMBS: [(HumanBone, &[HumanBone]); 15] = [
     (RightUpperArm, &[RightLowerArm]),
     (LeftLowerArm, &[LeftHand]),
     (RightLowerArm, &[RightHand]),
+    (LeftHand, &[LeftMiddleProximal, LeftIndexProximal, LeftRingProximal, LeftLittleProximal]),
+    (RightHand, &[RightMiddleProximal, RightIndexProximal, RightRingProximal, RightLittleProximal]),
     (LeftUpperLeg, &[LeftLowerLeg]),
     (RightUpperLeg, &[RightLowerLeg]),
     (LeftLowerLeg, &[LeftFoot]),
     (RightLowerLeg, &[RightFoot]),
 ];
 
-const STRETCH: std::ops::RangeInclusive<f32> = 0.4..=2.5;
+const STRETCH: std::ops::RangeInclusive<f32> = 0.4..=4.0;
 
 type Joints = [Option<Vec3>; HUMAN_BONES];
 
 impl Fit {
-    pub fn new(model: &Model, skeleton: &Skeleton) -> Self {
+    /// The limbs become as thick as the torso asks for, but at most `thickest`, in game units per metre.
+    pub fn new(model: &Model, skeleton: &Skeleton, thickest: f32) -> Self {
         let place = skeleton.place.matrix();
         let mut own: Joints = model.human.0.map(|bone| Some(at(to_actor() * model.bones[bone?].rest)));
         let mut theirs: Joints = [None; HUMAN_BONES];
@@ -77,7 +80,7 @@ impl Fit {
         // The torso tells how large the avatar should be. Heads and legs differ too much between avatars.
         let torso = [(Hips, Neck), (Hips, Head), (LeftUpperArm, LeftHand)];
         let ratio = |(from, to)| Some(length(&theirs, from, to)? / length(&own, from, to).filter(|length| *length > 0.01)?);
-        let scale = torso.into_iter().find_map(ratio).unwrap_or(1.0);
+        let scale = torso.into_iter().find_map(ratio).unwrap_or(1.0).min(thickest);
         // The game's skeletons end with toes on the ground, and avatars stand at height zero.
         let ground = skeleton.bones.iter().map(|bone| at(place * bone.rest).z).fold(f32::INFINITY, f32::min);
         let height = |bone: HumanBone| {

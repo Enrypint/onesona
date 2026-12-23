@@ -243,7 +243,8 @@ impl Cutter<'_> {
     }
 }
 
-fn heaviest(model: &Model, vertex: u32) -> usize {
+/// The bone that moves a vertex most.
+pub fn heaviest(model: &Model, vertex: u32) -> usize {
     let vertex = &model.vertices[vertex as usize];
     let k = (0..4).max_by(|&a, &b| vertex.weights[a].total_cmp(&vertex.weights[b])).expect("four weights");
     vertex.joints[k] as usize

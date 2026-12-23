@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec3};
 
 use crate::face::LIP;
 use crate::fit::human_bone;
@@ -23,6 +23,8 @@ const FOOT: &str = "FP_Dude_Foot";
 const USUAL_LIP: Vec3 = Vec3::new(5.4, 0.0, -3.1);
 /// Joints that differ by less than this many units, about three millimetres, can share a pair of arms.
 const ALIKE: f32 = 0.25;
+/// The cosine of half the angle by which grips may differ.
+const SAME_GRIP: f32 = 0.999;
 
 pub struct Game {
     pub body: Skeleton,
@@ -114,7 +116,8 @@ fn read_weapons(folder: &Path) -> Vec<Weapons> {
                 continue;
             }
             let is_foot = export.name.eq_ignore_ascii_case(FOOT);
-            let joints = joints(&skeleton, is_foot);
+            let animated = skeleton.animated_bones(&package).unwrap_or_default();
+            let joints = joints(&skeleton, is_foot, &animated);
             match found.iter_mut().find(|(known, weapons)| weapons.is_foot == is_foot && are_alike(known, &joints)) {
                 Some((_, weapons)) => weapons.names.push(export.name.clone()),
                 None => found.push((joints, Weapons { skeleton, names: vec![export.name.clone()], is_foot })),
@@ -134,20 +137,29 @@ pub fn is_limb(name: &str, is_foot: bool) -> bool {
     })
 }
 
-/// A bone, its parent, and where it sits on the parent. Animations move bones by name, so equal joints move alike.
-type Joint = (String, String, Vec3);
+/// A bone, its parent, and where it sits on the parent. Animations move bones by name, so equal joints move alike. An
+/// animation may leave out a hand that holds still; its bones keep the turn that they have in the mesh.
+type Joint = (String, String, Vec3, Option<Quat>);
 
-fn joints(skeleton: &Skeleton, is_foot: bool) -> Vec<Joint> {
+fn joints(skeleton: &Skeleton, is_foot: bool, animated: &[String]) -> Vec<Joint> {
     let place = skeleton.place.matrix();
     let of_limb = skeleton.bones.iter().filter(|bone| is_limb(&bone.name, is_foot));
     let joint = |bone: &Bone| {
         let parent = &skeleton.bones[bone.parent];
-        let offset = (place * parent.rest).inverse().transform_point3((place * bone.rest).w_axis.truncate());
-        (bone.name.to_lowercase(), parent.name.to_lowercase(), offset * place.determinant().abs().cbrt())
+        let local = (place * parent.rest).inverse() * (place * bone.rest);
+        let offset = local.w_axis.truncate() * place.determinant().abs().cbrt();
+        let is_still = !animated.is_empty() && !animated.iter().any(|name| name.eq_ignore_ascii_case(&bone.name));
+        let turn = is_still.then(|| local.to_scale_rotation_translation().1);
+        (bone.name.to_lowercase(), parent.name.to_lowercase(), offset, turn)
     };
     of_limb.map(joint).collect()
 }
 
 fn are_alike(a: &[Joint], b: &[Joint]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (&a.0, &a.1) == (&b.0, &b.1) && a.2.distance(b.2) < ALIKE)
+    let same_grip = |a: Option<Quat>, b: Option<Quat>| match (a, b) {
+        (Some(a), Some(b)) => a.dot(b).abs() > SAME_GRIP,
+        _ => a == b,
+    };
+    let alike = |(a, b): (&Joint, &Joint)| (&a.0, &a.1) == (&b.0, &b.1) && a.2.distance(b.2) < ALIKE && same_grip(a.3, b.3);
+    a.len() == b.len() && a.iter().zip(b).all(alike)
 }
