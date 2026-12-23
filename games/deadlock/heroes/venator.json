@@ -1,0 +1,7 @@
+{
+  "name": "Venator",
+  "code": "priest",
+  "portrait": "priest_card",
+  "model": "models/heroes_wip/priest/priest.vmdl",
+  "hide": ["cigar"]
+}

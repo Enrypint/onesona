@@ -1,0 +1,6 @@
+{
+  "name": "Kelvin",
+  "code": "kelvin",
+  "portrait": "kelvin_card",
+  "model": "models/heroes_staging/kelvin_v2/kelvin.vmdl"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Pocket",
+  "code": "synth",
+  "portrait": "synth_card",
+  "model": "models/heroes_wip/pocket/pocket.vmdl",
+  "keep": ["coat_scarf"]
+}

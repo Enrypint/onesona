@@ -1,0 +1,7 @@
+{
+  "name": "Shiv",
+  "code": "shiv",
+  "portrait": "shiv_card",
+  "model": "models/heroes_staging/shiv/shiv.vmdl",
+  "hide": ["jacket"]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Paradox",
+  "code": "chrono",
+  "portrait": "chrono_card",
+  "model": "models/heroes_staging/chrono/chrono.vmdl",
+  "keep": ["chrono_gun_on_hip"]
+}

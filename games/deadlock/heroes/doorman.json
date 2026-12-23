@@ -1,0 +1,6 @@
+{
+  "name": "The Doorman",
+  "code": "doorman",
+  "portrait": "doorman_card",
+  "model": "models/heroes_wip/doorman_v2/doorman.vmdl"
+}

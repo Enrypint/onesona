@@ -1,0 +1,6 @@
+{
+  "name": "Abrams",
+  "code": "atlas",
+  "portrait": "bull_card",
+  "model": "models/heroes_wip/abrams/abrams.vmdl"
+}

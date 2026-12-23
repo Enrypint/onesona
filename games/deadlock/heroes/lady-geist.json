@@ -1,0 +1,7 @@
+{
+  "name": "Lady Geist",
+  "code": "ghost",
+  "portrait": "spectre_card",
+  "model": "models/heroes_wip/geist/geist.vmdl",
+  "hide": ["ghost_shawl", "ghost_shawl_fur01", "ghost_shawl_fur02", "ghost_shawl_fur03", "ghost_shawl_fur04", "ghost_shawl_fur05"]
+}

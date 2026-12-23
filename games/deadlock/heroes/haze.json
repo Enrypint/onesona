@@ -1,0 +1,6 @@
+{
+  "name": "Haze",
+  "code": "haze",
+  "portrait": "haze_card",
+  "model": "models/heroes_staging/haze/haze.vmdl"
+}

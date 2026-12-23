@@ -1,0 +1,7 @@
+{
+  "name": "Infernus",
+  "code": "inferno",
+  "portrait": "inferno_card",
+  "model": "models/heroes_wip/inferno/inferno.vmdl",
+  "hide": ["hat"]
+}

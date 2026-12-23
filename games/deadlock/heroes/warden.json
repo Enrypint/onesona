@@ -1,0 +1,6 @@
+{
+  "name": "Warden",
+  "code": "warden",
+  "portrait": "warden_card",
+  "model": "models/heroes_staging/warden/warden.vmdl"
+}

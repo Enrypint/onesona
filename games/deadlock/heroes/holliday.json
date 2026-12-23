@@ -1,0 +1,6 @@
+{
+  "name": "Holliday",
+  "code": "astro",
+  "portrait": "astro_card",
+  "model": "models/heroes_staging/astro/astro.vmdl"
+}

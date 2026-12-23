@@ -1,0 +1,145 @@
+//! The programs a build needs: the player's own game, Source 2 Viewer and the compiler of CSDK 13.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+
+const APP: u32 = 1422450;
+const FILE: &str = "deadlock.json";
+const VIEWER: &str = "Source2Viewer-CLI.exe";
+const VIEWER_LINK: &str = "https://github.com/ValveResourceFormat/ValveResourceFormat/releases";
+const COMPILER: &str = "game/bin/win64/resourcecompiler.exe";
+const COMPILER_LINK: &str = "https://deadlockmodding.pages.dev/modding-tools/csdk-13";
+
+/// Where the tools are. Remembered after they were named once.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tools {
+    /// The folder of the game, `Deadlock`. Found through Steam when it is not named.
+    pub game: Option<PathBuf>,
+    pub viewer: Option<PathBuf>,
+    /// The folder with `content` and `game`.
+    pub csdk: Option<PathBuf>,
+}
+
+impl Tools {
+    /// The remembered places. `home` is Sona's folder for application data.
+    pub fn load(home: &Path) -> Self {
+        fs::read(home.join(FILE)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self, home: &Path) -> Result<()> {
+        fs::create_dir_all(home)?;
+        Ok(fs::write(home.join(FILE), serde_json::to_vec_pretty(self)?)?)
+    }
+
+    /// Changes the remembered places to the newly named ones and keeps the others.
+    pub fn renamed(self, named: Self) -> Self {
+        // The next call can come from another folder.
+        let place = |named: Option<PathBuf>, known| named.map(|path| std::path::absolute(&path).unwrap_or(path)).or(known);
+        Self { game: place(named.game, self.game), viewer: place(named.viewer, self.viewer), csdk: place(named.csdk, self.csdk) }
+    }
+
+    /// The folder with `gameinfo.gi`.
+    pub fn citadel(&self) -> Result<PathBuf> {
+        let folder = match &self.game {
+            Some(folder) => folder.clone(),
+            None => {
+                let steam = steamlocate::SteamDir::locate().context("Steam was not found; name the game's folder with --game")?;
+                let (app, library) = steam.find_app(APP)?.context("Steam has no Deadlock; name the game's folder with --game")?;
+                library.resolve_app_dir(&app)
+            }
+        };
+        let citadel = folder.join("game/citadel");
+        ensure!(citadel.join("gameinfo.gi").is_file(), "{} is not the folder of Deadlock; name it with --game", folder.display());
+        Ok(citadel)
+    }
+
+    pub fn viewer(&self) -> Result<PathBuf> {
+        let named = self.viewer.clone().map(|path| if path.is_dir() { path.join(VIEWER) } else { path });
+        let viewer = named.filter(|path| path.is_file());
+        viewer.with_context(|| format!("{VIEWER} is needed: download it from {VIEWER_LINK} and name it once with --viewer"))
+    }
+
+    pub fn csdk(&self) -> Result<PathBuf> {
+        let csdk = self.csdk.clone().filter(|folder| folder.join(COMPILER).is_file());
+        csdk.with_context(|| format!("CSDK 13 is needed: download it from {COMPILER_LINK} and name its folder once with --csdk"))
+    }
+
+    /// Fails early when something is missing.
+    pub fn check(&self) -> Result<()> {
+        self.citadel()?;
+        self.viewer()?;
+        self.csdk().map(|_| ())
+    }
+
+    fn view(&self, arguments: &[&str]) -> Result<()> {
+        let viewer = self.viewer()?;
+        let output = Command::new(&viewer).args(arguments).stdin(Stdio::null()).output();
+        let output = output.with_context(|| format!("cannot start {}", viewer.display()))?;
+        let text = [output.stdout, output.stderr].concat();
+        ensure!(output.status.success(), "Source 2 Viewer failed: {}", String::from_utf8_lossy(&text).trim());
+        Ok(())
+    }
+
+    /// Takes files of the game apart. `paths` can list several, with commas.
+    pub fn extract(&self, paths: &str, folder: &Path) -> Result<()> {
+        let citadel = self.citadel()?;
+        let archive = citadel.join("pak01_dir.vpk");
+        let game = ["-i", &archive.to_string_lossy(), "--game", &citadel.to_string_lossy()].map(str::to_owned);
+        let options = ["-f", paths, "-o", &folder.to_string_lossy(), "-d", "-q"].map(str::to_owned);
+        let arguments: Vec<&str> = game.iter().chain(&options).map(String::as_str).collect();
+        self.view(&arguments)
+    }
+
+    /// Packs a folder into an archive and checks it.
+    pub fn pack(&self, folder: &Path, file: &Path) -> Result<()> {
+        fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
+        self.view(&["-q", "-i", &folder.to_string_lossy(), "--vpk_create", &file.to_string_lossy()])?;
+        self.view(&["-i", &file.to_string_lossy(), "--vpk_verify"])
+    }
+
+    /// A folder of our own for the sources of a hero, and the one the compiler writes to. Both start out empty.
+    pub fn workshop(&self, name: &str) -> Result<[PathBuf; 2]> {
+        let csdk = self.csdk()?;
+        let folders = ["content", "game"].map(|side| csdk.join(side).join("citadel_addons").join(name));
+        for folder in &folders {
+            if folder.exists() {
+                fs::remove_dir_all(folder).with_context(|| format!("cannot empty {}", folder.display()))?;
+            }
+            fs::create_dir_all(folder).with_context(|| format!("cannot write to {}", folder.display()))?;
+        }
+        Ok(folders)
+    }
+
+    /// Compiles a model and everything it uses.
+    pub fn compile(&self, source: &Path, log: &Path) -> Result<()> {
+        let csdk = self.csdk()?;
+        let compiler = csdk.join(COMPILER);
+        let output = Command::new(&compiler)
+            .args(["-nop4", "-danger_mode_ignore_schema_mismatches", "-game"])
+            .arg(csdk.join("game/citadel"))
+            .args(["-f", "-i"])
+            .arg(source)
+            .current_dir(compiler.parent().unwrap_or(&csdk))
+            .stdin(Stdio::null())
+            .output()
+            .with_context(|| format!("cannot start {}", compiler.display()))?;
+        fs::write(log, &output.stdout)?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        if !output.status.success() || !text.contains(" 0 failed") {
+            let complaint = text.lines().find(|line| line.to_lowercase().contains("error")).unwrap_or("it gave no reason");
+            bail!("the compiler of CSDK 13 failed: {}\nIts whole report is in {}", complaint.trim(), log.display());
+        }
+        Ok(())
+    }
+}
+
+/// Whether the game runs, which keeps its files open.
+pub fn is_game_running() -> bool {
+    let tasks = Command::new("tasklist").args(["/fi", "imagename eq deadlock.exe", "/fo", "csv", "/nh"]).output();
+    tasks.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).to_lowercase().contains("deadlock.exe"))
+}

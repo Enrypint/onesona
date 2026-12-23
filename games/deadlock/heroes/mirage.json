@@ -1,0 +1,6 @@
+{
+  "name": "Mirage",
+  "code": "mirage",
+  "portrait": "mirage_card",
+  "model": "models/heroes_staging/mirage_v2/mirage.vmdl"
+}

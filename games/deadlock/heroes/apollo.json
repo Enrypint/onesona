@@ -1,0 +1,6 @@
+{
+  "name": "Apollo",
+  "code": "fencer",
+  "portrait": "fencer_card",
+  "model": "models/heroes_wip/fencer/fencer.vmdl"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Sinclair",
+  "code": "magician",
+  "portrait": "magician_card",
+  "model": "models/heroes_staging/magician_v2/magician.vmdl"
+}

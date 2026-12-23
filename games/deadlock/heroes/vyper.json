@@ -1,0 +1,6 @@
+{
+  "name": "Vyper",
+  "code": "viper",
+  "portrait": "kali_card",
+  "model": "models/heroes_staging/viper/viper.vmdl"
+}

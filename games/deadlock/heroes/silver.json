@@ -1,0 +1,6 @@
+{
+  "name": "Silver",
+  "code": "werewolf",
+  "portrait": "werewolf_card",
+  "model": "models/heroes_wip/werewolf/werewolf.vmdl"
+}

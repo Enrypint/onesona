@@ -1,0 +1,6 @@
+{
+  "name": "Drifter",
+  "code": "drifter",
+  "portrait": "drifter_card",
+  "model": "models/heroes_wip/drifter/drifter.vmdl"
+}

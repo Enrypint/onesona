@@ -1,0 +1,6 @@
+{
+  "name": "Calico",
+  "code": "nano",
+  "portrait": "nano_card",
+  "model": "models/heroes_staging/nano/nano_v2/nano.vmdl"
+}

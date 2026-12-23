@@ -1,0 +1,7 @@
+{
+  "name": "Wraith",
+  "code": "wraith",
+  "portrait": "wraith_card",
+  "model": "models/heroes_wip/wraith/wraith.vmdl",
+  "keep": ["wraith_handcards_model"]
+}

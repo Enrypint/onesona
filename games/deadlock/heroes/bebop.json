@@ -1,0 +1,6 @@
+{
+  "name": "Bebop",
+  "code": "bebop",
+  "portrait": "bebop_card",
+  "model": "models/heroes_staging/bebop/bebop.vmdl"
+}

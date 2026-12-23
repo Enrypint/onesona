@@ -1,0 +1,7 @@
+{
+  "name": "Rem",
+  "code": "familiar",
+  "portrait": "familiar_card",
+  "model": "models/heroes_wip/familiar/familiar_wip.vmdl",
+  "faces": { "head_eyes_closed": "blink", "head_ui_little_smile": "happy" }
+}

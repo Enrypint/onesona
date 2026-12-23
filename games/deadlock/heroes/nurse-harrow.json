@@ -1,0 +1,6 @@
+{
+  "name": "Nurse Harrow",
+  "code": "nurse",
+  "portrait": "nurse_card",
+  "model": "models/heroes_wip/nurse/nurse.vmdl"
+}
