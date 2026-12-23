@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../unity/Unity.props" />
+  <Import Project="../../../unity/stubs/Stubs.props" />
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);MELONLOADER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../unity/stubs/TextMeshPro/TextMeshPro.cs" />
+    <ProjectReference Include="../../../unity/stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.ScheduleOne</AssemblyName>
+    <RootNamespace>Sona.ScheduleOne</RootNamespace>
+    <DefineConstants>$(DefineConstants);MELONLOADER</DefineConstants>
+    <LoaderHasInterop>true</LoaderHasInterop>
+    <!-- MelonLoader's package brings its own dependencies, some of which are for other versions of .NET. The mod uses none of them. -->
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="stubs/**" />
+    <Compile Include="../unity/GameLook.cs" />
+    <PackageReference Include="LavaGang.MelonLoader" Version="0.7.3" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+    <ProjectReference Include="../unity/stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
+    <ProjectReference Include="stubs/Assembly-CSharp/Assembly-CSharp.csproj" Private="false" />
+    <ProjectReference Include="stubs/Unity.TextMeshPro/Unity.TextMeshPro.csproj" Private="false" />
+  </ItemGroup>
+</Project>

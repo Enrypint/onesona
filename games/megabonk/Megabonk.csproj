@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.Megabonk</AssemblyName>
+    <RootNamespace>Sona.Megabonk</RootNamespace>
+    <LoaderHasInterop>true</LoaderHasInterop>
+    <!-- BepInEx asks for a build of Cpp2IL that is no longer published. The mod does not use it. -->
+    <NoWarn>$(NoWarn);NU1603</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="stubs/**" />
+    <Compile Include="../unity/GameLook.cs" />
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.788" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+    <ProjectReference Include="../unity/stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
+    <ProjectReference Include="stubs/Assembly-CSharp/Assembly-CSharp.csproj" Private="false" />
+    <ProjectReference Include="stubs/Unity.Localization/Unity.Localization.csproj" Private="false" />
+    <ProjectReference Include="stubs/Unity.TextMeshPro/Unity.TextMeshPro.csproj" Private="false" />
+  </ItemGroup>
+</Project>

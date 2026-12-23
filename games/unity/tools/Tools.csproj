@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Il2CppInterop.Generator" Version="1.6.0" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <PackageDownload Include="UnityEngine.Modules" Version="[2022.3.62]" />
+    <PackageDownload Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="[1.0.3]" />
+    <AssemblyMetadata Include="Packages" Value="$(NuGetPackageRoot)" />
+  </ItemGroup>
+  <!-- Unity.props asks for this. It starts this program, because a project cannot restore its packages and use them in one build. -->
+  <Target Name="MakeInterop">
+    <PropertyGroup>
+      <Artifacts Condition="'$(ArtifactsPath)' != ''">--artifacts-path &quot;$(ArtifactsPath)&quot;</Artifacts>
+    </PropertyGroup>
+    <Exec Command="dotnet run --project &quot;$(MSBuildProjectFullPath)&quot; $(Artifacts) -- interop $(UnityVersion) &quot;$(Interop)&quot;" />
+  </Target>
+</Project>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.Bonelab</AssemblyName>
+    <RootNamespace>Sona.Bonelab</RootNamespace>
+    <LoaderHasInterop>true</LoaderHasInterop>
+    <!-- The stubs of the shared library would come along, but this game's own assemblies are in a package. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <!-- NU1701: MelonLoader's package brings dependencies for other versions of .NET, which the mod does not use.
+         NU1605: the game's package asks for a newer Harmony than MelonLoader has. A mod must not be newer than its loader. -->
+    <NoWarn>$(NoWarn);NU1701;NU1605</NoWarn>
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Remove="@(Unity)" />
+    <Compile Remove="stubs/**" />
+    <PackageReference Include="Bonelab.GameLibs.Steam" Version="6.0.1" ExcludeAssets="runtime" />
+    <PackageReference Include="HarmonyX" Version="2.10.2" ExcludeAssets="runtime" />
+    <PackageReference Include="LavaGang.MelonLoader" Version="0.7.3" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+    <ProjectReference Include="stubs/LabFusion/LabFusion.csproj" Private="false" />
+  </ItemGroup>
+</Project>

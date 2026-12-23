@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../unity/Unity.props" />
+  <Import Project="../../../unity/stubs/Stubs.props" />
+</Project>

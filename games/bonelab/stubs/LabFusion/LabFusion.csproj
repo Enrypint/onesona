@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../unity/Unity.props" />
+  <Import Project="../../../unity/stubs/Stubs.props" />
+  <ItemGroup>
+    <Reference Remove="@(Unity)" />
+    <PackageReference Include="Bonelab.GameLibs.Steam" Version="6.0.1" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

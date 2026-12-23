@@ -1,0 +1,9 @@
+<Project>
+  <!-- A stub names the parts of an assembly that a mod uses and leaves them empty. Mods compile against it, and run with the game's own. -->
+  <PropertyGroup>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <NoWarn>$(NoWarn);CS0626;CS0824;CS1591</NoWarn>
+  </PropertyGroup>
+</Project>
