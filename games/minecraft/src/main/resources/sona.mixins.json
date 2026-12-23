@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"package": "dev.sona.minecraft.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AvatarRendererMixin",
+		"GameRendererMixin",
+		"ItemInHandLayerMixin",
+		"LivingEntityMixin",
+		"LivingEntityRendererMixin"
+	],
+	"injectors": { "defaultRequire": 1 }
+}

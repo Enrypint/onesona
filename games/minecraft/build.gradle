@@ -1,0 +1,76 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = '0.1.0'
+
+repositories {
+	exclusiveContent {
+		forRepository { maven { url = 'https://maven.terraformersmc.com/releases/' } }
+		filter { includeGroup 'com.terraformersmc' }
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'sona-test'
+		enableGameTests = false
+	}
+}
+
+// The test starts with a fresh avatars folder instead of the developer's own.
+loom.runs.named('clientGameTest') {
+	environmentVars.put('SONA_HOME', layout.buildDirectory.dir('run/clientGameTest/sona').map { it.asFile.path })
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+	compileOnly("com.terraformersmc:modmenu:${modmenu_version}") { transitive = false }
+	testImplementation "net.fabricmc:fabric-loader-junit:${loader_version}"
+}
+
+// The binding of the engine's C interface, shared with the other games that run Java.
+sourceSets.main.java.srcDir '../java/src'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// The engine. CI passes -Pnatives=<folder> with one subfolder per platform; otherwise it is built for this computer.
+def repository = file('../..')
+def os = System.getProperty('os.name').toLowerCase()
+def platform = (os.contains('win') ? 'windows' : os.contains('mac') ? 'macos' : 'linux') +
+		(System.getProperty('os.arch') == 'aarch64' ? '-arm64' : '-x64')
+
+def buildEngine = tasks.register('buildEngine', Exec) {
+	workingDir = repository
+	commandLine 'cargo', 'build', '--release', '-p', 'sona-native'
+}
+
+processResources {
+	def details = [version: version]
+	inputs.properties details
+	filesMatching('fabric.mod.json') { expand details }
+	if (project.hasProperty('natives')) {
+		from(project.property('natives')) { into 'natives' }
+	} else {
+		dependsOn buildEngine
+		from("${System.getenv('CARGO_TARGET_DIR') ?: "$repository/target"}/release") {
+			include System.mapLibraryName('sona_native')
+			into "natives/$platform"
+		}
+	}
+}
+
+jar {
+	from("$repository/LICENSE")
+}
+
+test {
+	useJUnitPlatform()
+	// Minecraft writes its logs to the working folder.
+	workingDir = temporaryDir
+	systemProperty 'fabric.side', 'client'
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
