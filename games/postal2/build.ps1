@@ -20,9 +20,10 @@ Copy-Item "$PSScriptRoot\Sona\Sona.*" $system
 if (Test-Path "$system\Sona.u") { Remove-Item "$system\Sona.u" -Force }
 
 # The game's settings, with Sona as the last package to compile, everything but System in its old place, and English errors.
+# The folders of installed mods stay out: Sona does not need them, and the compiler crashes on so many long paths.
 $ini = "$system\Postal2.ini", "$system\Default.ini" | Where-Object { Test-Path $_ } | Select-Object -First 1
 $inEditor = $false
-$settings = foreach ($line in Get-Content $ini -Encoding Default) {
+$settings = foreach ($line in Get-Content $ini -Encoding Default | Where-Object { $_ -notmatch '^Paths=.*\\WorkshopContent\\' }) {
     if ($line -match '^\[') {
         if ($inEditor) { 'EditPackages=Sona' }
         $inEditor = $line.Trim() -eq '[Editor.EditorEngine]'

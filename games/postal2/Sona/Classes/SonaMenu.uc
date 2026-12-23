@@ -8,6 +8,7 @@ const NOBODY = "-";                    // Chosen to play as the Dude.
 const LOOK_FOR_NEWS = 2.0;             // Seconds between looks for a new conversion while the menu is open.
 const NEWS_AHEAD = 10;                 // The converter may have run several times since.
 const ROWS = 12;                       // Rows of the menu's lists.
+const FIRST_F_KEY = 112;
 const WHEEL_REACH = 40.0;              // How far the mouse moves before the wheel picks something.
 
 var config string Worn;                // Id of the avatar. Empty until the player chooses one here.
@@ -528,9 +529,10 @@ function string Either(bool bFirst, string First, string Second)
 
 function string KeyName(int Key)
 {
-	if (Key >= IK_F1 && Key <= IK_F12)
-		return "F" $ (Key - IK_F1 + 1);
-	if ((Key >= IK_0 && Key <= IK_9) || (Key >= IK_A && Key <= IK_Z))
+	if (Key >= FIRST_F_KEY && Key < FIRST_F_KEY + 12)
+		return "F" $ (Key - FIRST_F_KEY + 1);
+	// Letters and digits have the numbers that they have as text.
+	if ((Key >= 48 && Key <= 57) || (Key >= 65 && Key <= 90))
 		return Chr(Key);
 	return "#" $ Key;
 }
