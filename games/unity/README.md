@@ -4,7 +4,7 @@ BONELAB, Megabonk and Schedule I use the same library for everything that is not
 
 | Folder or file | What it is |
 |---|---|
-| `Sona.Unity` | The library: calls the engine, finds bones, draws avatars, and holds the menu, the wheel and the preview. |
+| `Sona.Unity` | The library: calls the engine, finds bones, draws avatars, and holds the menu, the wheel, the preview and the doll. |
 | `GameLook.cs` | Makes the menu look like the game by copying one of its buttons. Each mod compiles it itself. |
 | `stubs` | Empty versions of the assemblies that mods compile against. Each mod has more of them for its own game. |
 | `tools` | Makes Unity's assemblies for mods out of NuGet packages, and checks a mod against an installed game. |

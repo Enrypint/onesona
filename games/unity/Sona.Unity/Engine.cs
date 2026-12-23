@@ -16,6 +16,8 @@ public static unsafe class Engine
     public static State State { get; private set; } = null!;
     /// <summary>Called when <see cref="State"/> has news.</summary>
     public static event Action? Changed;
+    /// <summary>Called when nothing will be updated any more, also after an error.</summary>
+    public static event Action? Stopped;
 
     /// <summary>Loads <c>sona_native.dll</c>, which lies next to this assembly. <paramref name="game"/> is a name such as "megabonk".</summary>
     public static bool Start(string game, Action<string> log)
@@ -68,6 +70,7 @@ public static unsafe class Engine
         Running = false;
         Character.RemoveAll();
         Native.sona_stop();
+        Stopped?.Invoke();
     }
 
     /// <summary>Changes one of the settings in <see cref="State"/>, by its name in <c>settings.json</c>.</summary>

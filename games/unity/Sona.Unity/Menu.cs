@@ -59,6 +59,7 @@ public static class Menu
         {
             State state = Engine.State;
             yield return new Row(Texts.Get("height"), Texts.Get("height." + state.Height), Pick(Heights, state.Height, "height"));
+            foreach (Row row in Doll.Settings) yield return row;
             int volume = Mathf.RoundToInt(state.Volume * 5);
             yield return new Row(Texts.Get("volume"), $"{volume * 20}%", by => Engine.Set("volume", (volume + by + 6) % 6 / 5f));
             yield return new Row(Texts.Get("textures"), $"{state.MaxTexture} px", Pick(TextureSizes, state.MaxTexture, "maxTexture"));
@@ -91,5 +92,7 @@ public static class Menu
     }
 
     static Action<int> Pick<T>(T[] values, T now, string setting) where T : notnull =>
-        by => Engine.Set(setting, values[(Array.IndexOf(values, now) + by + values.Length) % values.Length]);
+        by => Engine.Set(setting, Next(values, now, by));
+
+    internal static T Next<T>(T[] values, T now, int by) => values[(Array.IndexOf(values, now) + by + values.Length) % values.Length];
 }

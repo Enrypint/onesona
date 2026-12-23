@@ -20,6 +20,9 @@ static class People
     static Paint? paint;
     static bool online;
 
+    /// <summary>The player's whole body. In first person the game draws it, too, on a layer that the player's camera leaves out.</summary>
+    public static Character? Me { get; private set; }
+
     public static Paint Paint => paint ??= MakePaint();
 
     public static void EnterScene(string name)
@@ -54,7 +57,8 @@ static class People
 
         UpdateArms(me, seconds);
         figure?.Update(seconds);
-        if (me != null && Players.TryGetValue(me.GetInstanceID(), out Person? body) && body.Character != null) Events.Watch(me, body.Character);
+        Me = me != null && Players.TryGetValue(me.GetInstanceID(), out Person? body) ? body.Character : null;
+        if (Me != null) Events.Watch(me!, Me);
         GoOnline(me);
     }
 

@@ -37,6 +37,13 @@ public class PlayerInventory : Il2CppSystem.Object
     public extern PlayerHealth playerHealth { get; set; }
 }
 
+public class UiManager : MonoBehaviour
+{
+    public static extern UiManager Instance { get; set; }
+    public extern GameObject hud { get; set; }
+    public extern CanvasGroup hudGroup { get; set; }
+}
+
 public class MyButton : MonoBehaviour { }
 
 public class SteamLeaderboardsManagerNew : Il2CppSystem.Object

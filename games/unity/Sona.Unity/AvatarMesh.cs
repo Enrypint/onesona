@@ -34,7 +34,9 @@ sealed unsafe class AvatarMesh : IDisposable
         renderer = body.AddComponent<MeshRenderer>();
     }
 
-    /// <summary>How high the avatar reaches above its feet, ears and hats included.</summary>
+    public MeshRenderer Renderer => renderer;
+
+    /// <summary>How high the avatar reaches above its feet, ears and hats included. It does not shrink when the avatar crouches.</summary>
     public float Top { get; private set; }
 
     public bool Visible
@@ -59,7 +61,6 @@ sealed unsafe class AvatarMesh : IDisposable
             Choose(frame, view);
             look = frame->Look;
             this.view = view;
-            Top = 0;
             var vertices = (float*)frame->Vertices;
             for (int i = 0; i < frame->VertexCount; i++) Top = Mathf.Max(Top, vertices[i * Stride / sizeof(float) + 1]);
         }
@@ -86,6 +87,7 @@ sealed unsafe class AvatarMesh : IDisposable
         wardrobe?.Release();
         wardrobe = next;
         model = frame->Model;
+        Top = 0;
 
         Object.Destroy(mesh);
         mesh = new Mesh { hideFlags = HideFlags.DontUnloadUnusedAsset };

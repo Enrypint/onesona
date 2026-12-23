@@ -18,6 +18,7 @@ static class Picker
     const float MouseSpeed = 0.02f;
 
     static MenuWindow? menu;
+    static Doll? doll;
     static bool turning;
 
     static bool InMainMenu => Player.Local == null;
@@ -33,6 +34,9 @@ static class Picker
             var look = new GameLook(screen.GetComponentsInChildren<Button>(true), Background);
             menu = new MenuWindow(look, People.Paint, LayerMask.NameToLayer(StageLayer));
             menu.Shown += HoldPlayer;
+            // The game's own displays leave this corner free, and the hands in first person are mostly on the right.
+            Doll.AtFirst = (true, "bottomLeft");
+            doll = new Doll(LayerMask.NameToLayer(StageLayer));
         }
 
         bool typing = GameInput.IsTyping;
@@ -44,6 +48,8 @@ static class Picker
         bool open = menu.Spin(playing && Input.GetKey(wheelKey), GameInput.MouseDelta * MouseSpeed, seconds);
         if (open != turning && !InMainMenu) PlayerSingleton<PlayerCamera>.Instance.SetCanLook(!open);
         turning = open;
+        HUD hud = Singleton<HUD>.Instance;
+        doll!.Update(People.Me, playing && !Player.Local!.ThirdPersonMeshesVisibleToLocalPlayer && hud != null && hud.canvas.enabled, seconds);
     }
 
     /// <summary>In the world the player must not walk, look or shoot while the menu is open.</summary>

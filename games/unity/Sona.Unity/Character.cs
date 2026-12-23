@@ -47,6 +47,14 @@ public sealed unsafe class Character : IDisposable
 
     internal float Top => mesh.Top;
 
+    internal MeshRenderer Renderer => mesh.Renderer;
+
+    internal Matrix4x4 Place => skeleton.Place;
+
+    /// <summary>The avatar and what hangs on its hands, see <see cref="Carry"/>.</summary>
+    internal IEnumerable<MeshRenderer> Shown =>
+        sockets.Where(one => one.Socket != null).SelectMany(one => one.Socket.GetComponentsInChildren<MeshRenderer>(false)).Where(one => one.enabled).Prepend(mesh.Renderer);
+
     /// <summary>Wears these toggles, one bit each, without saving or telling anybody.</summary>
     internal void TryOn(ulong toggles) => Native.sona_try_on(id, toggles);
 

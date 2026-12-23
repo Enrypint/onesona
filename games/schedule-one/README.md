@@ -18,6 +18,8 @@ The Mono branches of the game (`alternate`) are not supported.
 - Drag the avatar in the menu to turn it.
 - Press **F7**, or the **Avatars** button in the main menu and the pause menu.
 - Hold **Z** for a wheel with the avatar's toggles. Point with the mouse and let go.
+- In first person your avatar also stands small in a corner of the screen and does what you do. **Paper doll** under **Settings**
+  moves it to another corner, resizes it or turns it off.
 - Both keys can be changed in `UserData/MelonPreferences.cfg`.
 
 ## Multiplayer

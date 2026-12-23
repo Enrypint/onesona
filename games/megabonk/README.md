@@ -19,6 +19,7 @@ On Linux, use the Windows version of the game with Proton.
 - Drag the avatar in the menu to turn it.
 - Press **F7** or the **Avatars** button in the main menu or while the game is paused.
 - Hold **Z** during a run for a wheel with the avatar's toggles. Point with the mouse and let go.
+- **Paper doll** under **Settings** shows your avatar small in a corner of the screen as well. It is off at first.
 - Both keys can be changed in `BepInEx/config/dev.sona.megabonk.cfg`.
 
 ## Leaderboards

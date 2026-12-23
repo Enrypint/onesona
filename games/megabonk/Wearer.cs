@@ -21,6 +21,9 @@ static class Wearer
     static int health;
     static bool alive;
 
+    /// <summary>Who wears the avatar, in a run or in the menu.</summary>
+    public static Character? Character => character;
+
     /// <summary>Null until the game has shown a character, whose material is copied.</summary>
     public static Paint? Paint { get; private set; }
 

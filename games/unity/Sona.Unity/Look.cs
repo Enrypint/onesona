@@ -39,14 +39,14 @@ public abstract class Look
     /// <summary>One line of text that ends with dots when it is too long.</summary>
     protected abstract void Write(RectTransform box, string text, float size, TextAnchor align, bool faint);
 
-    /// <summary>A layer over the game's own menus.</summary>
-    public static RectTransform Layer(string name)
+    /// <summary>A layer over the game's own menus, unless its <paramref name="order"/> is lower than theirs.</summary>
+    public static RectTransform Layer(string name, int order = 30000)
     {
         var screen = new GameObject(name);
         Object.DontDestroyOnLoad(screen);
         var canvas = screen.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 30000;
+        canvas.sortingOrder = order;
         var scaler = screen.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(Height * 16 / 9, Height);

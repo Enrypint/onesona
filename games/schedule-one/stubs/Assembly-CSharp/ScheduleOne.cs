@@ -47,6 +47,7 @@ namespace Il2CppScheduleOne.PlayerScripts
         public extern AvatarFramework.Avatar Avatar { get; set; }
         public extern PlayerHealth Health { get; set; }
         public extern string PlayerCode { get; }
+        public extern bool ThirdPersonMeshesVisibleToLocalPlayer { get; }
         public extern bool IsSleeping { get; }
         public extern bool IsUnconscious { get; }
     }
@@ -104,6 +105,11 @@ namespace Il2CppScheduleOne.NPCs
 
 namespace Il2CppScheduleOne.UI
 {
+    public class HUD : DevUtilities.Singleton<HUD>
+    {
+        public extern Canvas canvas { get; set; }
+    }
+
     public class PauseMenu : DevUtilities.Singleton<PauseMenu>
     {
         public extern bool IsPaused { get; }

@@ -21,8 +21,11 @@ public sealed class Host : MonoBehaviour
     readonly List<(string Name, Character Character)> shown = new();
     Paint paint;
     MenuWindow menu;
+    Doll doll;
+    Light sun;
+    int player;
     Camera eye;
-    bool good = true, wheel;
+    bool good = true, wheel, dollWanted;
 
     static string Setting(string name) => Environment.GetEnvironmentVariable("SONA_" + name);
 
@@ -49,7 +52,9 @@ public sealed class Host : MonoBehaviour
         Add("following usual limbs", root => new Skeleton(root, new[] { Mannequin.Make(root) }, followJoints: true), 0, false, Joints);
         Add("following long limbs", root => new Skeleton(root, new[] { Mannequin.Make(root, 1.3f) }, followJoints: true), 0, false, Joints * 1.2f);
 
-        var sun = new GameObject("Sun").AddComponent<Light>();
+        Transform hand = GameObject.Find("copying a humanoid").GetComponentsInChildren<Transform>().Single(one => one.name == "mixamorig:RightHand");
+        shown[4].Character.Carry(Bone.RightHand, Bat(hand));
+        sun = new GameObject("Sun").AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.transform.rotation = Quaternion.Euler(40, 160, 0);
         eye = new GameObject("Eye") { tag = "MainCamera" }.AddComponent<Camera>();
@@ -59,7 +64,22 @@ public sealed class Host : MonoBehaviour
         eye.orthographicSize = 1.2f;
         eye.transform.SetPositionAndRotation(new Vector3(-(Row - 1) * Spacing / 2, 1, 10), Quaternion.Euler(0, 180, 0));
         menu = new MenuWindow(new GameLook(new[] { GameButton() }, new Color(0.085f, 0.09f, 0.105f)), paint, 5, "A remark that only this game has.");
+        Doll.AtFirst = (true, "bottomLeft");
+        doll = new Doll(5);
         StartCoroutine(Shoot());
+    }
+
+    /// <summary>Something for a hand to hold. As in a game, it hangs below the hand.</summary>
+    Transform Bat(Transform hand)
+    {
+        var socket = new GameObject("Socket").transform;
+        socket.SetParent(hand, false);
+        var bat = new GameObject("Bat").transform;
+        bat.SetParent(socket, false);
+        (bat.localPosition, bat.localScale) = (new Vector3(0.35f, 0, 0.05f), new Vector3(0.7f, 0.05f, 0.05f));
+        bat.gameObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        bat.gameObject.AddComponent<MeshRenderer>().sharedMaterial = new Material(paint.Opaque) { color = new Color(0.75f, 0.5f, 0.3f) };
+        return socket;
     }
 
     void Add(string name, Func<Transform, Skeleton> skeleton, float speed, bool airborne, Vector3? place = null)
@@ -98,6 +118,7 @@ public sealed class Host : MonoBehaviour
         shown.ForEach(one => one.Character.Update(Step));
         menu.Update(false, KeyCode.F7, Step);
         menu.Spin(wheel, new Vector2(0.1f, 0.05f), Step);
+        doll.Update(shown[player].Character, dollWanted, Step);
     });
 
     IEnumerator Shoot()
@@ -115,6 +136,7 @@ public sealed class Host : MonoBehaviour
         for (int i = 0; i < Row; i++) CheckCovered(line, i * TileWidth, TileWidth, shown[i].Name);
         CheckJoints(shown[Row]);
         CheckJoints(shown[Row + 1]);
+        yield return ShootDoll();
         eye.transform.position = Joints * 1.1f + new Vector3(0, 1.4f, 10);
         eye.orthographicSize = 1.8f;
         Take("joints", 1600, 800);
@@ -138,12 +160,77 @@ public sealed class Host : MonoBehaviour
         yield return null;
         foreach (var row in Sona.Unity.Menu.Settings) Debug.Log($"row: {row.Label} = {row.Value} / {row.Detail}");
         TakeLayer("Sona Menu", "settings");
+        Check("the game's sun leaves the stage out", (sun.cullingMask & 1 << 5) == 0);
         menu.Show(false);
+        Check("the game's sun is as before", (sun.cullingMask & 1 << 5) != 0);
         wheel = true;
         for (int i = 0; i < Settle; i++) yield return null;
         TakeLayer("Sona Wheel", "wheel");
         Engine.Stop();
         Application.Quit(good ? 0 : 1);
+    }
+
+    /// <summary>The doll in every corner, and then one after the other: walking, falling, holding something, with other toggles, and at night.</summary>
+    IEnumerator ShootDoll()
+    {
+        const int settle = 60;
+        Check("no doll while it is not wanted", GameObject.Find("Sona Doll") == null);
+        (dollWanted, player) = (true, 1);
+        foreach (string corner in new[] { "topLeft", "topRight", "bottomRight", "bottomLeft" })
+        {
+            Engine.SetOption("dollCorner", corner);
+            yield return null;
+            yield return null;
+            TakeLayer("Sona Doll", "doll-" + corner);
+        }
+
+        Engine.SetOption("dollSize", 45);
+        var sheet = new List<Color[]>();
+        Vector2Int size = default;
+        IEnumerator Pose(int who)
+        {
+            player = who;
+            for (int i = 0; i < settle; i++) yield return null;
+            RenderTexture.active = (RenderTexture)GameObject.Find("Sona Doll").GetComponentInChildren<RawImage>().texture;
+            size = new Vector2Int(RenderTexture.active.width, RenderTexture.active.height);
+            var one = new Texture2D(size.x, size.y, TextureFormat.RGBA32, false);
+            one.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0);
+            sheet.Add(one.GetPixels());
+        }
+        yield return Pose(0);
+        yield return Pose(1);
+        Transform walker = GameObject.Find("walking").transform;
+        (Vector3 place, Quaternion turn) = (walker.position, walker.rotation);
+        walker.SetPositionAndRotation(new Vector3(60, 5, -40), Quaternion.Euler(0, 200, 0));
+        yield return Pose(1);
+        walker.SetPositionAndRotation(place, turn);
+        yield return Pose(3);
+        yield return Pose(4);
+        foreach (string toggle in new[] { "Red jacket", "Lantern" }) Engine.Set(Engine.State.Toggles.Single(one => one.Name == toggle), true);
+        yield return Pose(0);
+        foreach (string toggle in new[] { "Red jacket", "Lantern" }) Engine.Set(Engine.State.Toggles.Single(one => one.Name == toggle), false);
+        (sun.enabled, RenderSettings.ambientMode, RenderSettings.ambientLight) = (false, UnityEngine.Rendering.AmbientMode.Flat, Color.black);
+        yield return Pose(0);
+        sun.enabled = true;
+
+        float Middle(Color[] picture) => picture.Select((pixel, i) => (i % size.x) * pixel.a).Sum() / picture.Sum(pixel => pixel.a) / size.x;
+        float Share(Color[] picture) => picture.Average(pixel => pixel.a);
+        Check($"the doll walks on the spot ({Middle(sheet[1]):F2}, {Middle(sheet[2]):F2})", Mathf.Abs(Middle(sheet[1]) - Middle(sheet[2])) < 0.03f && Mathf.Abs(Share(sheet[1]) - Share(sheet[2])) < 0.03f);
+        float Brightness(Color[] picture) => picture.Average(pixel => pixel.grayscale * pixel.a);
+        Check($"the doll is as bright at night ({Brightness(sheet[0]):F3}, {Brightness(sheet[^1]):F3})", Mathf.Abs(Brightness(sheet[0]) - Brightness(sheet[^1])) < 0.005f);
+        Check($"nothing but the doll is in its picture ({sheet.Max(Share):P0})", sheet.All(picture => Share(picture) is > 0.1f and < 0.5f && picture[0].a == 0));
+
+        var all = new Texture2D(size.x * sheet.Count, size.y, TextureFormat.RGB24, false);
+        for (int i = 0; i < sheet.Count; i++) all.SetPixels(i * size.x, 0, size.x, size.y, sheet[i].Select(pixel => Color.Lerp(i == sheet.Count - 1 ? new Color(0.03f, 0.03f, 0.05f) : eye.backgroundColor, pixel, pixel.a)).ToArray());
+        File.WriteAllBytes($"{Setting("PICTURES")}-doll.png", all.EncodeToPNG());
+
+        Engine.SetOption("dollSize", 25);
+        Engine.SetOption("doll", false);
+        yield return null;
+        yield return null;
+        Check("no doll when it is off", GameObject.Find("Sona Doll") == null);
+        Engine.SetOption("doll", true);
+        dollWanted = false;
     }
 
     void Check(string what, bool passed)

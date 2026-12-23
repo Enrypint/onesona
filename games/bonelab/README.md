@@ -47,3 +47,5 @@ dotnet run --project ../unity/tools -- check bin/Release/net6.0/Sona.Bonelab.dll
 - An avatar with very different proportions than the BONELAB avatar under it looks stretched. Pick one of a similar build.
 - The Body Mall's own mirror shows the BONELAB avatar.
 - There is no blood on avatars.
+- There is no paper doll as in the other games. In VR it may not stick to the view, and whether a small figure on the hand is in
+  the way can only be judged with a headset on.
