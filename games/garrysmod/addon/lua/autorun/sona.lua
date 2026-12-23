@@ -3,7 +3,7 @@
 Sona = {}
 
 local shared = { "builds", "looks" }
-local client = { "wearing", "faces", "window", "spawnmenu", "wheel" }
+local client = { "wearing", "faces", "window", "spawnmenu", "wheel", "doll" }
 
 for _, name in ipairs( shared ) do
 	AddCSLuaFile( "sona/" .. name .. ".lua" )

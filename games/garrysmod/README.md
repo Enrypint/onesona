@@ -21,6 +21,7 @@ A server needs only `garrysmod/addons/sona`. `garrysmod/lua/bin/gmcl_sona_win64.
 - Hold C and open **Sona**, or type `sona` in the console. Choose an avatar to wear it.
 - Hold J for the toggle wheel, point at a toggle and let go. The key can be changed in the options, and the mouse wheel turns
   the page when there are more than ten.
+- A doll in the top left corner of the screen shows your avatar doing what you do. The options have its corner and size.
 - The **Sona** tab of the spawn menu has a ragdoll and two NPCs of every avatar.
 
 When an avatar changes in the avatars folder, it is converted again and you keep wearing it.

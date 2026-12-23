@@ -69,10 +69,19 @@ local function fillList( list )
 	folder.DoClick = function() SetClipboardText( Sona.State.folder ) end
 end
 
+Sona.CAMERA_FOV = 36
+
+-- The place, relative to the avatar's feet, and the direction of a camera that shows an avatar of this height from the front.
+function Sona.Camera( height )
+	local origin = Vector( height * 1.9, 0, height * 0.6 )
+	-- There is more room below than above, for the feet of an avatar that crouches.
+	return origin, ( Vector( 0, 0, height * 0.47 ) - origin ):Angle()
+end
+
 -- A panel that shows a build with the toggles of your choice.
 function Sona.AddPreview( parent )
 	local preview = vgui.Create( "DModelPanel", parent )
-	preview:SetFOV( 36 )
+	preview:SetFOV( Sona.CAMERA_FOV )
 	preview.LayoutEntity = function( self ) self:RunAnimation() end
 	preview.Wear = function( self, id, digits )
 		if self.id ~= id or not IsValid( self.Entity ) then
@@ -81,8 +90,9 @@ function Sona.AddPreview( parent )
 			local idle = self.Entity:LookupSequence( "idle_all_01" )
 			if idle > 0 then self.Entity:ResetSequence( idle ) end
 			local _, top = self.Entity:GetModelBounds()
-			self:SetLookAt( Vector( 0, 0, top.z / 2 ) )
-			self:SetCamPos( Vector( top.z * 1.75, 0, top.z * 0.6 ) )
+			local origin, angle = Sona.Camera( top.z )
+			self:SetCamPos( origin )
+			self:SetLookAng( angle )
 		end
 		Sona.Track( self.Entity, id, digits )
 	end
@@ -149,6 +159,20 @@ local function fillToggles( list )
 	end
 end
 
+local function addSlider( list, text, from, to, decimals, value, save )
+	local slider = vgui.Create( "DNumSlider", list )
+	slider:SetText( text )
+	slider:SetDark( true )
+	slider:SetMinMax( from, to )
+	slider:SetDecimals( decimals )
+	slider:SetValue( value )
+	slider.OnValueChanged = function( _, now )
+		-- Dragging reports every pixel. Only the place where it stops is worth saving.
+		timer.Create( "Sona." .. text, 0.3, 1, function() save( math.Round( now, decimals ) ) end )
+	end
+	list:AddItem( slider )
+end
+
 local function fillOptions( list )
 	list:Clear()
 	local options, settings = Sona.State.options, Sona.State.settings
@@ -172,17 +196,21 @@ local function fillOptions( list )
 	size.OnSelect = function( _, _, _, side ) Sona.Set( { maxTexture = side } ) end
 	list:Help( "#sona.convert_again" )
 
-	local volume = vgui.Create( "DNumSlider", list )
-	volume:SetText( "#sona.volume" )
-	volume:SetDark( true )
-	volume:SetMinMax( 0, 1 )
-	volume:SetDecimals( 2 )
-	volume:SetValue( settings.volume )
-	volume.OnValueChanged = function( _, value )
-		-- Dragging reports every pixel. Only the place where it stops is worth saving.
-		timer.Create( "Sona.Volume", 0.3, 1, function() Sona.Set( { volume = math.Round( value, 2 ) } ) end )
+	local corner, percent = Sona.DollOptions()
+	local doll = list:ComboBox( "#sona.doll" )
+	doll:SetSortItems( false )
+	doll:AddChoice( "#sona.doll.off", nil, not corner )
+	for _, choice in ipairs( { "topLeft", "topRight", "bottomLeft", "bottomRight" } ) do
+		doll:AddChoice( "#sona.doll." .. choice, choice, choice == corner )
 	end
-	list:AddItem( volume )
+	doll.OnSelect = function( _, _, _, choice )
+		Sona.Set( { games = { garrysmod = { doll = choice ~= nil, dollCorner = choice } } } )
+	end
+	addSlider( list, "#sona.doll.size", 15, 45, 0, percent, function( now )
+		Sona.Set( { games = { garrysmod = { dollSize = now } } } )
+	end )
+
+	addSlider( list, "#sona.volume", 0, 1, 2, settings.volume, function( volume ) Sona.Set( { volume = volume } ) end )
 	local others = vgui.Create( "DCheckBoxLabel", list )
 	others:SetText( "#sona.show_others" )
 	others:SetDark( true )
