@@ -1,0 +1,54 @@
+plugins {
+	id 'java'
+}
+
+// Both files belong to others, so they are not in this repository. See README.md.
+def game = providers.gradleProperty('game')
+def zombieBuddy = providers.gradleProperty('zombieBuddy')
+
+dependencies {
+	compileOnly files(game.map { "$it/projectzomboid.jar" }.orElse('set -Pgame to the folder with projectzomboid.jar'))
+	compileOnly files(zombieBuddy.orElse('set -PzombieBuddy to the path of ZombieBuddy.jar'))
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// The binding to the engine, which all mods in Java share.
+sourceSets.main.java.srcDir '../java/src'
+
+// The engine. CI passes -Pnatives=<folder> with one subfolder per platform; otherwise it is built for this computer.
+def repository = file('../..')
+def os = System.getProperty('os.name').toLowerCase()
+def platform = (os.contains('win') ? 'windows' : os.contains('mac') ? 'macos' : 'linux') +
+		(System.getProperty('os.arch') == 'aarch64' ? '-arm64' : '-x64')
+
+def buildEngine = tasks.register('buildEngine', Exec) {
+	workingDir = repository
+	commandLine 'cargo', 'build', '--release', '-p', 'sona-native'
+}
+
+processResources {
+	if (project.hasProperty('natives')) {
+		from(project.property('natives')) { into 'natives' }
+	} else {
+		dependsOn buildEngine
+		from("${System.getenv('CARGO_TARGET_DIR') ?: "$repository/target"}/release") {
+			include System.mapLibraryName('sona_native')
+			into "natives/$platform"
+		}
+	}
+}
+
+jar {
+	archiveFileName = 'Sona.jar'
+	from("$repository/LICENSE")
+}
+
+// The finished mod, ready to be copied into the game's `mods` folder.
+def mod = tasks.register('mod', Sync) {
+	from 'mod'
+	from(jar) { into '42/media/java/client' }
+	into layout.buildDirectory.dir('Sona')
+}
+
+assemble.dependsOn mod

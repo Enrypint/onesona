@@ -1,0 +1,10 @@
+name=Sona
+id=Sona
+author=Onesona contributors
+description=Play as your own avatar. Needs ZombieBuddy.
+category=visual
+versionMin=42.23
+modversion=0.1.0
+javaJarFile=media/java/client/Sona.jar
+javaPkgName=dev.sona.zomboid
+ZBVersionMin=2.3.4
