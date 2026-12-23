@@ -1,0 +1,16 @@
+[package]
+name = "sona-cli"
+description = "Creates, checks and builds avatars from the command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "sona"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+sona = { path = "../sona" }
