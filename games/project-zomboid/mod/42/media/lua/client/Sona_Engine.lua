@@ -3,5 +3,6 @@
 
 if sonaTick then
 	Events.OnTickEvenPaused.Add(function() sonaTick() end)
+	Events.OnPreUIDraw.Add(function() sonaDoll() end)
 	Events.OnMainMenuEnter.Add(function() sonaLeave() end)
 end

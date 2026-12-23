@@ -12,11 +12,13 @@ import se.krka.kahlua.vm.KahluaTable;
 import zombie.Lua.LuaManager;
 import zombie.ZomboidFileSystem;
 import zombie.characters.IsoPlayer;
+import zombie.core.SpriteRenderer;
 import zombie.core.opengl.RenderThread;
 import zombie.core.znet.SteamUser;
 import zombie.core.znet.SteamUtils;
 import zombie.debug.DebugLog;
 import zombie.network.GameClient;
+import zombie.ui.UIManager;
 
 /**
  * Runs the engine and passes the player's choices on to it.
@@ -43,9 +45,11 @@ public final class Sona {
 	}
 
 	/** The options that only this game has. They live in the engine's settings under `games.project-zomboid`. */
-	record Options(boolean world, boolean dolls, int worldRate, int dollRate) {
+	record Options(boolean world, boolean dolls, int worldRate, int dollRate, boolean doll, String dollCorner, int dollSize) {
 		Options(JSONObject saved) {
-			this(saved.optBoolean("world", true), saved.optBoolean("dolls", true), saved.optInt("worldRate", 60), saved.optInt("dollRate", 60));
+			this(
+					saved.optBoolean("world", true), saved.optBoolean("dolls", true), saved.optInt("worldRate", 60), saved.optInt("dollRate", 60),
+					saved.optBoolean("doll"), saved.optString("dollCorner", "bottomLeft"), saved.optInt("dollSize", 25));
 		}
 	}
 
@@ -71,6 +75,17 @@ public final class Sona {
 		Matrix4f ears = Snapshot.place(player).rotateY(VIEW);
 		String id = GameClient.client && SteamUtils.isSteamModeEnabled() ? Long.toString(SteamUser.GetSteamID()) : null;
 		RenderThread.queueInvokeOnRenderContext(() -> frame(report, ears, id));
+	}
+
+	/** Runs right before the game draws its interface, which therefore covers the doll. */
+	@LuaMethod(name = "sonaDoll", global = true)
+	public static void doll() {
+		IsoPlayer player = IsoPlayer.players[0];
+		JSONObject wearing = state.optJSONObject("wearing");
+		if (options.doll && UIManager.visibleAllUi && wearing != null && wearing.getString("status").equals("ready")
+				&& player != null && !player.isDead() && player.legsSprite.hasActiveModel()) {
+			attempt(() -> SpriteRenderer.instance.drawGeneric(new Doll(player, options)) != null);
+		}
 	}
 
 	/** Runs when the main menu opens. */
@@ -170,7 +185,8 @@ public final class Sona {
 		JSONObject games = fresh.getJSONObject("settings").getJSONObject("games");
 		options = new Options(games.optJSONObject(GAME, new JSONObject()));
 		games.put(GAME, new JSONObject(Map.of(
-				"world", options.world, "dolls", options.dolls, "worldRate", options.worldRate, "dollRate", options.dollRate)));
+				"world", options.world, "dolls", options.dolls, "worldRate", options.worldRate, "dollRate", options.dollRate,
+				"doll", options.doll, "dollCorner", options.dollCorner, "dollSize", options.dollSize)));
 		state = fresh.put("hooked", Avatars.hooked).put("steam", SteamUtils.isSteamModeEnabled());
 	}
 

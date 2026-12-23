@@ -59,9 +59,13 @@ public final class Avatars {
 
 	public static void captureInWorld(Object data) {
 		hooked = true;
+		capture((ModelSlotRenderData) data, Sona.options().world());
+	}
+
+	/** Remembers the pose of somebody who is about to be drawn, or that the game shall draw them itself. */
+	static void capture(ModelSlotRenderData slot, boolean wanted) {
 		Sona.attempt(() -> {
-			ModelSlotRenderData slot = (ModelSlotRenderData) data;
-			Snapshot snapshot = slot.character instanceof IsoPlayer player && Sona.options().world()
+			Snapshot snapshot = wanted && slot.character instanceof IsoPlayer player
 					? Snapshot.take(player, slot.modelSlot.model.animPlayer, Snapshot.place(player)) : null;
 			if (snapshot == null) {
 				WORLD.remove(slot);
@@ -104,6 +108,12 @@ public final class Avatars {
 			return draw(doll, snapshot, Sona.options().dollRate(), part,
 					wearer -> wearer.paint(part.modelInstance.targetDepth, 1, Painter.Light.ofWindow(snapshot.angle), null));
 		});
+	}
+
+	/** How tall the avatar of the player at this computer stands, with ears and hat, in the game's units. */
+	static float height(IsoPlayer player) {
+		Wearer wearer = WEARERS.get(player);
+		return wearer == null ? 1 : wearer.height();
 	}
 
 	private static boolean draw(
@@ -169,6 +179,7 @@ public final class Avatars {
 	/** One character in the engine: a player in the world, or a player's doll in a window. */
 	private static final class Wearer {
 		private final Library library = Sona.library();
+		private final int rig;
 		private final int character;
 		private final int buffer = glGenBuffers();
 		/** Items that already moved to the avatar's hands in this snapshot. An outline draws them twice. */
@@ -179,10 +190,12 @@ public final class Avatars {
 		/** A copy, since a reaction may change the engine's own list before the next pose. Null without an avatar. */
 		private Library.Draw[] draws;
 		private Painter.Model model;
+		private float height = 1;
+		private Sona.Options measuredWith;
 
 		Wearer(Snapshot snapshot) {
-			int rig = RIGS.computeIfAbsent(snapshot.skeleton, key -> this.library.rig(AXES, METERS_PER_UNIT, false, key.rest()));
-			this.character = this.library.add(rig, snapshot.player == null ? Library.ME : Library.PLAYER, snapshot.player);
+			this.rig = RIGS.computeIfAbsent(snapshot.skeleton, key -> this.library.rig(AXES, METERS_PER_UNIT, false, key.rest()));
+			this.character = this.library.add(this.rig, snapshot.player == null ? Library.ME : Library.PLAYER, snapshot.player);
 		}
 
 		/** Moves the avatar, at most `rate` times per second. Returns false when there is none to show. */
@@ -212,6 +225,20 @@ public final class Avatars {
 				this.model = Painter.model(this.library, this.character, frame.model());
 			}
 			return true;
+		}
+
+		/** Settings and toggles can change it. A twin that stands still shows it, because this one may sit right now. */
+		float height() {
+			if (this.measuredWith != Sona.options()) {
+				int twin = this.library.add(this.rig, Library.ME, null);
+				Library.Frame still = this.library.pose(twin, null, new Matrix4f(), 0);
+				if (still != null) {
+					this.height = Painter.top(still);
+					this.measuredWith = Sona.options();
+				}
+				this.library.remove(twin);
+			}
+			return this.height;
 		}
 
 		void paint(float depth, float alpha, Painter.Light light, Vector4f outline) {

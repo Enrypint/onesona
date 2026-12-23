@@ -32,6 +32,14 @@ function SonaTab:createChildren()
 	self.worldRate = self:addSlider("Quality", "games.project-zomboid.worldRate", 15, 120, 15)
 	self.dolls = self:addTick("Dolls", "games.project-zomboid.dolls")
 	self.dollRate = self:addSlider("Quality", "games.project-zomboid.dollRate", 15, 120, 15)
+	self.doll = self:addCombo("Doll", function(corner)
+		sonaSet("games.project-zomboid.doll", corner ~= "")
+		if corner ~= "" then sonaSet("games.project-zomboid.dollCorner", corner) end
+	end, {
+		{ "Doll_Off", "" }, { "Doll_TopLeft", "topLeft" }, { "Doll_TopRight", "topRight" },
+		{ "Doll_BottomLeft", "bottomLeft" }, { "Doll_BottomRight", "bottomRight" },
+	})
+	self.dollSize = self:addSlider("Doll_Size", "games.project-zomboid.dollSize", 15, 45, 5)
 	self.maxTexture = self:addCombo("Textures", "maxTexture")
 	for _, size in ipairs(TEXTURE_SIZES) do
 		self.maxTexture:addOptionWithData(getText("UI_Sona_Pixels", tostring(size)), size)
@@ -53,9 +61,11 @@ function SonaTab:addRow(label, control)
 	return control
 end
 
-function SonaTab:addCombo(label, setting, choices)
+-- `changed` is the name of a setting, or a function for the choice.
+function SonaTab:addCombo(label, changed, choices)
 	local combo = ISComboBox:new(0, 0, CONTROL_WIDTH, ROW_HEIGHT, self, function(_, box)
-		sonaSet(setting, box:getOptionData(box.selected))
+		local choice = box:getOptionData(box.selected)
+		if type(changed) == "function" then changed(choice) else sonaSet(changed, choice) end
 	end)
 	for _, choice in ipairs(choices or {}) do
 		combo:addOptionWithData(getText("UI_Sona_" .. choice[1]), choice[2])
@@ -137,11 +147,16 @@ function SonaTab:refresh(state)
 		self.toggles:setVisible(self.toggles:getOptionCount() > 0)
 		local options = settings.games["project-zomboid"]
 		self.bodyHeight:setSelectedData(settings.height)
+		self.doll:setSelectedData(options.doll and options.dollCorner or "")
 		self.maxTexture:setSelectedData(settings.maxTexture)
 		self.world:setSelected(1, options.world)
 		self.dolls:setSelected(1, options.dolls)
 		self.others:setSelected(1, settings.showOthers)
-		for slider, value in pairs({ [self.worldRate] = options.worldRate, [self.dollRate] = options.dollRate, [self.volume] = settings.volume }) do
+		local values = {
+			[self.worldRate] = options.worldRate, [self.dollRate] = options.dollRate, [self.dollSize] = options.dollSize,
+			[self.volume] = settings.volume,
+		}
+		for slider, value in pairs(values) do
 			if not slider.dragInside then
 				slider:setCurrentValue(value, true)
 			end

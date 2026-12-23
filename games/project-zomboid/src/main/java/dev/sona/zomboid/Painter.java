@@ -150,6 +150,16 @@ final class Painter {
 		}
 	}
 
+	/** The highest vertex. */
+	static float top(Library.Frame frame) {
+		ByteBuffer vertices = frame.vertices();
+		float top = 0;
+		for (int vertex = 0; vertex < frame.vertexCount(); vertex++) {
+			top = Math.max(top, vertices.getFloat(vertex * 32 + 4));
+		}
+		return top;
+	}
+
 	/** Gives out a model for `character`, who wears the avatar with this number. */
 	static Model model(Library library, int character, long number) {
 		Model model = MODELS.computeIfAbsent(number, key -> new Model(key, library.model(character)));

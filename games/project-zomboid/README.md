@@ -25,6 +25,7 @@ Java mods run with all the rights you have on your computer. The Indie Stone doe
 - Put `.sona` files or avatar folders into the avatars folder. The Sona tab says where it is while the folder is empty.
 - Open the character window and its **Sona** tab to choose an avatar and change everything else.
 - Press **K** for a wheel with the avatar's toggles. The key can be changed in the options under Mods.
+- **Doll on the screen** shows your avatar from the front in a corner, doing what you do. It is off at first.
 - **Quality** is how often per second an avatar moves. Lower it if the game stutters.
 
 ## Multiplayer
