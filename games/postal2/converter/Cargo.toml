@@ -1,0 +1,25 @@
+[package]
+name = "sona-postal2"
+description = "Converts Sona avatars into POSTAL 2 packages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+glam = "0.34.4"
+hound = "3.5.1"
+image = { version = "0.25.10", default-features = false }
+lewton = "0.10.2"
+sona = { path = "../../../crates/sona" }
+sona-native = { path = "../../../crates/sona-native" }
+steamlocate = "2.1.1"
+texpresso = "2.0.2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"

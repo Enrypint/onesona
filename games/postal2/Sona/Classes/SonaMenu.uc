@@ -1,0 +1,562 @@
+//=============================================================================
+// SonaMenu: the avatar menu, the quick wheel, the keys for both, and the player's choices.
+//=============================================================================
+class SonaMenu extends P2EInteraction
+	config(Sona);
+
+const NOBODY = "-";                    // Chosen to play as the Dude.
+const LOOK_FOR_NEWS = 2.0;             // Seconds between looks for a new conversion while the menu is open.
+const NEWS_AHEAD = 10;                 // The converter may have run several times since.
+const ROWS = 12;                       // Rows of the menu's lists.
+const WHEEL_REACH = 40.0;              // How far the mouse moves before the wheel picks something.
+
+var config string Worn;                // Id of the avatar. Empty until the player chooses one here.
+var config float Volume;
+var config bool bOwnHeight, bBystanders;
+var config int MenuKey, WheelKey;
+var config array<string> Toggled;      // "id/toggle=1" for every toggle that was switched.
+
+var SonaIndex Index;
+var int IndexNumber;
+var array<SonaAvatar> Loaded;
+var array<int> bMissing;
+
+var SonaWearer Me;                     // The player's character.
+var bool bOpen, bWheel, bClicked;
+var int Binding;                       // Which key the next press sets: 1 menu, 2 wheel.
+var int FirstRow;
+var float WheelX, WheelY, SinceNews, Turned;
+var SonaDoll Doll;
+var SonaOutfit DollOutfit;
+var float Unit, Margin;                // Size of a menu unit, and where the 1024 units wide menu starts.
+
+var Font MenuFont;
+var Texture CellTexture, FillTexture;
+var Sound OpenSound, ClickSound;
+var localized string TitleText, DudeText, TogglesText, HeightText, OwnText, GameText, VolumeText, BystandersText;
+var localized string OnText, OffText, MenuKeyText, WheelKeyText, PressText, NoneText;
+
+static function SonaMenu Of(PlayerController Player)
+{
+	local int i;
+
+	if (Player == None || Viewport(Player.Player) == None)
+		return None;
+	for (i = 0; i < Player.Player.LocalInteractions.Length; i++)
+		if (SonaMenu(Player.Player.LocalInteractions[i]) != None)
+			return SonaMenu(Player.Player.LocalInteractions[i]);
+	return SonaMenu(Player.Player.InteractionMaster.AddInteraction("Sona.SonaMenu", Player.Player));
+}
+
+//-----------------------------------------------------------------------------
+// Avatars
+
+event Initialized()
+{
+	Super.Initialized();
+	IndexNumber = int(Localize("Sona", "Number", "SonaIndex"));
+	Index = FindIndex(IndexNumber);
+	if (Index == None)
+	{
+		Log("Sona: there are no avatars. Run sona-postal2 first.");
+		return;
+	}
+	// The first time here, start with the choices made in other games.
+	if (Volume < 0.0)
+	{
+		Volume = Index.Volume;
+		bOwnHeight = Index.OwnHeight != 0;
+	}
+}
+
+function SonaIndex FindIndex(int Number)
+{
+	return SonaIndex(DynamicLoadObject("SonaIndex" $ Number $ ".Index", class'SonaIndex', true));
+}
+
+// Takes in avatars that were converted while the game runs.
+function LookForNews()
+{
+	local int i;
+	local SonaIndex News;
+
+	SinceNews = 0.0;
+	for (i = NEWS_AHEAD; i > 0 && News == None; i--)
+		News = FindIndex(IndexNumber + i);
+	if (News == None)
+		return;
+	IndexNumber += i + 1;
+	Index = News;
+	Loaded.Length = 0;
+	bMissing.Length = 0;
+	ChangeAll();
+}
+
+function int Find(string Id)
+{
+	local int i;
+
+	if (Id == "")
+		Id = Index.Worn;
+	for (i = 0; i < Index.Ids.Length; i++)
+		if (Index.Ids[i] == Id)
+			return i;
+	return -1;
+}
+
+function SonaAvatar Load(int i)
+{
+	if (i < 0 || i >= Index.Ids.Length || (i < bMissing.Length && bMissing[i] != 0))
+		return None;
+	if (i >= Loaded.Length || Loaded[i] == None)
+	{
+		Loaded[i] = SonaAvatar(DynamicLoadObject(Index.Packages[i] $ ".Avatar", class'SonaAvatar', true));
+		bMissing[i] = int(Loaded[i] == None);
+	}
+	return Loaded[i];
+}
+
+function SonaAvatar AvatarFor(SonaWearer Wearer)
+{
+	if (Index == None || (Wearer.bStranger && !bBystanders))
+		return None;
+	if (!Wearer.bStranger)
+		return Load(Find(Worn));
+	if (Wearer.StrangerId == "" || Find(Wearer.StrangerId) < 0)
+		Wearer.StrangerId = Index.Ids[Rand(Index.Ids.Length)];
+	return Load(Find(Wearer.StrangerId));
+}
+
+function ChangeAll()
+{
+	local SonaWearer Wearer;
+
+	foreach PlayerOwner.DynamicActors(class'SonaWearer', Wearer)
+		Wearer.Change();
+	ShowDoll();
+}
+
+function ShowDoll()
+{
+	local SonaAvatar Avatar;
+
+	DollOutfit = None;
+	if (Index != None)
+		Avatar = Load(Find(Worn));
+	if (!bOpen || Avatar == None)
+		return;
+	if (Doll == None || Doll.bDeleteMe)
+		Doll = PlayerOwner.Spawn(class'SonaDoll', PlayerOwner);
+	Doll.Show(Avatar);
+	DollOutfit = new(None) class'SonaOutfit';
+	DollOutfit.Wear(Avatar);
+	RestoreToggles(DollOutfit);
+}
+
+//-----------------------------------------------------------------------------
+// Toggles
+
+function string ToggleKey(SonaAvatar Avatar, int Toggle)
+{
+	return Avatar.Id $ "/" $ Avatar.Toggles[Toggle] $ "=";
+}
+
+function RestoreToggles(SonaOutfit Outfit)
+{
+	local int i, j;
+	local string Key;
+
+	for (i = 0; i < Outfit.ToggleOn.Length; i++)
+	{
+		Key = ToggleKey(Outfit.Avatar, i);
+		for (j = 0; j < Toggled.Length; j++)
+			if (Left(Toggled[j], Len(Key)) == Key)
+				Outfit.SetToggle(i, Mid(Toggled[j], Len(Key)) == "1");
+	}
+}
+
+function SwitchToggle(SonaOutfit Outfit, int Toggle)
+{
+	local int i;
+	local string Key;
+	local bool bOn;
+
+	bOn = Outfit.ToggleOn[Toggle] == 0;
+	Key = ToggleKey(Outfit.Avatar, Toggle);
+	for (i = 0; i < Toggled.Length; i++)
+		if (Left(Toggled[i], Len(Key)) == Key)
+			break;
+	Toggled[i] = Key $ int(bOn);
+	SaveConfig();
+	Outfit.SetToggle(Toggle, bOn);
+	if (DollOutfit != None && DollOutfit != Outfit)
+		DollOutfit.SetToggle(Toggle, bOn);
+	GetSoundActor().PlaySound(ClickSound);
+}
+
+// What the player wears right now.
+function SonaOutfit Mine()
+{
+	if (Me == None)
+		return None;
+	return Me.Outfit;
+}
+
+//-----------------------------------------------------------------------------
+// Input
+
+function Open()
+{
+	if (bOpen || AreAnyRootWindowsRunning())
+		return;
+	bOpen = true;
+	bWheel = false;
+	LookForNews();
+	ShowDoll();
+	PauseGame();
+	GetSoundActor().PlaySound(OpenSound);
+}
+
+function Close()
+{
+	bOpen = false;
+	Binding = 0;
+	DollOutfit = None;
+	if (Doll != None)
+		Doll.Destroy();
+	Doll = None;
+	ResumeGame();
+}
+
+function bool KeyEvent(out EInputKey Key, out EInputAction Action, float Delta)
+{
+	if (bOpen)
+		return MenuKeyEvent(Key, Action);
+	if (Key == MenuKey && Action == IST_Press)
+	{
+		Open();
+		return bOpen;
+	}
+	if (Key == WheelKey && Action == IST_Press && Mine() != None && Mine().ToggleOn.Length > 0)
+	{
+		bWheel = true;
+		WheelX = 0.0;
+		WheelY = 0.0;
+	}
+	if (!bWheel)
+		return false;
+	if (Key == WheelKey && Action == IST_Release)
+	{
+		bWheel = false;
+		if (Mine() != None && WheelChoice() >= 0)
+			SwitchToggle(Mine(), WheelChoice());
+	}
+	else if (Action == IST_Axis && Key == IK_MouseX)
+		WheelX += Delta;
+	else if (Action == IST_Axis && Key == IK_MouseY)
+		WheelY += Delta;
+	else
+		return Key == WheelKey;
+	return true;
+}
+
+function bool MenuKeyEvent(EInputKey Key, EInputAction Action)
+{
+	if (Action == IST_Press && Binding != 0)
+	{
+		if (Binding == 1 && Key != IK_Escape && Key != IK_LeftMouse)
+			MenuKey = Key;
+		else if (Key != IK_Escape && Key != IK_LeftMouse)
+			WheelKey = Key;
+		Binding = 0;
+		SaveConfig();
+	}
+	else if (Action == IST_Press && (Key == IK_Escape || Key == MenuKey))
+		Close();
+	else if (Action == IST_Release && Key == IK_LeftMouse)
+		bClicked = true;
+	else if (Action == IST_Press && Key == IK_MouseWheelUp)
+		FirstRow = Max(FirstRow - 1, 0);
+	else if (Action == IST_Press && Key == IK_MouseWheelDown)
+		FirstRow = Clamp(FirstRow + 1, 0, Max(Index.Ids.Length + 1 - ROWS, 0));
+	return true;
+}
+
+// The toggle that the mouse was moved to, starting at the top and going clockwise.
+function int WheelChoice()
+{
+	local int Count;
+	local vector Pointer;
+	local rotator Angle;
+
+	Pointer.X = WheelY;
+	Pointer.Y = WheelX;
+	if (Mine() == None || VSize(Pointer) < WHEEL_REACH)
+		return -1;
+	Count = Mine().ToggleOn.Length;
+	Angle = rotator(Pointer);
+	return int((Angle.Yaw & 65535) / 65536.0 * Count + 0.5) % Count;
+}
+
+event Tick(float Delta)
+{
+	Super.Tick(Delta);
+	if (Me != None && Me.bDeleteMe)
+		Me = None;
+	if (!bOpen)
+		return;
+	// Quitting to the main menu closes this one.
+	if (PlayerOwner == None || AreAnyRootWindowsRunning())
+	{
+		Close();
+		return;
+	}
+	Turned += Delta;
+	SinceNews += Delta;
+	if (SinceNews > LOOK_FOR_NEWS)
+		LookForNews();
+	if (DollOutfit != None)
+	{
+		DollOutfit.Advance(Delta, Doll);
+		DollOutfit.Dress(Doll, 0);
+		DollOutfit.Dress(Doll.Head, 1);
+	}
+}
+
+event NotifyLevelChanged(string OldL, string NewL)
+{
+	Me = None;
+	Doll = None;
+	DollOutfit = None;
+	bOpen = false;
+	bWheel = false;
+}
+
+//-----------------------------------------------------------------------------
+// Drawing
+
+// The weapon has moved for this frame, so now its arms can follow.
+function PreRender(Canvas C)
+{
+	if (Me == None)
+		return;
+	if (Me.Arms != None)
+		Me.Arms.Follow();
+	if (Me.Leg != None)
+		Me.Leg.Follow();
+}
+
+function PostRender(Canvas C)
+{
+	if (!bOpen && !bWheel)
+		return;
+	Unit = C.ClipY / 768.0;
+	Margin = (C.ClipX - 1024.0 * Unit) / 2.0;
+	C.Style = 5; // STY_Alpha
+	C.Font = MenuFont;
+	if (bWheel)
+		DrawWheel(C);
+	else
+		DrawMenu(C);
+	bClicked = false;
+	ResetCanvasFontScale(C);
+}
+
+function DrawWheel(Canvas C)
+{
+	local int i, Count;
+	local float Angle;
+	local SonaOutfit Outfit;
+
+	Outfit = Mine();
+	if (Outfit == None)
+		return;
+	Count = Outfit.ToggleOn.Length;
+	for (i = 0; i < Count; i++)
+	{
+		Angle = 2.0 * PI * i / Count;
+		Cell(C, 412.0 + 300.0 * Sin(Angle), 364.0 - 240.0 * Cos(Angle), 200.0, Outfit.Avatar.Toggles[i],
+			Outfit.ToggleOn[i] != 0, i == WheelChoice());
+	}
+}
+
+function DrawMenu(Canvas C)
+{
+	local int i, Row;
+	local bool bWorn;
+
+	Fill(C, 32.0, 32.0, 960.0, 704.0, 170);
+	Write(C, 32.0, 44.0, 960.0, 26.0, TitleText);
+	if (Index == None)
+	{
+		Write(C, 32.0, 360.0, 960.0, 16.0, NoneText);
+		return;
+	}
+
+	for (Row = 0; Row < ROWS && FirstRow + Row <= Index.Ids.Length; Row++)
+	{
+		i = FirstRow + Row - 1;
+		bWorn = i == Find(Worn);
+		if (i < 0 && Cell(C, 56.0, 104.0 + Row * 50.0, 280.0, DudeText, bWorn, false))
+			Choose(NOBODY);
+		else if (i >= 0 && Cell(C, 56.0, 104.0 + Row * 50.0, 280.0, Index.Titles[i], bWorn, false))
+			Choose(Index.Ids[i]);
+	}
+
+	DrawDoll(C);
+	if (DollOutfit != None)
+	{
+		Write(C, 688.0, 104.0, 280.0, 14.0, TogglesText);
+		for (i = 0; i < DollOutfit.ToggleOn.Length && i < ROWS; i++)
+			if (Cell(C, 688.0, 134.0 + i * 46.0, 280.0, DollOutfit.Avatar.Toggles[i], DollOutfit.ToggleOn[i] != 0, false))
+				SwitchShown(i);
+	}
+	DrawSettings(C);
+}
+
+// Pausing keeps the character from noticing, so both it and the doll change here.
+function SwitchShown(int Toggle)
+{
+	if (Mine() != None && Mine().Avatar == DollOutfit.Avatar)
+		SwitchToggle(Mine(), Toggle);
+	else
+		SwitchToggle(DollOutfit, Toggle);
+}
+
+function DrawSettings(Canvas C)
+{
+	local bool bChanged;
+
+	if (Cell(C, 362.0, 494.0, 300.0, HeightText $ ":" @ Either(bOwnHeight, OwnText, GameText), true, false))
+	{
+		bOwnHeight = !bOwnHeight;
+		bChanged = true;
+	}
+	if (Cell(C, 362.0, 540.0, 300.0, VolumeText $ ":" @ int(Volume * 100.0 + 0.5) $ "%", true, false))
+	{
+		Volume += 0.1;
+		if (Volume > 1.05)
+			Volume = 0.0;
+		bChanged = true;
+	}
+	if (Cell(C, 362.0, 586.0, 300.0, BystandersText $ ":" @ Either(bBystanders, OnText, OffText), true, false))
+	{
+		bBystanders = !bBystanders;
+		bChanged = true;
+	}
+	if (Cell(C, 362.0, 632.0, 300.0, MenuKeyText $ ":" @ Either(Binding == 1, PressText, KeyName(MenuKey)), true, false))
+		Binding = 1;
+	if (Cell(C, 362.0, 678.0, 300.0, WheelKeyText $ ":" @ Either(Binding == 2, PressText, KeyName(WheelKey)), true, false))
+		Binding = 2;
+	if (!bChanged)
+		return;
+	// New characters read the class, not this object.
+	default.bBystanders = bBystanders;
+	SaveConfig();
+	ChangeAll();
+}
+
+function DrawDoll(Canvas C)
+{
+	local vector Eye, X, Y, Z;
+	local rotator View, Facing;
+
+	if (DollOutfit == None)
+		return;
+	C.GetCameraLocation(Eye, View);
+	GetAxes(View, X, Y, Z);
+	Facing.Yaw = View.Yaw + 32768 + 5000 * Sin(Turned);
+	Facing.Pitch = -View.Pitch;
+	Doll.SetLocation(Eye + X * 330.0 + Z * 30.0);
+	Doll.SetRotation(Facing);
+	C.DrawActor(Doll, false, true, 40.0);
+}
+
+function Choose(string Id)
+{
+	Worn = Id;
+	SaveConfig();
+	GetSoundActor().PlaySound(ClickSound);
+	ChangeAll();
+}
+
+// A button in the look of the weapon selector. Returns whether it was clicked.
+function bool Cell(Canvas C, float X, float Y, float Width, string Text, bool bOn, bool bPicked)
+{
+	local float MouseX, MouseY;
+
+	MouseX = (ViewportOwner.WindowsMouseX - Margin) / Unit;
+	MouseY = ViewportOwner.WindowsMouseY / Unit;
+	bPicked = bPicked || (bOpen && MouseX >= X && MouseX < X + Width && MouseY >= Y && MouseY < Y + 38.0);
+	C.SetDrawColor(255, 40, 40, 255);
+	C.SetPos(Margin + X * Unit, Y * Unit);
+	C.DrawTile(CellTexture, Width * Unit, 38.0 * Unit, 0, 0, CellTexture.USize, CellTexture.VSize);
+	if (!bOn)
+		Fill(C, X, Y, Width, 38.0, 140);
+	if (bPicked)
+		Fill(C, X, Y, 6.0, 38.0, 255, 255);
+	Write(C, X, Y + 8.0, Width, 14.0, Text);
+	return bPicked && bClicked;
+}
+
+function Fill(Canvas C, float X, float Y, float Width, float Height, byte Alpha, optional byte White)
+{
+	C.SetDrawColor(White, White, White, Alpha);
+	C.SetPos(Margin + X * Unit, Y * Unit);
+	C.DrawTile(FillTexture, Width * Unit, Height * Unit, 0, 0, FillTexture.USize, FillTexture.VSize);
+}
+
+// Text in the middle of a space, in points.
+function Write(Canvas C, float X, float Y, float Width, float Size, string Text)
+{
+	local float Long, High;
+
+	C.FontScaleX = Size / 36.0 * Unit;
+	C.FontScaleY = C.FontScaleX;
+	C.TextSize(Text, Long, High);
+	C.SetDrawColor(255, 255, 255, 255);
+	C.SetPos(Margin + X * Unit + FMax(Width * Unit - Long, 0.0) / 2.0, Y * Unit);
+	C.DrawText(Text);
+}
+
+function string Either(bool bFirst, string First, string Second)
+{
+	if (bFirst)
+		return First;
+	return Second;
+}
+
+function string KeyName(int Key)
+{
+	if (Key >= IK_F1 && Key <= IK_F12)
+		return "F" $ (Key - IK_F1 + 1);
+	if ((Key >= IK_0 && Key <= IK_9) || (Key >= IK_A && Key <= IK_Z))
+		return Chr(Key);
+	return "#" $ Key;
+}
+
+defaultproperties
+{
+	Volume=-1.0
+	MenuKey=118
+	WheelKey=66
+	MenuFont=Font'P2Fonts.Fancy48'
+	CellTexture=Texture'MpHUD.HUD.field_gray'
+	FillTexture=Texture'Engine.WhiteSquareTexture'
+	OpenSound=Sound'MiscSounds.Menu.MenuNew'
+	ClickSound=Sound'MiscSounds.Menu.MenuClick'
+	TitleText="Avatars"
+	DudeText="The Dude"
+	TogglesText="Toggles"
+	HeightText="Height"
+	OwnText="avatar's"
+	GameText="Dude's"
+	VolumeText="Voice"
+	BystandersText="Bystanders wear avatars"
+	OnText="on"
+	OffText="off"
+	MenuKeyText="This menu"
+	WheelKeyText="Toggle wheel"
+	PressText="press a key"
+	NoneText="There are no avatars yet. Run sona-postal2, then come back."
+}

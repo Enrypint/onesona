@@ -1,0 +1,22 @@
+[Public]
+Object=(Name=Sona.SonaMod,Class=Class,MetaClass=Postal2Game.P2GameMod)
+
+[SonaMod]
+FriendlyName="Sona avatars"
+Description="Play as your own avatar. F7 opens the menu."
+
+[SonaMenu]
+TitleText="Avatars"
+DudeText="The Dude"
+TogglesText="Toggles"
+HeightText="Height"
+OwnText="avatar's"
+GameText="Dude's"
+VolumeText="Voice"
+BystandersText="Bystanders wear avatars"
+OnText="on"
+OffText="off"
+MenuKeyText="This menu"
+WheelKeyText="Toggle wheel"
+PressText="press a key"
+NoneText="There are no avatars yet. Run sona-postal2, then come back."
