@@ -1,0 +1,31 @@
+{
+  "id": "dev.sona.pip",
+  "name": "Pip",
+  "version": "1.0.0",
+  "authors": ["Onesona contributors"],
+  "license": "CC0-1.0",
+  "model": "pip.vrm",
+  "props": {
+    "Lantern": { "model": "lantern.glb", "bone": "leftHand", "position": [0.055, -0.03, 0], "rotation": [0, 0, 90], "scale": 1 }
+  },
+  "toggles": {
+    "Jacket": { "on": true, "show": ["Jacket"] },
+    "Red jacket": { "materials": { "Jacket": "Jacket Red" } },
+    "Scarf": { "on": true, "show": ["Scarf"] },
+    "Goggles": { "on": true, "show": ["Goggles"] },
+    "Lantern": { "show": ["Lantern"] },
+    "Night coat": { "materials": { "Fur": "Fur Night" } },
+    "Happy": { "shapes": { "happy": 1 } }
+  },
+  "reactions": {
+    "Ouch": { "on": "damaged", "tier": "small", "seconds": 0.4, "play": ["sounds/ouch-1.ogg", "sounds/ouch-2.ogg"], "shapes": { "blink": 0.7, "aa": 0.6 } },
+    "Big ouch": { "on": "damaged", "tier": "big", "seconds": 0.8, "play": ["sounds/ouch-big.ogg"], "shapes": { "surprised": 0.6, "aa": 1 } },
+    "Faint": { "on": "dying", "seconds": 1, "play": ["sounds/faint.ogg"], "shapes": { "blink": 1, "aa": 0.4 } },
+    "Dead": { "on": "dead", "show": ["DeadEyes"], "hide": ["Eyes"], "shapes": { "aa": 0.3 } },
+    "Attack": { "on": "attacking", "seconds": 0.4, "shapes": { "angry": 1 } },
+    "Victory": { "on": "killing", "seconds": 1.5, "shapes": { "happy": 1 } },
+    "Weak": { "on": "lowHealth", "shapes": { "blink": 0.35 } },
+    "On fire": { "on": "burning", "shapes": { "surprised": 1, "aa": 0.4 } },
+    "Asleep": { "on": "sleeping", "shapes": { "blink": 1 } }
+  }
+}

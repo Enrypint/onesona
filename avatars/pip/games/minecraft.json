@@ -1,0 +1,8 @@
+{
+  "props": {
+    "Lantern": { "bone": "upperChest", "position": [0.07, 0.03, -0.13], "rotation": [0, 0, 0] }
+  },
+  "toggles": {
+    "Lantern": { "on": true }
+  }
+}
