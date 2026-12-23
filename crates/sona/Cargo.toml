@@ -1,0 +1,17 @@
+[package]
+name = "sona"
+description = "Avatar engine: package format, import, retargeting, springs and looks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam = "0.34.4"
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names", "extensions", "extras", "KHR_materials_unlit", "KHR_materials_emissive_strength"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+thiserror = "2.0.24"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }

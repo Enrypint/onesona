@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+build/
+.gradle/
+bin/
+obj/
+run/
+logs/
+downloads/
