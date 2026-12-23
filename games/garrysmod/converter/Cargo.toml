@@ -1,0 +1,26 @@
+[package]
+name = "sona-garrysmod"
+description = "Turns avatars into Garry's Mod models, from inside the game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "gmcl_sona_win64"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+blake3 = "1.8.9"
+glam = "0.34.4"
+image = { version = "0.25.10", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sona = { path = "../../../crates/sona" }
+sona-native = { path = "../../../crates/sona-native" }
+sona-net = { path = "../../../crates/sona-net" }
+texpresso = "2.0.2"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+vtf = "0.4.1"

@@ -1,0 +1,281 @@
+-- The avatar window: a list, a preview that turns, the toggles and the options. Opens from the context menu or with
+-- the console command "sona".
+
+local ROW = 64
+local PAD = 6
+
+local function phrase( key )
+	return language.GetPhrase( "sona." .. key )
+end
+
+-- Up to two first letters, for avatars that were never converted and so have no picture.
+local function initials( name )
+	local letters = ""
+	for word in string.gmatch( name, "%S+" ) do letters = letters .. utf8.sub( word, 1, 1 ) end
+	return string.upper( utf8.sub( letters, 1, 2 ) )
+end
+
+function Sona.AddIcon( parent, avatar, size )
+	local latest = Sona.Latest[ avatar.id ]
+	if latest and Sona.Mount( latest.id ) then
+		local icon = vgui.Create( "SpawnIcon", parent )
+		icon:SetSize( size, size )
+		icon:SetModel( Sona.Model( latest.id, "body" ) )
+		icon:SetTooltip( avatar.name )
+		return icon
+	end
+	local icon = vgui.Create( "DButton", parent )
+	icon:SetSize( size, size )
+	icon:SetFont( "DermaLarge" )
+	icon:SetText( initials( avatar.name ) )
+	icon:SetTooltip( avatar.name )
+	return icon
+end
+
+local function addRow( list, avatar, worn )
+	local row = list:Add( "DButton" )
+	row:Dock( TOP )
+	row:DockMargin( 0, 0, 0, 2 )
+	row:SetTall( ROW + 4 )
+	row:SetText( "" )
+	row:SetIsToggle( true )
+	row:SetToggle( avatar.id == worn )
+	row:SetEnabled( not avatar.error )
+	row.DoClick = function() Sona.Wear( avatar.id ) end
+	if avatar.id ~= "" then
+		local icon = Sona.AddIcon( row, avatar, ROW )
+		icon:SetPos( 2, 2 )
+		icon:SetMouseInputEnabled( false )
+	end
+	local name = vgui.Create( "DLabel", row )
+	name:Dock( FILL )
+	name:DockMargin( avatar.id == "" and PAD or ROW + PAD * 2, 0, PAD, 0 )
+	name:SetDark( true )
+	name:SetWrap( true )
+	name:SetText( avatar.name .. "\n" .. ( avatar.error or table.concat( avatar.authors or {}, ", " ) ) )
+end
+
+local function fillList( list )
+	list:Clear()
+	local worn = Sona.State.settings.avatar
+	addRow( list, { id = "", name = phrase( "none" ) }, worn )
+	for _, avatar in ipairs( Sona.State.avatars ) do addRow( list, avatar, worn ) end
+	local folder = list:Add( "DButton" )
+	folder:Dock( TOP )
+	folder:DockMargin( 0, PAD, 0, 0 )
+	folder:SetText( "#sona.copy_folder" )
+	folder:SetTooltip( Sona.State.folder )
+	folder:SetIcon( "icon16/folder.png" )
+	folder.DoClick = function() SetClipboardText( Sona.State.folder ) end
+end
+
+-- A panel that shows a build with the toggles of your choice.
+function Sona.AddPreview( parent )
+	local preview = vgui.Create( "DModelPanel", parent )
+	preview:SetFOV( 36 )
+	preview.LayoutEntity = function( self ) self:RunAnimation() end
+	preview.Wear = function( self, id, digits )
+		if self.id ~= id or not IsValid( self.Entity ) then
+			self:SetModel( Sona.Model( id, "body" ) )
+			self.id = id
+			local idle = self.Entity:LookupSequence( "idle_all_01" )
+			if idle > 0 then self.Entity:ResetSequence( idle ) end
+			local _, top = self.Entity:GetModelBounds()
+			self:SetLookAt( Vector( 0, 0, top.z / 2 ) )
+			self:SetCamPos( Vector( top.z * 1.75, 0, top.z * 0.6 ) )
+		end
+		Sona.Track( self.Entity, id, digits )
+	end
+	return preview
+end
+
+local function addProgress( parent )
+	local panel = vgui.Create( "DPanel", parent )
+	panel:Dock( BOTTOM )
+	panel:DockPadding( PAD, PAD, PAD, PAD )
+	panel:SetTall( 58 )
+	local label = vgui.Create( "DLabel", panel )
+	label:Dock( TOP )
+	label:SetDark( true )
+	local cancel = vgui.Create( "DButton", panel )
+	cancel:Dock( RIGHT )
+	cancel:DockMargin( PAD, 2, 0, 0 )
+	cancel:SetText( "#sona.cancel" )
+	cancel.DoClick = function() sona.cancel() end
+	local bar = vgui.Create( "DProgress", panel )
+	bar:Dock( FILL )
+	bar:DockMargin( 0, 2, 0, 0 )
+	panel.Refresh = function()
+		local progress = Sona.Job and Sona.Job.progress or {}
+		local isWorking = progress.state == "working"
+		bar:SetVisible( isWorking )
+		cancel:SetVisible( isWorking )
+		if isWorking and progress.step then
+			label:SetText( string.format( phrase( "step" ), progress.number, progress.steps, phrase( "step." .. progress.step ) ) )
+			bar:SetFraction( ( progress.number - 0.5 ) / progress.steps )
+		elseif progress.state == "failed" then
+			label:SetText( progress.error )
+		elseif progress.state == "cancelled" then
+			label:SetText( "#sona.cancelled" )
+		elseif progress.shareError then
+			label:SetText( string.format( phrase( "share_failed" ), progress.shareError ) )
+		elseif Sona.State.settings.avatar ~= "" and Sona.Relay() == "" then
+			label:SetText( "#sona.no_relay" )
+		elseif progress.state == "done" then
+			label:SetText( Sona.Relay() ~= "" and "#sona.shared" or "" )
+		else
+			label:SetText( "" )
+		end
+		label:SetTooltip( label:GetText() )
+	end
+	return panel
+end
+
+local function fillToggles( list )
+	list:Clear()
+	local build = Sona.Own and Sona.Builds[ Sona.Own.id ]
+	if not build or #build.toggles == 0 then
+		list:Help( "#sona.no_toggles" )
+		return
+	end
+	local digits = Sona.Toggles()
+	for i, toggle in ipairs( build.toggles ) do
+		local box = vgui.Create( "DCheckBoxLabel", list )
+		box:SetText( toggle.name )
+		box:SetDark( true )
+		box:SetChecked( string.sub( digits, i, i ) == "1" )
+		box.OnChange = function( _, on ) Sona.Toggle( toggle.name, on ) end
+		list:AddItem( box )
+	end
+end
+
+local function fillOptions( list )
+	list:Clear()
+	local options, settings = Sona.State.options, Sona.State.settings
+	for _, name in ipairs( { "ownProportions", "springs", "hands", "npcs", "decals" } ) do
+		local box = vgui.Create( "DCheckBoxLabel", list )
+		box:SetText( "#sona.option." .. name )
+		box:SetTooltip( "#sona.option." .. name .. ".help" )
+		box:SetDark( true )
+		box:SetChecked( options[ name ] )
+		box.OnChange = function( _, on ) Sona.Set( { games = { garrysmod = { [ name ] = on } } } ) end
+		list:AddItem( box )
+	end
+	local height = list:ComboBox( "#sona.height" )
+	for _, choice in ipairs( { "own", "game" } ) do
+		height:AddChoice( "#sona.height." .. choice, choice, choice == settings.height )
+	end
+	height.OnSelect = function( _, _, _, choice ) Sona.Set( { height = choice } ) end
+	local size = list:ComboBox( "#sona.texture_size" )
+	size:SetSortItems( false )
+	for _, side in ipairs( { 512, 1024, 2048, 4096 } ) do size:AddChoice( side .. " px", side, side == settings.maxTexture ) end
+	size.OnSelect = function( _, _, _, side ) Sona.Set( { maxTexture = side } ) end
+	list:Help( "#sona.convert_again" )
+
+	local volume = vgui.Create( "DNumSlider", list )
+	volume:SetText( "#sona.volume" )
+	volume:SetDark( true )
+	volume:SetMinMax( 0, 1 )
+	volume:SetDecimals( 2 )
+	volume:SetValue( settings.volume )
+	volume.OnValueChanged = function( _, value )
+		-- Dragging reports every pixel. Only the place where it stops is worth saving.
+		timer.Create( "Sona.Volume", 0.3, 1, function() Sona.Set( { volume = math.Round( value, 2 ) } ) end )
+	end
+	list:AddItem( volume )
+	local others = vgui.Create( "DCheckBoxLabel", list )
+	others:SetText( "#sona.show_others" )
+	others:SetDark( true )
+	others:SetChecked( settings.showOthers )
+	others.OnChange = function( _, on ) Sona.Set( { showOthers = on } ) end
+	list:AddItem( others )
+
+	local label = vgui.Create( "DLabel", list )
+	label:SetText( "#sona.wheel_key" )
+	label:SetDark( true )
+	local key = vgui.Create( "DBinder", list )
+	key:SetConVar( "sona_wheel_key" )
+	list:AddItem( label, key )
+
+	local relay = list:TextEntry( "#sona.relay" )
+	relay:SetValue( settings.relay )
+	relay.OnEnter = function( _, address ) Sona.Set( { relay = string.Trim( address ) } ) end
+	list:Help( LocalPlayer():IsListenServerHost() and "#sona.relay.help" or "#sona.relay.server" )
+end
+
+local function addForm( sheet, title, icon, fill )
+	local scroll = vgui.Create( "DScrollPanel", sheet )
+	local form = scroll:Add( "DForm" )
+	form:Dock( TOP )
+	form:SetName( title )
+	sheet:AddSheet( title, scroll, icon )
+	return function() fill( form ) end
+end
+
+function Sona.FillWindow( window )
+	if not Sona.HasModule then
+		local label = vgui.Create( "DLabel", window )
+		label:Dock( FILL )
+		label:DockMargin( 24, 0, 24, 0 )
+		label:SetWrap( true )
+		label:SetText( jit.arch == "x64" and "#sona.no_module" or "#sona.no_module.x86" )
+		return
+	end
+	local list = vgui.Create( "DScrollPanel", window )
+	list:Dock( LEFT )
+	list:SetWide( 260 )
+	list:DockMargin( 0, 0, PAD, 0 )
+	local sheet = vgui.Create( "DPropertySheet", window )
+	sheet:Dock( FILL )
+	local first = vgui.Create( "DPanel", sheet )
+	first:SetPaintBackground( false )
+	sheet:AddSheet( "#sona.avatar", first, "icon16/user.png" )
+	local progress = addProgress( first )
+	local preview = Sona.AddPreview( first )
+	preview:Dock( FILL )
+	preview.LayoutEntity = function( self, ent )
+		ent:SetAngles( Angle( 0, RealTime() * 30 % 360, 0 ) )
+		self:RunAnimation()
+	end
+	local toggles = addForm( sheet, "#sona.toggles", "icon16/tick.png", fillToggles )
+	local options = addForm( sheet, "#sona.options", "icon16/wrench.png", fillOptions )
+	options()
+
+	local seen
+	local function refresh()
+		progress.Refresh()
+		-- Rebuilding a list under the mouse would swallow clicks, so that happens only when it says something new.
+		local now = util.TableToJSON( { Sona.State.avatars, Sona.State.settings.avatar, Sona.Own and Sona.Own.id } )
+		if now ~= seen then
+			seen = now
+			fillList( list )
+			toggles()
+		end
+		local isWorn = Sona.Own ~= nil and Sona.Own.avatar == Sona.State.settings.avatar
+		preview:SetVisible( isWorn )
+		if isWorn then preview:Wear( Sona.Own.id, Sona.Toggles() ) end
+	end
+	refresh()
+	hook.Add( "SonaChanged", window, refresh )
+end
+
+list.Set( "DesktopWindows", "Sona", {
+	title = "Sona",
+	icon = "icon64/sona.png",
+	width = 820,
+	height = 600,
+	onewindow = true,
+	init = function( _, window )
+		window:SetTitle( "Sona" )
+		Sona.FillWindow( window )
+	end,
+} )
+
+concommand.Add( "sona", function()
+	local window = vgui.Create( "DFrame" )
+	window:SetTitle( "Sona" )
+	window:SetSize( 820, 600 )
+	window:Center()
+	window:MakePopup()
+	Sona.FillWindow( window )
+end )
