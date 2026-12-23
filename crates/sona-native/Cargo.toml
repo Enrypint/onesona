@@ -1,0 +1,27 @@
+[package]
+name = "sona-native"
+description = "The library that games load: avatar collection, characters, sound and multiplayer behind a C ABI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+blake3 = "1.8.9"
+dirs = "7.0.0"
+glam = "0.34.4"
+indexmap = { version = "2.15.0", features = ["serde"] }
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "ogg", "wav"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sona = { path = "../sona" }
+sona-net = { path = "../sona-net" }
+
+[build-dependencies]
+sona = { path = "../sona" }
+
+[dev-dependencies]
+tempfile = "3.27.0"
