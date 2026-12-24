@@ -169,25 +169,35 @@ fn players_see_each_other() {
 }
 
 #[test]
-fn watching_starts_and_ends_at_any_time() {
+fn only_players_who_name_each_other_meet() {
     let relay = relay();
-    let ann = relay.join("ann", &[]);
+    let ann = relay.join("ann", &["friend"]);
     ann.wear(outfit(None, 1.0), None);
-    let witness = relay.join("witness", &["ann"]);
-    expect(&witness, wears("ann", outfit(None, 1.0)));
+    let friend = relay.join("friend", &["ann"]);
+    expect(&friend, wears("ann", outfit(None, 1.0)));
 
-    // Bob watches late, then turns to someone who is not there yet.
-    let bob = relay.join("bob", &["ann"]);
-    expect(&bob, wears("ann", outfit(None, 1.0)));
-    bob.watch(vec!["cid".into()]);
-    expect(&bob, left("ann"));
-    let cid = relay.join("cid", &[]);
+    // Bob names Ann, who does not know him, and somebody who is not there.
+    let bob = relay.join("bob", &["ann", "cid"]);
+    bob.wear(outfit(None, 2.0), None);
+    let cid = relay.join("cid", &["bob"]);
     cid.wear(outfit(None, 3.0), None);
-    expect(&bob, wears("cid", outfit(None, 3.0)));
-
-    // The relay passes on Ann's reaction before Cid's, so Bob would get it first.
+    let online = [Event::Status(Status::Connecting), Event::Status(Status::Online)];
+    assert_eq!(expect(&bob, wears("cid", outfit(None, 3.0))), online);
+    expect(&cid, wears("bob", outfit(None, 2.0)));
     ann.react(Trigger::Damaged, 0.5);
-    expect(&witness, reacts("ann"));
+    expect(&friend, reacts("ann"));
+
+    // Now she sees him too, so both hear about the other, and until one of them looks away.
+    ann.watch(vec!["friend".into(), "bob".into()]);
+    expect(&ann, wears("bob", outfit(None, 2.0)));
+    assert_eq!(expect(&bob, wears("ann", outfit(None, 1.0))), []);
+    ann.watch(vec!["friend".into()]);
+    expect(&ann, left("bob"));
+    assert_eq!(expect(&bob, left("ann")), []);
+
+    // The relay would pass on Ann's reaction before Cid's.
+    ann.react(Trigger::Damaged, 0.5);
+    expect(&friend, reacts("ann"));
     cid.react(Trigger::Damaged, 0.5);
     assert_eq!(expect(&bob, reacts("cid")), []);
 }
@@ -195,7 +205,7 @@ fn watching_starts_and_ends_at_any_time() {
 #[test]
 fn a_package_uploads_once_and_arrives_intact() {
     let relay = relay();
-    let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
+    let (ann, bob) = (relay.join("ann", &["bob"]), relay.join("bob", &["ann"]));
     let (hash, bytes) = package("robin");
     for scale in [1.0, 2.0, 3.0] {
         ann.wear(outfit(Some(&hash), scale), Some(bytes.clone()));
@@ -259,7 +269,7 @@ fn an_address_has_its_share() {
     assert!(answers[..10].iter().all(|status| *status == 422) && answers[10] == 429, "{answers:?}");
 
     // The client waits without a word, and what is stored already can still be worn.
-    let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
+    let (ann, bob) = (relay.join("ann", &["bob"]), relay.join("bob", &["ann"]));
     ann.wear(outfit(Some(&hash), 1.0), Some(bytes));
     let (stored, bytes) = package("wren");
     fs::write(relay.file(&stored), &bytes).unwrap();
@@ -276,8 +286,7 @@ fn packages_that_nobody_wears_make_room() {
     let packages = ["old", "older", "worn", "new", "more"].map(package);
     let size = packages[0].1.len() as u64;
     let relay = Relay::start("127.0.0.1:0", Arc::new(TempDir::new().unwrap()), 3 * size + size / 2);
-    let ann = relay.join("ann", &[]);
-    let bob = relay.join("bob", &["ann"]);
+    let (ann, bob) = (relay.join("ann", &["bob"]), relay.join("bob", &["ann"]));
     for (hash, bytes) in &packages[..3] {
         ann.wear(outfit(Some(hash), 1.0), Some(bytes.clone()));
         expect(&bob, wears("ann", outfit(Some(hash), 1.0)));
@@ -301,7 +310,7 @@ fn packages_that_nobody_wears_make_room() {
 #[test]
 fn a_blocked_avatar_disappears() {
     let relay = relay();
-    let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
+    let (ann, bob) = (relay.join("ann", &["bob"]), relay.join("bob", &["ann"]));
     let (hash, bytes) = package("robin");
     ann.wear(outfit(Some(&hash), 1.0), Some(bytes.clone()));
     expect(&bob, wears("ann", outfit(Some(&hash), 1.0)));
@@ -339,6 +348,7 @@ fn a_player_id_belongs_to_whoever_claimed_it() {
     };
     let bob = relay.join("bob", &[&game]);
     let ann = join(secret.clone());
+    ann.watch(vec!["bob".into()]);
     ann.wear(outfit(None, 1.0), None);
     expect(&bob, wears(&game, outfit(None, 1.0)));
     is_refused(join(None));
@@ -348,8 +358,9 @@ fn a_player_id_belongs_to_whoever_claimed_it() {
     let again = join(secret);
     expect(&again, Event::Status(Status::Online));
     expect(&ann, Event::Status(Status::Offline));
+    again.watch(vec!["bob".into()]);
     again.wear(outfit(None, 2.0), None);
-    assert_eq!(expect(&bob, wears(&game, outfit(None, 2.0))), []);
+    assert_eq!(expect(&bob, wears(&game, outfit(None, 2.0))), [left(&game)]);
     drop((ann, again));
     expect(&bob, left(&game));
     is_refused(join(None));
@@ -375,7 +386,7 @@ fn a_silent_connection_loses_its_player_id() {
 #[test]
 fn clients_recover_when_the_relay_restarts() {
     let relay = relay();
-    let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
+    let (ann, bob) = (relay.join("ann", &["bob"]), relay.join("bob", &["ann"]));
     let (hash, bytes) = package("robin");
     ann.wear(outfit(Some(&hash), 1.0), Some(bytes.clone()));
     expect(&bob, wears("ann", outfit(Some(&hash), 1.0)));

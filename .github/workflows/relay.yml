@@ -1,0 +1,29 @@
+name: Relay
+
+# Puts the relay's image where `docker compose` finds it, once a release is published by hand.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    # The newest image is what public servers update to.
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          image="ghcr.io/${OWNER,,}/onesona-relay"
+          docker build -f crates/sona-net/Dockerfile -t "$image:${TAG#v}" -t "$image:latest" .
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$image"
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ github.event.release.tag_name }}
+          GITHUB_TOKEN: ${{ github.token }}

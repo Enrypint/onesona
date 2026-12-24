@@ -6,6 +6,9 @@ Players see each other's avatars when they meet in a game and use the same relay
 
 Set the relay's address in Sona's settings inside any game. All games share it. Leave it empty to stay offline.
 
+Both games have to show the other player. In Minecraft and Project Zomboid that begins when somebody comes into view, so a player
+whom you approach from behind looks normal until they have seen you.
+
 When the relay is away, the game goes on as if you were alone, and Sona looks for it again every few minutes.
 
 To see the game's own characters instead, turn off other players' avatars in the settings.
@@ -46,7 +49,15 @@ The first computer that comes to a relay with a player id keeps it, with a secre
 else can wear an avatar in your name while you play at least once in 7 days. Copy that file if you play on two computers.
 
 This has limits. The relay cannot ask the game who you are, so somebody who comes first can take the id of a player who never
-used it. The person who runs the relay can give it back. And anyone who knows your id can see when you play and what you wear.
+used it. The person who runs the relay can give it back.
+
+## Who hears about you
+
+The relay tells two players about each other only while the games of both show the other. As soon as one of them no longer does, the
+other hears the same as if you had left. Whoever just knows your id gets no answer from the relay, whether you are playing or not.
+
+Two things remain. Somebody who tries to take your id is refused if you were on this relay in the last 7 days, so that much can be
+found out. And whoever runs a relay could change it to watch who is connected.
 
 ## Running a relay
 

@@ -47,7 +47,8 @@ pub enum Event {
         trigger: Trigger,
         value: f32,
     },
-    /// Nothing is known about the player any more: they left, the connection was lost or the watch list changed.
+    /// Nothing is known about the player any more: they left, one of the two no longer names the other, or the connection was
+    /// lost.
     Left {
         player: String,
     },
@@ -116,18 +117,19 @@ impl Client {
         Self { commands, fetches, events: Mutex::new(news) }
     }
 
-    /// Names the players to hear about, instead of those named before. Only the first 256 count.
+    /// Names the players who are here, instead of those named before. The relay tells two players about each other only while
+    /// both name the other. Only the first 256 count.
     pub fn watch(&self, players: Vec<String>) {
         let _ = self.commands.send(Command::Watch(players));
     }
 
-    /// Shows an outfit to whoever watches, now and after every reconnect. They keep seeing the previous one until
+    /// Shows an outfit to the players who are here, now and after every reconnect. They keep seeing the previous one until
     /// the relay has the package.
     pub fn wear(&self, outfit: Outfit, package: Option<Arc<[u8]>>) {
         let _ = self.commands.send(Command::Wear(outfit, package));
     }
 
-    /// Tells whoever watches about something that just happened. While offline it is forgotten.
+    /// Tells the players who are here about something that just happened. While offline it is forgotten.
     pub fn react(&self, trigger: Trigger, value: f32) {
         let _ = self.commands.send(Command::React(trigger, value));
     }

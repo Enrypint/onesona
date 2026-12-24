@@ -25,7 +25,8 @@ pub enum FromPlayer {
     Join {
         player: String,
     },
-    /// Names the players whose changes this player wants to hear about. Replaces the previous list.
+    /// Names the players who are here. The relay tells two players about each other only while both name the other. Replaces the
+    /// previous list.
     Watch {
         players: Vec<String>,
     },
@@ -39,7 +40,7 @@ pub enum FromPlayer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FromRelay {
-    /// Sent when a watched player changes, and once when watching starts.
+    /// Sent when such a player changes, and once when both name each other.
     Wears {
         player: String,
         outfit: Outfit,

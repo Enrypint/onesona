@@ -1,4 +1,4 @@
-//! The relay: it tells players about those they watch and keeps the packages they wear.
+//! The relay: it tells players who meet about each other and keeps the packages they wear.
 //!
 //! It keeps no log. Nothing it writes contains an address or a player id.
 
@@ -31,17 +31,19 @@ use tower_http::services::ServeFile;
 use crate::claims::Claims;
 use crate::limits::{Address, Limits, MINUTE, Refusal};
 use crate::pace::Allowance;
-use crate::presence::{Key, Presence, Visit, key};
+use crate::presence::{Presence, Visit, key};
 use crate::storage::Storage;
 use crate::{IDLE_TIMEOUT, MAX_MESSAGE_BYTES, MAX_WATCHED, TRANSFER_TIMEOUT};
 
 /// More would need another look at the memory, so they are asked to come back later.
 const MAX_PLAYERS: usize = 10_000;
-/// Clients of the first version give up after 10 seconds of silence.
+/// Two may get lost before a connection counts as dead.
 const PING_INTERVAL: Duration = Duration::from_secs(5);
 /// An outfit with all its toggles and any reaction fit in here. Only lists of watched players are longer.
 const MAX_NEWS_BYTES: usize = 1024;
 const MAX_ID_BYTES: usize = 64;
+/// The same whether the owner is connected or not, because that is nobody's business.
+const TAKEN: &str = "this player id belongs to somebody else";
 
 pub struct Settings {
     pub folder: PathBuf,
@@ -195,13 +197,13 @@ async fn play(
         let (to_player, from_player) = socket.split();
         tokio::select! {
             _ = tell(to_player, news, &relay.numbers) => {}
-            _ = listen(from_player, &relay, visit.player) => {}
+            _ = listen(from_player, &relay, visit) => {}
         }
         relay.presence().leave(visit);
     }))
 }
 
-/// Sends a player the news about those they watch.
+/// Sends a player the news about those they meet.
 async fn tell(mut socket: impl Sink<Message> + Unpin, mut news: mpsc::Receiver<Message>, numbers: &Numbers) {
     // The first ping goes out at once and tells the player that they are in.
     let mut pings = interval(PING_INTERVAL);
@@ -221,7 +223,7 @@ async fn tell(mut socket: impl Sink<Message> + Unpin, mut news: mpsc::Receiver<M
 }
 
 /// Passes on what a player says until they leave or fall silent.
-async fn listen(mut socket: impl Stream<Item = Result<Message, axum::Error>> + Unpin, relay: &Relay, me: Key) {
+async fn listen(mut socket: impl Stream<Item = Result<Message, axum::Error>> + Unpin, relay: &Relay, me: Visit) {
     let mut pace = Allowance::messages();
     while let Ok(Some(Ok(message))) = timeout(IDLE_TIMEOUT, socket.next()).await {
         // Not reading any further slows the sender down, and nothing gets lost.
@@ -286,9 +288,9 @@ impl Relay {
         }
         let known = self.claims.owner(&player);
         if known.is_some() && known != owner {
-            return Err("this player id belongs to somebody else");
+            return Err(TAKEN);
         }
-        let entered = self.presence().enter(player.clone(), owner.clone()).ok_or("this player id is in use")?;
+        let entered = self.presence().enter(player.clone(), owner.clone()).ok_or(TAKEN)?;
         // Past the limit, players still get in, but the relay does not remember them.
         if let Some(owner) = owner.filter(|_| known.is_some() || self.limits.may_claim(address)) {
             let _ = self.claims.keep(&player, &owner);
