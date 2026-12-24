@@ -14,7 +14,7 @@ blake3 = "1.8.9"
 dirs = "7.0.0"
 glam = "0.34.4"
 indexmap = { version = "2.15.0", features = ["serde"] }
-kira = { version = "0.12.6", default-features = false, features = ["cpal", "ogg", "wav"] }
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "ogg", "pcm", "vorbis", "wav"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sona = { path = "../sona" }
