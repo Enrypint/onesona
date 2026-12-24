@@ -1,63 +1,96 @@
 //! The relay: it tells players about those they watch and keeps the packages they wear.
 //!
-//! It never writes player ids or addresses anywhere.
+//! It keeps no log. Nothing it writes contains an address or a player id.
 
-use std::collections::HashMap;
 use std::io;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, Bytes};
-use axum::extract::ws::{Message, Utf8Bytes, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade, close_code};
+use axum::extract::{Path, Request, State};
+use axum::http::header::{AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, X_CONTENT_TYPE_OPTIONS};
 use axum::http::{HeaderMap, Method, StatusCode};
+use axum::middleware::map_response_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::serve::ListenerExt;
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
-use sona::protocol::{FromPlayer, FromRelay};
+use sona::protocol::FromPlayer;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
+use tokio::task::spawn_blocking;
 use tokio::time::{interval, sleep, timeout};
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::ServeFile;
 
-use crate::pace::Pace;
-use crate::packages::Packages;
-use crate::presence::{Key, Presence, key};
+use crate::claims::Claims;
+use crate::limits::{Address, Limits, MINUTE, Refusal};
+use crate::pace::Allowance;
+use crate::presence::{Key, Presence, Visit, key};
+use crate::storage::Storage;
 use crate::{IDLE_TIMEOUT, MAX_MESSAGE_BYTES, MAX_WATCHED, TRANSFER_TIMEOUT};
 
-/// Room for players who share an address, for example at a LAN party.
-const CONNECTIONS_PER_ADDRESS: usize = 32;
-/// An address may upload this many packages at once, then one per [`UPLOAD_INTERVAL`].
-const UPLOAD_BURST: u32 = 20;
-const UPLOAD_INTERVAL: Duration = Duration::from_secs(60);
-const PING_INTERVAL: Duration = Duration::from_secs(3);
+/// More would need another look at the memory, so they are asked to come back later.
+const MAX_PLAYERS: usize = 10_000;
+/// Clients of the first version give up after 10 seconds of silence.
+const PING_INTERVAL: Duration = Duration::from_secs(5);
+/// An outfit with all its toggles and any reaction fit in here. Only lists of watched players are longer.
+const MAX_NEWS_BYTES: usize = 1024;
+const MAX_ID_BYTES: usize = 64;
 
-struct Relay {
-    presence: Mutex<Presence>,
-    /// Every connection holds a clone of its address's counter.
-    connections: Mutex<HashMap<IpAddr, Arc<()>>>,
-    uploads: Mutex<HashMap<IpAddr, Pace>>,
-    packages: Packages,
+pub struct Settings {
+    pub folder: PathBuf,
+    /// Most bytes of packages in the folder.
+    pub budget: u64,
+    /// Where people can report an avatar.
+    pub contact: String,
+    /// This program, which checks uploads in a second process.
+    pub program: PathBuf,
+    /// How often the relay looks after what players wear.
+    pub tidy_every: Duration,
 }
 
-/// Runs the relay. `budget` is how many bytes of packages the folder may hold.
-pub async fn serve(listener: TcpListener, folder: PathBuf, budget: u64) -> io::Result<()> {
-    let relay = Relay {
+struct Relay {
+    settings: Settings,
+    presence: Mutex<Presence>,
+    limits: Limits,
+    storage: Storage,
+    claims: Claims,
+    numbers: Numbers,
+}
+
+/// What [`health`] shows, counted since the start.
+#[derive(Default)]
+struct Numbers {
+    messages: AtomicU64,
+    uploads: AtomicU64,
+    downloaded: AtomicU64,
+    refused: AtomicU64,
+}
+
+pub async fn serve(listener: TcpListener, settings: Settings) -> io::Result<()> {
+    let relay = Arc::new(Relay {
         presence: Mutex::default(),
-        connections: Mutex::default(),
-        uploads: Mutex::default(),
-        packages: Packages::open(folder, budget)?,
-    };
+        limits: Limits::new(),
+        storage: Storage::open(&settings.folder, settings.budget)?,
+        claims: Claims::open(&settings.folder)?,
+        numbers: Numbers::default(),
+        settings,
+    });
+    tokio::spawn(tidy(relay.clone()));
     let app = Router::new()
+        .route("/", get(about))
+        .route("/health", get(health))
         .route("/play", get(play))
         .route("/packages/{hash}", get(download).put(upload))
         .layer(CorsLayer::new().allow_origin(Any).allow_methods(Method::GET))
-        .with_state(Arc::new(relay))
+        .layer(map_response_with_state(relay.clone(), count_refusals))
+        .with_state(relay)
         .into_make_service_with_connect_info::<SocketAddr>();
     let listener = listener.tap_io(|stream| {
         let _ = stream.set_nodelay(true);
@@ -65,96 +98,175 @@ pub async fn serve(listener: TcpListener, folder: PathBuf, budget: u64) -> io::R
     axum::serve(listener, app).await
 }
 
+/// Tells people who open the address in a browser what this is, and where to report an avatar.
+async fn about(State(relay): State<Arc<Relay>>) -> String {
+    let contact = &relay.settings.contact;
+    format!(
+        "This is a relay for Onesona. It passes avatars between players.\n\n\
+         To report an avatar, write to {contact} and attach its file, or send the file's name. \
+         The avatars you met are in the folder `shared` next to Sona's avatars folder, the latest ones last by date.\n"
+    )
+}
+
+/// A few numbers for a person or a monitor.
+async fn health(State(relay): State<Arc<Relay>>) -> Result<String, Refusal> {
+    let players = relay.presence().len();
+    let Numbers { messages, uploads, downloaded, refused } = &relay.numbers;
+    let [messages, uploads, downloaded, refused] = [messages, uploads, downloaded, refused].map(|number| number.load(Relaxed));
+    let (packages, stored) = blocking(relay.clone(), |relay| relay.storage.size()).await?;
+    Ok(format!(
+        "players {players}\nmessages {messages}\nuploads {uploads}\npackages {packages}\nstored_bytes {stored}\n\
+         downloaded_bytes {downloaded}\nrefused {refused}\n"
+    ))
+}
+
 async fn download(
     State(relay): State<Arc<Relay>>,
+    Address(address): Address,
     Path(hash): Path<String>,
     request: Request,
-) -> Result<impl IntoResponse, StatusCode> {
-    let path = relay.packages.find(&hash).ok_or(StatusCode::NOT_FOUND)?;
-    ServeFile::new(path).try_call(request).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+) -> Result<impl IntoResponse, Refusal> {
+    let Some(path) = relay.storage.find(&hash) else {
+        relay.limits.download(address, 0)?;
+        return Err(relay.missing(&hash));
+    };
+    let is_head = request.method() == Method::HEAD;
+    let answer = ServeFile::new(path).try_call(request).await?;
+    // Garry's Mod asks for a file in pieces.
+    let length = answer.headers().get(CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse().ok()).unwrap_or(0);
+    let length = if is_head { 0 } else { length };
+    relay.limits.download(address, length)?;
+    relay.numbers.downloaded.fetch_add(length, Relaxed);
+    // No browser shows or runs what strangers uploaded.
+    let headers = [
+        (CONTENT_DISPOSITION, "attachment"),
+        (CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
+        (X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    Ok((headers, answer))
 }
 
 async fn upload(
     State(relay): State<Arc<Relay>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
+    Address(address): Address,
     Path(hash): Path<String>,
+    headers: HeaderMap,
     body: Body,
-) -> Result<StatusCode, StatusCode> {
-    if !relay.may_upload(address(peer.ip(), &headers)) {
-        return Err(StatusCode::TOO_MANY_REQUESTS);
+) -> Result<StatusCode, Refusal> {
+    let length = headers.get(CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse().ok());
+    let length = length.ok_or_else(|| Refusal::never(StatusCode::LENGTH_REQUIRED, "the upload does not say how long it is"))?;
+    relay.limits.upload(address, length)?;
+    if relay.storage.is_blocked(&hash) {
+        return Err(relay.missing(&hash));
     }
-    timeout(TRANSFER_TIMEOUT, relay.packages.receive(&hash, body)).await.map_err(|_| StatusCode::REQUEST_TIMEOUT)??;
+    let received = relay.storage.receive(&hash, length, body, &relay.settings.program);
+    let late = |_| Refusal::later(StatusCode::REQUEST_TIMEOUT, "the upload took too long", MINUTE);
+    timeout(TRANSFER_TIMEOUT, received).await.map_err(late)?.inspect_err(|refusal| relay.limits.count_junk(address, refusal))?;
+    relay.numbers.uploads.fetch_add(1, Relaxed);
     Ok(StatusCode::CREATED)
 }
 
 async fn play(
     State(relay): State<Arc<Relay>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Address(address): Address,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
-) -> Response {
-    let Some(connection) = relay.count_connection(address(peer.ip(), &headers)) else {
-        return StatusCode::TOO_MANY_REQUESTS.into_response();
-    };
-    upgrade.max_message_size(MAX_MESSAGE_BYTES).on_upgrade(async move |mut socket| {
+) -> Result<Response, Refusal> {
+    let connection = relay.limits.connect(address)?;
+    if relay.presence().len() >= MAX_PLAYERS {
+        return Err(Refusal::later(StatusCode::SERVICE_UNAVAILABLE, "the relay is full, try again later", 5 * MINUTE));
+    }
+    let secret = headers.get(AUTHORIZATION).and_then(|value| value.to_str().ok()?.strip_prefix("Bearer "));
+    let owner = secret.map(|secret| blake3::hash(secret.as_bytes()).to_string());
+    // The usual buffer is 128 KB, and there is one for every player.
+    let upgrade = upgrade.max_message_size(MAX_MESSAGE_BYTES).read_buffer_size(4 << 10);
+    Ok(upgrade.on_upgrade(async move |mut socket| {
         let _connection = connection;
         let Ok(Some(Ok(Message::Text(text)))) = timeout(IDLE_TIMEOUT, socket.recv()).await else { return };
         let Ok(FromPlayer::Join { player }) = serde_json::from_str(&text) else { return };
-        let me = key(&player);
-        let Some(news) = relay.presence().enter(me) else { return };
+        let admitted = blocking(relay.clone(), move |relay| relay.admit(player, owner, address)).await;
+        let (visit, news) = match admitted {
+            Ok(admitted) => admitted,
+            Err(reason) => {
+                let _ = socket.send(Message::Close(Some(CloseFrame { code: close_code::POLICY, reason: reason.into() }))).await;
+                return;
+            }
+        };
         let (to_player, from_player) = socket.split();
         tokio::select! {
-            _ = tell(to_player, news) => {}
-            _ = listen(from_player, &relay, me, &player) => {}
+            _ = tell(to_player, news, &relay.numbers) => {}
+            _ = listen(from_player, &relay, visit.player) => {}
         }
-        relay.presence().leave(me, json(&FromRelay::Left { player }));
-    })
+        relay.presence().leave(visit);
+    }))
 }
 
 /// Sends a player the news about those they watch.
-async fn tell(mut socket: impl Sink<Message> + Unpin, mut news: mpsc::Receiver<Utf8Bytes>) {
+async fn tell(mut socket: impl Sink<Message> + Unpin, mut news: mpsc::Receiver<Message>, numbers: &Numbers) {
     // The first ping goes out at once and tells the player that they are in.
     let mut pings = interval(PING_INTERVAL);
     loop {
         let message = tokio::select! {
             _ = pings.tick() => Message::Ping(Bytes::new()),
-            text = news.recv() => match text {
-                Some(text) => Message::Text(text),
+            message = news.recv() => match message {
+                Some(message) => message,
                 None => return,
             },
         };
         if socket.send(message).await.is_err() {
             return;
         }
+        numbers.messages.fetch_add(1, Relaxed);
     }
 }
 
 /// Passes on what a player says until they leave or fall silent.
-async fn listen(mut socket: impl Stream<Item = Result<Message, axum::Error>> + Unpin, relay: &Relay, me: Key, player: &str) {
-    let mut pace = Pace::messages();
+async fn listen(mut socket: impl Stream<Item = Result<Message, axum::Error>> + Unpin, relay: &Relay, me: Key) {
+    let mut pace = Allowance::messages();
     while let Ok(Some(Ok(message))) = timeout(IDLE_TIMEOUT, socket.next()).await {
         // Not reading any further slows the sender down, and nothing gets lost.
-        while !pace.step() {
-            sleep(Duration::from_millis(10)).await;
+        while let Err(wait) = pace.take(1) {
+            sleep(wait).await;
         }
         let Message::Text(text) = message else { continue };
-        let player = player.to_owned();
         match serde_json::from_str(&text) {
-            Ok(FromPlayer::Wear(outfit)) => relay.presence().wear(me, json(&FromRelay::Wears { player, outfit })),
-            Ok(FromPlayer::React { trigger, value }) => {
-                relay.presence().announce(me, json(&FromRelay::Reacts { player, trigger, value }));
-            }
             Ok(FromPlayer::Watch { players }) => {
                 relay.presence().watch(me, players.iter().take(MAX_WATCHED).map(|player| key(player)).collect());
             }
-            Ok(FromPlayer::Join { .. }) | Err(_) => {}
+            _ if text.len() > MAX_NEWS_BYTES => {}
+            // An outfit that names a package nobody can download would only cost the others a request each.
+            Ok(FromPlayer::Wear(outfit)) if outfit.package.as_ref().is_none_or(|hash| relay.storage.find(hash).is_some()) => {
+                relay.presence().wear(me, outfit);
+            }
+            Ok(FromPlayer::React { trigger, value }) => relay.presence().react(me, trigger, value),
+            _ => {}
         }
     }
 }
 
-fn json(message: &FromRelay) -> Utf8Bytes {
-    serde_json::to_string(message).expect("messages are plain data").into()
+/// Looks after everything that nobody waits for.
+async fn tidy(relay: Arc<Relay>) {
+    let (mut minutes, mut hours) = (interval(relay.settings.tidy_every), interval(60 * MINUTE));
+    loop {
+        let work: fn(&Relay) = tokio::select! {
+            _ = minutes.tick() => Relay::look_after_outfits,
+            _ = hours.tick() => Relay::forget_old_claims,
+        };
+        blocking(relay.clone(), work).await;
+    }
+}
+
+async fn count_refusals(State(relay): State<Arc<Relay>>, answer: Response) -> Response {
+    let status = answer.status();
+    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+        relay.numbers.refused.fetch_add(1, Relaxed);
+    }
+    answer
+}
+
+/// Runs work that waits for the disk where it holds up nobody.
+async fn blocking<T: Send + 'static>(relay: Arc<Relay>, work: impl FnOnce(&Relay) -> T + Send + 'static) -> T {
+    spawn_blocking(move || work(&relay)).await.expect("the work does not panic")
 }
 
 impl Relay {
@@ -162,32 +274,47 @@ impl Relay {
         self.presence.lock().unwrap()
     }
 
-    /// The connection counts for as long as the result lives.
-    fn count_connection(&self, address: IpAddr) -> Option<Arc<()>> {
-        let mut connections = self.connections.lock().unwrap();
-        connections.retain(|_, counter| Arc::strong_count(counter) > 1);
-        let counter = connections.entry(address).or_default();
-        (Arc::strong_count(counter) <= CONNECTIONS_PER_ADDRESS).then(|| counter.clone())
+    /// Lets a player in, unless the id belongs to somebody else.
+    fn admit(
+        &self,
+        player: String,
+        owner: Option<String>,
+        address: IpAddr,
+    ) -> Result<(Visit, mpsc::Receiver<Message>), &'static str> {
+        if player.len() > MAX_ID_BYTES {
+            return Err("this player id is too long");
+        }
+        let known = self.claims.owner(&player);
+        if known.is_some() && known != owner {
+            return Err("this player id belongs to somebody else");
+        }
+        let entered = self.presence().enter(player.clone(), owner.clone()).ok_or("this player id is in use")?;
+        // Past the limit, players still get in, but the relay does not remember them.
+        if let Some(owner) = owner.filter(|_| known.is_some() || self.limits.may_claim(address)) {
+            let _ = self.claims.keep(&player, &owner);
+        }
+        Ok(entered)
     }
 
-    fn may_upload(&self, address: IpAddr) -> bool {
-        let mut uploads = self.uploads.lock().unwrap();
-        uploads.retain(|_, pace| pace.rested > Instant::now());
-        uploads.entry(address).or_insert_with(|| Pace::new(UPLOAD_INTERVAL, UPLOAD_BURST)).step()
+    /// Marks what players wear as used, and takes blocked packages off them.
+    fn look_after_outfits(&self) {
+        let worn = self.presence().worn();
+        for package in worn.iter().filter(|package| self.storage.find(package).is_none()) {
+            self.presence().take_off(package);
+        }
+        self.limits.tidy();
     }
-}
 
-/// Whom a request counts against. A peer on a private network is the reverse proxy, which appends the real address.
-fn address(peer: IpAddr, headers: &HeaderMap) -> IpAddr {
-    let is_proxy = match peer.to_canonical() {
-        IpAddr::V4(peer) => peer.is_loopback() || peer.is_private(),
-        IpAddr::V6(peer) => peer.is_loopback() || peer.is_unique_local(),
-    };
-    let forwarded =
-        || headers.get_all("x-forwarded-for").iter().next_back()?.to_str().ok()?.rsplit(',').next()?.trim().parse().ok();
-    match is_proxy.then(forwarded).flatten().unwrap_or(peer).to_canonical() {
-        // A provider gives every customer at least a whole /64.
-        IpAddr::V6(address) => Ipv6Addr::from_bits(address.to_bits() & (!0 << 64)).into(),
-        address => address,
+    fn forget_old_claims(&self) {
+        // Trying again in an hour is all there is to do about a disk that fails.
+        let _ = self.claims.tidy();
+    }
+
+    fn missing(&self, hash: &str) -> Refusal {
+        if self.storage.is_blocked(hash) {
+            Refusal::never(StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS, "the operator of this relay blocked this avatar")
+        } else {
+            Refusal::never(StatusCode::NOT_FOUND, "the relay does not have this avatar")
+        }
     }
 }

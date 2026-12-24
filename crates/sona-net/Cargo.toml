@@ -7,7 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-server = ["dep:axum", "dep:clap", "dep:futures-util", "dep:tempfile", "dep:tokio", "dep:tower-http"]
+server = ["dep:axum", "dep:cap", "dep:clap", "dep:futures-util", "dep:glam", "dep:tempfile", "dep:tokio", "dep:tower-http"]
 
 [[bin]]
 name = "sona-relay"
@@ -21,12 +21,15 @@ required-features = ["server"]
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"], optional = true }
 blake3 = "1.8.9"
+cap = { version = "0.1.2", optional = true }
 clap = { version = "4.6.10", features = ["derive"], optional = true }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"], optional = true }
+getrandom = "0.4.4"
+glam = { version = "0.34.4", optional = true }
 serde_json = "1.0.157"
 sona = { path = "../sona" }
 tempfile = { version = "3.27.0", optional = true }
-tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"], optional = true }
+tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"], optional = true }
 tower-http = { version = "0.7.1", features = ["cors", "fs"], optional = true }
 tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }

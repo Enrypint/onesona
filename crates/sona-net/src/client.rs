@@ -1,9 +1,9 @@
 //! The player's side: a handle that never blocks the game, and the threads that do the waiting.
 //!
 //! One thread keeps the WebSocket alive, one uploads and one downloads, so a large package never delays a message.
+//! When the relay is away, all of them try again after pauses that grow to minutes.
 
 use std::collections::{HashSet, VecDeque};
-use std::error::Error;
 use std::io::ErrorKind;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -12,19 +12,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sona::Trigger;
-use sona::protocol::{FromPlayer, FromRelay, MAX_PACKAGE_BYTES, Outfit};
+use sona::protocol::{FromPlayer, FromRelay, Outfit};
+use tungstenite::handshake::HandshakeError;
 use tungstenite::http::Uri;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::stream::MaybeTlsStream;
-use tungstenite::{Message, WebSocket};
-use ureq::Agent;
+use tungstenite::{ClientRequestBuilder, Message, WebSocket};
 
-use crate::pace::Pace;
-use crate::{IDLE_TIMEOUT, MAX_MESSAGE_BYTES, MAX_WATCHED, TRANSFER_TIMEOUT, is_hash};
+use crate::pace::{Allowance, Patience};
+use crate::transfer::{self, CONNECT_TIMEOUT, Package};
+use crate::{IDLE_TIMEOUT, MAX_MESSAGE_BYTES, MAX_WATCHED, REPLACED, is_hash, pseudonym};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const FIRST_PAUSE: Duration = Duration::from_millis(250);
-const LONGEST_PAUSE: Duration = Duration::from_secs(5);
+/// A connection that lasts this long was a good one. Shorter ones do not end the growing of the pauses.
+const GOOD_CONNECTION: Duration = Duration::from_secs(60);
 /// How often the socket is checked for messages. Shorter than a frame, so nobody sees the delay.
 const TICK: Duration = Duration::from_millis(15);
 
@@ -55,7 +55,7 @@ pub enum Event {
         hash: String,
         bytes: Vec<u8>,
     },
-    /// The package could not be downloaded, or uploaded if it is the player's own. Nothing tries again by itself.
+    /// The relay will never give out this package, or never take it if it is the player's own.
     Failed {
         hash: String,
         reason: String,
@@ -69,11 +69,9 @@ pub enum Status {
     Online,
 }
 
-type Package = Arc<[u8]>;
-
-enum Command {
+pub enum Command {
     Watch(Vec<String>),
-    Wear(Outfit, Option<Package>),
+    Wear(Outfit, Option<Arc<[u8]>>),
     React(Trigger, f32),
     /// The relay has the package with this hash.
     Stored(String),
@@ -82,25 +80,29 @@ enum Command {
 
 impl Client {
     /// `relay` is an http(s) address. The client connects in the background and again whenever the connection is lost.
-    pub fn join(relay: &str, player: &str) -> Self {
+    /// The relay keeps the player's id for whoever knows the [`secret`](crate::secret).
+    pub fn join(relay: &str, player: &str, secret: Option<String>) -> Self {
         let (commands, inbox) = channel();
         let (fetches, wanted) = channel();
         let (events, news) = channel();
         let (uploads, packages) = channel();
         let relay = relay.trim_end_matches('/').to_owned();
-        let http = agent();
+        let http = transfer::agent();
         thread::spawn({
             let (http, relay, events) = (http.clone(), relay.clone(), events.clone());
-            move || download_all(&http, &relay, &wanted, &events)
+            move || transfer::download_all(&http, &relay, &wanted, &events)
         });
         thread::spawn({
             let (relay, commands, events) = (relay.clone(), commands.clone(), events.clone());
-            move || upload_all(&http, &relay, &packages, &commands, &events)
+            move || transfer::upload_all(&http, &relay, &packages, &commands, &events)
         });
         let join = FromPlayer::Join { player: player.to_owned() };
+        // Different for every relay and name, so that nobody can use it elsewhere or see that two names are one person.
+        let secret = secret.map(|secret| pseudonym(&pseudonym(&secret, &relay), player));
         let link = Link {
             relay,
             join,
+            secret,
             inbox,
             events,
             uploads,
@@ -153,12 +155,13 @@ struct Dropped;
 struct Link {
     relay: String,
     join: FromPlayer,
+    secret: Option<String>,
     inbox: Receiver<Command>,
     events: Sender<Event>,
-    uploads: Sender<(String, Package)>,
+    uploads: Sender<Package>,
     online: bool,
     watched: Vec<String>,
-    worn: Option<(Outfit, Option<Package>)>,
+    worn: Option<(Outfit, Option<Arc<[u8]>>)>,
     /// What the relay's pace holds back.
     outbox: VecDeque<FromPlayer>,
     /// The watched players whose outfit the game knows.
@@ -167,25 +170,26 @@ struct Link {
 
 impl Link {
     fn run(mut self) -> Result<(), Dropped> {
-        let mut pause = FIRST_PAUSE;
+        let mut patience = Patience::default();
         loop {
             self.report(Status::Connecting);
-            if let Some(socket) = self.connect() {
-                self.talk(socket)?;
+            let start = Instant::now();
+            let asked = match self.connect() {
+                Ok(socket) => self.talk(socket)?,
+                Err(asked) => asked,
+            };
+            if self.online && start.elapsed() > GOOD_CONNECTION {
+                patience = Patience::default();
             }
-            if self.online {
-                self.online = false;
-                pause = FIRST_PAUSE;
-            }
+            self.online = false;
             for player in self.others.drain() {
                 let _ = self.events.send(Event::Left { player });
             }
             self.report(Status::Offline);
-            let retry = Instant::now() + pause;
+            let retry = Instant::now() + patience.next(asked);
             while let Some(left) = retry.checked_duration_since(Instant::now()) {
                 self.obey(left)?;
             }
-            pause = (pause * 2).min(LONGEST_PAUSE);
         }
     }
 
@@ -193,27 +197,30 @@ impl Link {
         let _ = self.events.send(Event::Status(status));
     }
 
-    /// Opens the socket and asks to join.
-    fn connect(&self) -> Option<WebSocket<MaybeTlsStream<TcpStream>>> {
-        let url: Uri = format!("{}/play", self.relay.replacen("http", "ws", 1)).parse().ok()?;
-        let port = url.port_u16().unwrap_or(if url.scheme_str() == Some("wss") { 443 } else { 80 });
-        let addresses = (url.host()?.trim_matches(['[', ']']), port).to_socket_addrs().ok()?;
-        let stream = addresses.into_iter().find_map(|address| TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).ok())?;
-        stream.set_nodelay(true).ok()?;
-        stream.set_read_timeout(Some(CONNECT_TIMEOUT)).ok()?;
-        stream.set_write_timeout(Some(CONNECT_TIMEOUT)).ok()?;
-        let handle = stream.try_clone().ok()?;
+    /// Opens the socket and asks to join. Otherwise returns how long the relay wants to be left alone.
+    fn connect(&self) -> Result<WebSocket<MaybeTlsStream<TcpStream>>, Duration> {
+        let url: Option<Uri> = format!("{}/play", self.relay.replacen("http", "ws", 1)).parse().ok();
+        let (url, stream) = url.and_then(|url| Some((url.clone(), open(&url)?))).ok_or(Duration::ZERO)?;
+        let handle = stream.try_clone().map_err(|_| Duration::ZERO)?;
+        let mut request = ClientRequestBuilder::new(url);
+        if let Some(secret) = &self.secret {
+            request = request.with_header("Authorization", format!("Bearer {secret}"));
+        }
         // The relay adds a player's id to each message it passes on.
         let limits = WebSocketConfig::default().max_message_size(Some(2 * MAX_MESSAGE_BYTES));
-        let (mut socket, _) = tungstenite::client_tls_with_config(url, stream, Some(limits), None).ok()?;
-        socket.send(json(&self.join)).ok()?;
-        handle.set_nonblocking(true).ok()?;
-        Some(socket)
+        let (mut socket, _) =
+            tungstenite::client_tls_with_config(request, stream, Some(limits), None).map_err(|error| match error {
+                HandshakeError::Failure(tungstenite::Error::Http(answer)) => transfer::asked_pause(answer.headers()),
+                _ => Duration::ZERO,
+            })?;
+        socket.send(json(&self.join)).map_err(|_| Duration::ZERO)?;
+        handle.set_nonblocking(true).map_err(|_| Duration::ZERO)?;
+        Ok(socket)
     }
 
-    /// Passes messages both ways until the connection ends.
-    fn talk(&mut self, mut socket: WebSocket<MaybeTlsStream<TcpStream>>) -> Result<(), Dropped> {
-        let mut pace = Pace::messages();
+    /// Passes messages both ways until the connection ends. Returns how long to stay away.
+    fn talk(&mut self, mut socket: WebSocket<MaybeTlsStream<TcpStream>>) -> Result<Duration, Dropped> {
+        let mut pace = Allowance::messages();
         let mut heard = Instant::now();
         self.outbox.clear();
         while heard.elapsed() < IDLE_TIMEOUT {
@@ -223,24 +230,26 @@ impl Link {
             }
             loop {
                 match socket.read() {
-                    Ok(Message::Close(_)) => return Ok(()),
+                    // The player is in the same game twice. If both came back at once, they would throw each other out for ever.
+                    Ok(Message::Close(Some(reason))) if u16::from(reason.code) == REPLACED => return Ok(Patience::LONGEST),
+                    Ok(Message::Close(_)) => return Ok(Duration::ZERO),
                     Ok(message) => {
                         heard = Instant::now();
                         self.hear(&message);
                     }
                     Err(error) if would_block(&error) => break,
-                    Err(_) => return Ok(()),
+                    Err(_) => return Ok(Duration::ZERO),
                 }
             }
             let mut sent = Ok(());
-            while sent.is_ok() && !self.outbox.is_empty() && pace.step() {
+            while sent.is_ok() && !self.outbox.is_empty() && pace.take(1).is_ok() {
                 sent = self.outbox.pop_front().map_or(Ok(()), |message| socket.write(json(&message)));
             }
             if sent.and_then(|()| socket.flush()).is_err_and(|error| !would_block(&error)) {
-                return Ok(());
+                return Ok(Duration::ZERO);
             }
         }
-        Ok(())
+        Ok(Duration::ZERO)
     }
 
     fn hear(&mut self, message: &Message) {
@@ -316,79 +325,20 @@ impl Link {
     }
 }
 
+fn open(url: &Uri) -> Option<TcpStream> {
+    let port = url.port_u16().unwrap_or(if url.scheme_str() == Some("wss") { 443 } else { 80 });
+    let addresses = (url.host()?.trim_matches(['[', ']']), port).to_socket_addrs().ok()?;
+    let stream = addresses.into_iter().find_map(|address| TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).ok())?;
+    stream.set_nodelay(true).ok()?;
+    stream.set_read_timeout(Some(CONNECT_TIMEOUT)).ok()?;
+    stream.set_write_timeout(Some(CONNECT_TIMEOUT)).ok()?;
+    Some(stream)
+}
+
 fn json(message: &FromPlayer) -> Message {
     Message::text(serde_json::to_string(message).expect("messages are plain data"))
 }
 
 fn would_block(error: &tungstenite::Error) -> bool {
     matches!(error, tungstenite::Error::Io(error) if error.kind() == ErrorKind::WouldBlock)
-}
-
-fn upload_all(
-    http: &Agent,
-    relay: &str,
-    packages: &Receiver<(String, Package)>,
-    commands: &Sender<Command>,
-    events: &Sender<Event>,
-) {
-    for package in packages {
-        // Only the latest outfit matters.
-        let (hash, bytes) = packages.try_iter().last().unwrap_or(package);
-        let told = match store(http, relay, &hash, &bytes) {
-            Ok(()) => commands.send(Command::Stored(hash)).is_ok(),
-            Err(error) => events.send(Event::Failed { hash, reason: error.to_string() }).is_ok(),
-        };
-        if !told {
-            return;
-        }
-    }
-}
-
-/// Stores bytes on the relay and returns their hash. Waits until it is done, so call it from a thread of your own.
-pub fn upload(relay: &str, bytes: &[u8]) -> Result<String, String> {
-    let hash = blake3::hash(bytes).to_hex().to_string();
-    store(&agent(), relay.trim_end_matches('/'), &hash, bytes).map_err(|error| error.to_string())?;
-    Ok(hash)
-}
-
-fn agent() -> Agent {
-    Agent::config_builder()
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_per_read(Some(IDLE_TIMEOUT))
-        .timeout_per_write(Some(IDLE_TIMEOUT))
-        .timeout_global(Some(TRANSFER_TIMEOUT))
-        .build()
-        .into()
-}
-
-fn store(http: &Agent, relay: &str, hash: &str, bytes: &[u8]) -> Result<(), ureq::Error> {
-    let url = &format!("{relay}/packages/{hash}");
-    match http.head(url).call() {
-        Err(ureq::Error::StatusCode(404)) => http.put(url).send(bytes).map(drop),
-        answer => answer.map(drop),
-    }
-}
-
-fn download_all(http: &Agent, relay: &str, wanted: &Receiver<String>, events: &Sender<Event>) {
-    for hash in wanted {
-        let event = match download(http, relay, &hash) {
-            Ok(bytes) => Event::Package { hash, bytes },
-            Err(error) => Event::Failed { hash, reason: error.to_string() },
-        };
-        if events.send(event).is_err() {
-            return;
-        }
-    }
-}
-
-fn download(http: &Agent, relay: &str, hash: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    if !is_hash(hash) {
-        return Err("not the hash of a package".into());
-    }
-    let mut answer = http.get(format!("{relay}/packages/{hash}")).call()?;
-    let bytes = answer.body_mut().with_config().limit(MAX_PACKAGE_BYTES as u64).read_to_vec()?;
-    if blake3::hash(&bytes).to_hex().as_str() != hash {
-        return Err("the relay sent a different package".into());
-    }
-    Ok(bytes)
 }

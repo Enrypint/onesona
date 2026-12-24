@@ -1,44 +1,81 @@
 //! Runs a real relay on a free port and plays with real clients.
 
-use std::fs;
+use std::fs::{self, File};
 use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use sona::Trigger;
+use serde_json::{Value, json};
 use sona::protocol::{FromPlayer, MAX_PACKAGE_BYTES, Outfit};
-use sona_net::{Client, Event, Status, server};
+use sona::{Package, Trigger};
+use sona_net::server::{Settings, serve};
+use sona_net::{Client, Event, Status};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 
+const PROGRAM: &str = env!("CARGO_BIN_EXE_sona-relay");
+
 struct Relay {
     address: SocketAddr,
-    folder: TempDir,
+    folder: Arc<TempDir>,
     /// Dropping it cuts every connection, like a crash.
     _runtime: Runtime,
 }
 
 impl Relay {
-    fn start(address: &str, budget: u64) -> Self {
+    fn start(address: &str, folder: Arc<TempDir>, budget: u64) -> Self {
         let runtime = Runtime::new().unwrap();
-        let folder = TempDir::new().unwrap();
         let listener = runtime.block_on(TcpListener::bind(address)).unwrap();
         let address = listener.local_addr().unwrap();
-        runtime.spawn(server::serve(listener, folder.path().to_owned(), budget));
+        let settings = Settings {
+            folder: folder.path().to_owned(),
+            budget,
+            contact: "someone@example.com".into(),
+            program: PROGRAM.into(),
+            tidy_every: Duration::from_millis(100),
+        };
+        runtime.spawn(serve(listener, settings));
         Self { address, folder, _runtime: runtime }
     }
 
     fn join(&self, player: &str, watched: &[&str]) -> Client {
-        let client = Client::join(&format!("http://{}", self.address), player);
+        let client = Client::join(&self.url(""), player, None);
         client.watch(watched.iter().map(|player| player.to_string()).collect());
         client
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.address)
+    }
+
+    /// Uploads without the manners of the client. Returns the status and the reason.
+    fn put(&self, hash: &str, bytes: &[u8]) -> (u16, String) {
+        let request = ureq::put(self.url(&format!("/packages/{hash}"))).config().http_status_as_error(false).build();
+        let mut answer = request.header("Expect", "100-continue").send(bytes).unwrap();
+        (answer.status().as_u16(), answer.body_mut().read_to_string().unwrap())
+    }
+
+    /// One of the numbers in `/health`.
+    fn number(&self, name: &str) -> u64 {
+        let numbers = ureq::get(self.url("/health")).call().unwrap().body_mut().read_to_string().unwrap();
+        numbers.lines().find_map(|line| line.strip_prefix(name)?.trim().parse().ok()).unwrap()
+    }
+
+    fn file(&self, hash: &str) -> PathBuf {
+        self.folder.path().join(format!("packages/{hash}.sona"))
+    }
+
+    fn run(&self, arguments: &[&str]) {
+        assert!(Command::new(PROGRAM).arg("--folder").arg(self.folder.path()).args(arguments).status().unwrap().success());
     }
 }
 
 fn relay() -> Relay {
-    Relay::start("127.0.0.1:0", u64::MAX)
+    Relay::start("127.0.0.1:0", Arc::new(TempDir::new().unwrap()), u64::MAX)
 }
 
 /// Waits for an event that `matches` and returns it with everything that came before.
@@ -84,8 +121,37 @@ fn left(player: &str) -> Event {
     Event::Left { player: player.into() }
 }
 
-fn package(content: &[u8]) -> (String, Arc<[u8]>) {
-    (blake3::hash(content).to_string(), content.into())
+/// Hash and content of a small avatar.
+fn package(name: &str) -> (String, Arc<[u8]>) {
+    avatar(name, &json!([{ "mesh": 0 }]))
+}
+
+/// A triangle for every node that has the mesh.
+fn avatar(name: &str, nodes: &Value) -> (String, Arc<[u8]>) {
+    let model = json!({
+        "asset": { "version": "2.0" },
+        "scenes": [{ "nodes": [0] }],
+        "nodes": nodes,
+        "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 } }] }],
+        "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" }],
+        "bufferViews": [{ "buffer": 0, "byteLength": 36 }],
+        "buffers": [{ "byteLength": 36 }],
+    });
+    let mut text = model.to_string().into_bytes();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let corners = [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].concat();
+    let corners: Vec<u8> = corners.iter().flat_map(|number| number.to_le_bytes()).collect();
+    let mut file = b"glTF\x02\0\0\0".to_vec();
+    file.extend((28 + text.len() as u32 + corners.len() as u32).to_le_bytes());
+    for (kind, chunk) in [(b"JSON", &text), (b"BIN\0", &corners)] {
+        file.extend((chunk.len() as u32).to_le_bytes());
+        file.extend(kind);
+        file.extend(chunk);
+    }
+    let manifest = json!({ "id": name, "name": name, "model": "model.glb" });
+    let files = [("sona.json".into(), manifest.to_string().into_bytes()), ("model.glb".into(), file)];
+    let bytes = Package { files: files.into() }.zip().unwrap();
+    (blake3::hash(&bytes).to_string(), bytes.into())
 }
 
 #[test]
@@ -130,64 +196,121 @@ fn watching_starts_and_ends_at_any_time() {
 fn a_package_uploads_once_and_arrives_intact() {
     let relay = relay();
     let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
-    let (hash, bytes) = package(&[7; 100_000]);
-    // More often than an address may upload.
-    for scale in 0..25 {
-        ann.wear(outfit(Some(&hash), scale as f32), Some(bytes.clone()));
-        expect(&bob, wears("ann", outfit(Some(&hash), scale as f32)));
+    let (hash, bytes) = package("robin");
+    for scale in [1.0, 2.0, 3.0] {
+        ann.wear(outfit(Some(&hash), scale), Some(bytes.clone()));
+        expect(&bob, wears("ann", outfit(Some(&hash), scale)));
     }
+    assert_eq!(relay.number("uploads"), 1);
     bob.fetch(&hash);
     expect(&bob, Event::Package { hash, bytes: bytes.to_vec() });
-
-    for i in 0..19 {
-        let (hash, bytes) = package(&[i]);
-        ann.wear(outfit(Some(&hash), 1.0), Some(bytes));
-        expect(&bob, wears("ann", outfit(Some(&hash), 1.0)));
-    }
-    let (hash, bytes) = package(b"one too many");
-    ann.wear(outfit(Some(&hash), 1.0), Some(bytes));
-    assert!(failure(&ann).contains("429"));
 }
 
 #[test]
-fn bad_packages_are_rejected() {
+fn only_avatars_are_stored() {
     let relay = relay();
     let ann = relay.join("ann", &[]);
-    let (hash, _) = package(b"right");
-    let (_, wrong) = package(b"wrong");
-    ann.wear(outfit(Some(&hash), 1.0), Some(wrong));
-    assert!(failure(&ann).contains("422"));
-    let (large, bytes) = package(&vec![0; MAX_PACKAGE_BYTES + 1]);
-    ann.wear(outfit(Some(&large), 1.0), Some(bytes.clone()));
-    assert!(failure(&ann).contains("413"));
-    assert_eq!(fs::read_dir(relay.folder.path()).unwrap().count(), 0);
+    let (hash, _) = package("robin");
+    let refuse = |content: &[u8], status: u16, reason: &str| {
+        let (answer, text) = relay.put(&blake3::hash(content).to_string(), content);
+        assert!(answer == status && text.contains(reason), "{answer} {text}");
+    };
+    refuse(b"MZ", 422, "Zip");
+    refuse(&avatar("endless", &json!([{ "mesh": 0, "children": [0] }])).1, 422, "cannot be used");
+    refuse(&vec![0; MAX_PACKAGE_BYTES + 1], 413, "at most 32 MB");
+    refuse(&archive("models/sona/00ff/body.mdl", "lua/autorun/evil.lua"), 422, "Garry's Mod");
+    refuse(&archive("models/sona/00ff/body.mdl", "models/sona/11ff/body.mdl"), 422, "Garry's Mod");
+    assert_eq!(relay.put(&hash, b"something else").0, 422);
+    assert_eq!(relay.number("packages"), 0);
 
-    // Nor does the client believe a relay that stores them anyway.
-    fs::write(relay.folder.path().join(format!("{hash}.sona")), b"wrong").unwrap();
-    fs::write(relay.folder.path().join(format!("{large}.sona")), &bytes).unwrap();
+    let good = archive("models/sona/00ff/body.mdl", "data_static/sona/00ff.json");
+    assert_eq!(relay.put(&blake3::hash(&good).to_string(), &good).0, 201);
+
+    // Nor does the client believe a relay that stores something else.
+    fs::write(relay.file(&hash), b"something else").unwrap();
     ann.fetch(&hash);
     assert!(failure(&ann).contains("different package"));
-    ann.fetch(&large);
-    assert!(failure(&ann).contains("limit"));
     ann.fetch("../secret");
     assert!(failure(&ann).contains("not the hash"));
+    // What the relay will never take is reported, everything else is tried again.
+    ann.wear(outfit(Some(&blake3::hash(b"MZ").to_string()), 1.0), Some(b"MZ".as_slice().into()));
+    assert!(failure(&ann).contains("cannot be used"));
+}
+
+/// An archive as Garry's Mod mounts it, with two files of one byte each.
+fn archive(first: &str, second: &str) -> Vec<u8> {
+    let mut archive = b"GMAD\x03".to_vec();
+    archive.extend([0; 17]);
+    archive.extend(b"Robin\0{}\0Sona\0\x01\0\0\0");
+    for (number, path) in [(1u32, first), (2, second)] {
+        archive.extend(number.to_le_bytes());
+        archive.extend(path.bytes());
+        archive.extend([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    archive.extend([0; 4 + 2 + 4]);
+    archive
 }
 
 #[test]
-fn the_least_recently_used_package_makes_room() {
-    let relay = Relay::start("127.0.0.1:0", 2500);
+fn an_address_has_its_share() {
+    let relay = relay();
+    let (hash, bytes) = package("robin");
+    let answers: Vec<u16> = (0..11).map(|_| relay.put(&hash, b"junk").0).collect();
+    assert!(answers[..10].iter().all(|status| *status == 422) && answers[10] == 429, "{answers:?}");
+
+    // The client waits without a word, and what is stored already can still be worn.
     let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
-    let packages = [1, 2, 3].map(|content| package(&[content; 1000]));
-    let wear = |(hash, bytes): &(String, Arc<[u8]>)| {
+    ann.wear(outfit(Some(&hash), 1.0), Some(bytes));
+    let (stored, bytes) = package("wren");
+    fs::write(relay.file(&stored), &bytes).unwrap();
+    while relay.number("refused") < 2 {
+        sleep(Duration::from_millis(5));
+    }
+    ann.wear(outfit(Some(&stored), 1.0), Some(bytes));
+    expect(&bob, wears("ann", outfit(Some(&stored), 1.0)));
+    assert!(std::iter::from_fn(|| ann.poll()).all(|event| matches!(event, Event::Status(_))));
+}
+
+#[test]
+fn packages_that_nobody_wears_make_room() {
+    let packages = ["old", "older", "worn", "new", "more"].map(package);
+    let size = packages[0].1.len() as u64;
+    let relay = Relay::start("127.0.0.1:0", Arc::new(TempDir::new().unwrap()), 3 * size + size / 2);
+    let ann = relay.join("ann", &[]);
+    let bob = relay.join("bob", &["ann"]);
+    for (hash, bytes) in &packages[..3] {
         ann.wear(outfit(Some(hash), 1.0), Some(bytes.clone()));
         expect(&bob, wears("ann", outfit(Some(hash), 1.0)));
-    };
-    wear(&packages[0]);
-    wear(&packages[1]);
-    wear(&packages[0]);
-    wear(&packages[2]);
-    let kept = packages.map(|(hash, _)| relay.folder.path().join(format!("{hash}.sona")).exists());
-    assert_eq!(kept, [true, false, true]);
+    }
+    for (package, hours) in packages[..3].iter().zip([1, 2, 3]) {
+        let file = File::options().write(true).open(relay.file(&package.0)).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(hours * 3600)).unwrap();
+    }
+    // Ann still wears the one that nobody has asked for in three hours.
+    let is_marked = || relay.file(&packages[2].0).metadata().unwrap().modified().unwrap().elapsed().unwrap().as_secs() < 60;
+    while !is_marked() {
+        sleep(Duration::from_millis(5));
+    }
+    assert_eq!(relay.put(&packages[3].0, &packages[3].1).0, 201);
+    assert_eq!(packages.each_ref().map(|(hash, _)| relay.file(hash).exists()), [true, false, true, true, false]);
+    // The last hour's packages are gone too, and all others are in use.
+    assert_eq!(relay.put(&packages[4].0, &packages[4].1).0, 201);
+    assert_eq!(relay.put(&packages[1].0, &packages[1].1).0, 507);
+}
+
+#[test]
+fn a_blocked_avatar_disappears() {
+    let relay = relay();
+    let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
+    let (hash, bytes) = package("robin");
+    ann.wear(outfit(Some(&hash), 1.0), Some(bytes.clone()));
+    expect(&bob, wears("ann", outfit(Some(&hash), 1.0)));
+    relay.run(&["block", &hash]);
+    expect(&bob, wears("ann", Outfit::default()));
+    bob.fetch(&hash);
+    assert!(failure(&bob).contains("blocked"));
+    ann.wear(outfit(Some(&hash), 2.0), Some(bytes));
+    assert!(failure(&ann).contains("blocked"));
 }
 
 #[test]
@@ -203,32 +326,74 @@ fn a_player_id_belongs_to_one_connection() {
 }
 
 #[test]
+fn a_player_id_belongs_to_whoever_claimed_it() {
+    let relay = relay();
+    let game = sona_net::pseudonym("minecraft", "ann");
+    let home = TempDir::new().unwrap();
+    let secret = sona_net::secret(home.path());
+    assert_eq!(secret, sona_net::secret(home.path()));
+    let join = |secret| Client::join(&relay.url(""), &game, secret);
+    let is_refused = |client: Client| {
+        let before = expect(&client, Event::Status(Status::Offline));
+        assert_eq!(before, [Event::Status(Status::Connecting)]);
+    };
+    let bob = relay.join("bob", &[&game]);
+    let ann = join(secret.clone());
+    ann.wear(outfit(None, 1.0), None);
+    expect(&bob, wears(&game, outfit(None, 1.0)));
+    is_refused(join(None));
+    is_refused(join(Some("a guess".into())));
+
+    // Ann herself can come back at any time, even while her old connection seems alive.
+    let again = join(secret);
+    expect(&again, Event::Status(Status::Online));
+    expect(&ann, Event::Status(Status::Offline));
+    again.wear(outfit(None, 2.0), None);
+    assert_eq!(expect(&bob, wears(&game, outfit(None, 2.0))), []);
+    drop((ann, again));
+    expect(&bob, left(&game));
+    is_refused(join(None));
+
+    relay.run(&["release", "minecraft", "ann"]);
+    expect(&join(None), Event::Status(Status::Online));
+}
+
+#[test]
 fn a_silent_connection_loses_its_player_id() {
     let relay = relay();
     let (mut silent, _) = tungstenite::connect(format!("ws://{}/play", relay.address)).unwrap();
     let join = serde_json::to_string(&FromPlayer::Join { player: "ann".into() }).unwrap();
     silent.send(join.into()).unwrap();
     assert!(silent.read().unwrap().is_ping());
-    let ann = relay.join("ann", &[]);
-    let before = expect(&ann, Event::Status(Status::Online));
-    assert!(before.contains(&Event::Status(Status::Offline)));
+    let start = Instant::now();
+    while relay.number("players") > 0 {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        sleep(Duration::from_millis(100));
+    }
 }
 
 #[test]
 fn clients_recover_when_the_relay_restarts() {
     let relay = relay();
     let (ann, bob) = (relay.join("ann", &[]), relay.join("bob", &["ann"]));
-    let (hash, bytes) = package(b"avatar");
+    let (hash, bytes) = package("robin");
     ann.wear(outfit(Some(&hash), 1.0), Some(bytes.clone()));
     expect(&bob, wears("ann", outfit(Some(&hash), 1.0)));
 
-    let address = relay.address.to_string();
+    let (address, folder) = (relay.address.to_string(), relay.folder.clone());
     drop(relay);
     expect(&bob, left("ann"));
     expect(&bob, Event::Status(Status::Offline));
-    // The new one has an empty folder, so the package has to come again too.
-    let _relay = Relay::start(&address, u64::MAX);
-    expect(&bob, wears("ann", outfit(Some(&hash), 1.0)));
+    // Nothing but the status says that the relay is away.
     bob.fetch(&hash);
-    expect(&bob, Event::Package { hash, bytes: bytes.to_vec() });
+    let _relay = Relay::start(&address, folder, u64::MAX);
+    let (mut package, mut outfits) = (None, Vec::new());
+    while package.is_none() || outfits.is_empty() {
+        match wait(&bob, |event| !matches!(event, Event::Status(_))).0 {
+            Event::Package { bytes, .. } => package = Some(bytes),
+            Event::Wears { outfit, .. } => outfits.push(outfit),
+            event => panic!("{event:?}"),
+        }
+    }
+    assert_eq!((package.unwrap(), outfits), (bytes.to_vec(), vec![outfit(Some(&hash), 1.0)]));
 }

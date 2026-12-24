@@ -6,32 +6,59 @@ Players see each other's avatars when they meet in a game and use the same relay
 
 Set the relay's address in Sona's settings inside any game. All games share it. Leave it empty to stay offline.
 
-Others receive your avatar's package, its toggles, its size and its reactions. The relay is not told the game, the
-server or your player name. It sees your IP address, which it keeps in memory only, and a hash of the game and your
-player id. Someone who already knows that id can check whether a hash belongs to it.
+When the relay is away, the game goes on as if you were alone, and Sona looks for it again every few minutes.
 
-To see the game's own characters instead, turn off other players' avatars in the settings. Downloaded packages are
-checked against their hash, limited to 32 MiB, and deleted after 30 days.
+To see the game's own characters instead, turn off other players' avatars in the settings.
+
+## What is sent and what is kept
+
+Your computer sends the relay
+
+- your avatar's file, once,
+- what you wear: which avatar, which toggles, its size,
+- what happens to you, such as being hit, while it happens,
+- a scrambled form of your player id and of the ids of the players near you.
+
+It does not send your name, the game or the server. The scrambling cannot be undone, but someone who already knows a player's id
+can scramble it too and compare. Your internet address is visible to the relay, as to every website.
+
+The relay keeps
+
+- avatars, until their space is needed for others; those that nobody has worn for longest go first,
+- for 7 days after your last visit, which scrambled id belongs to which secret (see below).
+
+Everything else is gone when you disconnect. Internet addresses are used to limit how much one address can do. They stay in memory,
+for a day at most, and are never written down. The relay keeps no log.
+
+Everyone who meets you receives your avatar's file and may keep it. Do not wear what you do not want to give away.
+
+## Other people's avatars
+
+A relay only takes files that open as an avatar, and Sona never runs anything in them. Your computer checks that it received what
+it asked for, and deletes it 30 days later.
+
+**To report an avatar**, open the relay's address in a browser. It says whom to write to. Attach the avatar's file from the folder
+`shared`, next to Sona's avatars folder; the one you just met is the newest.
+
+## Your name
+
+The first computer that comes to a relay with a player id keeps it, with a secret in the file `relay.key` in Sona's folder. Nobody
+else can wear an avatar in your name while you play at least once in 7 days. Copy that file if you play on two computers.
+
+This has limits. The relay cannot ask the game who you are, so somebody who comes first can take the id of a player who never
+used it. The person who runs the relay can give it back. And anyone who knows your id can see when you play and what you wear.
 
 ## Running a relay
 
-```sh
-docker build -f crates/sona-net/Dockerfile -t sona-relay .
-docker run -p 7660:7660 -v sona-packages:/packages sona-relay
-```
-
-Or without Docker:
+### For a few friends
 
 ```sh
 cargo run --release -p sona-net --features server --bin sona-relay -- --listen 0.0.0.0:7660
 ```
 
-Put it behind a reverse proxy for TLS and use an `https://` address in the game. The proxy has to pass WebSocket
-upgrades, allow request bodies of 32 MiB and append the client's address to `X-Forwarded-For`; without that, all players
-share the limits of one address. `--budget-mb` sets how much space packages may take before the least recently used ones
-are deleted.
+Everything it keeps is in the folder `relay`. `--help` lists the options. Without HTTPS, others in the same network can read what
+you send.
 
-## Limits
+### For everybody
 
-The relay cannot check who somebody is in the game. Anyone who knows a player's id can watch what that player wears, or
-take the id while the player is offline. Use a relay among people you trust, or run one for your own server.
+[Running a relay](run-a-relay.md) sets one up on a rented server with HTTPS.

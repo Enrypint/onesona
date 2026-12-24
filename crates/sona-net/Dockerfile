@@ -4,13 +4,13 @@ WORKDIR /sona
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY games games
-RUN cargo build --release --locked -p sona-net --features server && mkdir /packages
+RUN cargo build --release --locked -p sona-net --features server && mkdir /relay
 
 FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=build /sona/target/release/sona-relay /
-COPY --from=build --chown=nonroot:nonroot /packages /packages
-VOLUME /packages
+COPY --from=build --chown=nonroot:nonroot /relay /relay
+VOLUME /relay
 EXPOSE 7660
 # The relay keeps nothing that a sudden end could damage.
 STOPSIGNAL SIGKILL
-ENTRYPOINT ["/sona-relay", "--listen", "0.0.0.0:7660", "--folder", "/packages"]
+ENTRYPOINT ["/sona-relay", "--listen", "0.0.0.0:7660", "--folder", "/relay"]

@@ -1,13 +1,14 @@
 //! Who is connected, what they wear and who wants to know.
 
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::mem;
 
-use axum::extract::ws::Utf8Bytes;
+use axum::extract::ws::{CloseFrame, Message, Utf8Bytes};
+use sona::Trigger;
+use sona::protocol::{FromRelay, Outfit};
 use tokio::sync::mpsc;
 
-use crate::MAX_WATCHED;
+use crate::{MAX_WATCHED, REPLACED};
 
 /// How many messages may wait for a player who reads slowly. Watching the longest list takes a quarter of it.
 const BACKLOG: usize = 4 * MAX_WATCHED;
@@ -20,13 +21,27 @@ pub struct Presence {
     players: HashMap<Key, Player>,
     /// Pairs of a watched player, connected or not, and the one who watches.
     watchers: BTreeSet<(Key, Key)>,
+    visits: u64,
 }
 
 struct Player {
+    id: String,
+    /// Tells this connection from an earlier one of the same player.
+    visit: u64,
+    /// Hash of the secret they came with.
+    owner: Option<String>,
+    package: Option<String>,
     /// The message that describes the outfit, once there is one.
     outfit: Option<Utf8Bytes>,
     watched: HashSet<Key>,
-    outbox: mpsc::Sender<Utf8Bytes>,
+    outbox: mpsc::Sender<Message>,
+}
+
+/// One connection of a player.
+#[derive(Clone, Copy)]
+pub struct Visit {
+    pub player: Key,
+    number: u64,
 }
 
 pub fn key(player: &str) -> Key {
@@ -34,32 +49,66 @@ pub fn key(player: &str) -> Key {
 }
 
 impl Presence {
-    /// Connects a player and returns the messages to send them, or nothing while another connection holds the id.
-    pub fn enter(&mut self, player: Key) -> Option<mpsc::Receiver<Utf8Bytes>> {
-        let Entry::Vacant(place) = self.players.entry(player) else { return None };
-        let (outbox, news) = mpsc::channel(BACKLOG);
-        place.insert(Player { outfit: None, watched: HashSet::new(), outbox });
-        Some(news)
+    pub fn len(&self) -> usize {
+        self.players.len()
     }
 
-    pub fn leave(&mut self, player: Key, farewell: Utf8Bytes) {
-        self.announce(player, farewell);
+    /// Connects a player and returns the messages to send them. While another connection has the id, only a newer one with the
+    /// same secret gets it.
+    pub fn enter(&mut self, id: String, owner: Option<String>) -> Option<(Visit, mpsc::Receiver<Message>)> {
+        let player = key(&id);
+        if let Some(before) = self.players.get(&player) {
+            if owner.is_none() || before.owner != owner {
+                return None;
+            }
+            let farewell = CloseFrame { code: REPLACED, reason: "the same player connected again".into() };
+            let _ = before.outbox.try_send(Message::Close(Some(farewell)));
+            self.remove(player);
+        }
+        let (outbox, news) = mpsc::channel(BACKLOG);
+        self.visits += 1;
+        let number = self.visits;
+        self.players
+            .insert(player, Player { id, visit: number, owner, package: None, outfit: None, watched: HashSet::new(), outbox });
+        Some((Visit { player, number }, news))
+    }
+
+    pub fn leave(&mut self, visit: Visit) {
+        if self.players.get(&visit.player).is_some_and(|player| player.visit == visit.number) {
+            self.announce(visit.player, |player| FromRelay::Left { player });
+            self.remove(visit.player);
+        }
+    }
+
+    fn remove(&mut self, player: Key) {
         for watched in self.players.remove(&player).into_iter().flat_map(|player| player.watched) {
             self.watchers.remove(&(watched, player));
         }
     }
 
-    pub fn wear(&mut self, player: Key, outfit: Utf8Bytes) {
+    pub fn wear(&mut self, player: Key, outfit: Outfit) {
+        let package = outfit.package.clone();
+        let message = self.announce(player, |player| FromRelay::Wears { player, outfit });
         if let Some(player) = self.players.get_mut(&player) {
-            player.outfit = Some(outfit.clone());
+            player.package = package;
+            player.outfit = message;
         }
-        self.announce(player, outfit);
     }
 
-    /// Sends a message to everyone who watches the player.
-    pub fn announce(&mut self, player: Key, message: Utf8Bytes) {
-        for (_, watcher) in self.watchers.range((player, [0; 32])..=(player, [u8::MAX; 32])) {
-            send(&mut self.players, watcher, &message);
+    pub fn react(&mut self, player: Key, trigger: Trigger, value: f32) {
+        self.announce(player, |player| FromRelay::Reacts { player, trigger, value });
+    }
+
+    /// The packages that players wear.
+    pub fn worn(&self) -> HashSet<String> {
+        self.players.values().filter_map(|player| player.package.clone()).collect()
+    }
+
+    /// Takes a package off everyone.
+    pub fn take_off(&mut self, package: &str) {
+        let wearers = self.players.iter().filter(|(_, player)| player.package.as_deref() == Some(package));
+        for player in wearers.map(|(player, _)| *player).collect::<Vec<_>>() {
+            self.wear(player, Outfit::default());
         }
     }
 
@@ -77,11 +126,21 @@ impl Presence {
             }
         }
     }
+
+    /// Sends a message about a player to everyone who watches them.
+    fn announce(&mut self, player: Key, message: impl FnOnce(String) -> FromRelay) -> Option<Utf8Bytes> {
+        let message = message(self.players.get(&player)?.id.clone());
+        let message = Utf8Bytes::from(serde_json::to_string(&message).expect("messages are plain data"));
+        for (_, watcher) in self.watchers.range((player, [0; 32])..=(player, [u8::MAX; 32])) {
+            send(&mut self.players, watcher, &message);
+        }
+        Some(message)
+    }
 }
 
 fn send(players: &mut HashMap<Key, Player>, to: &Key, message: &Utf8Bytes) {
     if let Some(player) = players.get_mut(to)
-        && player.outbox.try_send(message.clone()).is_err()
+        && player.outbox.try_send(Message::Text(message.clone())).is_err()
     {
         // Closing the queue ends the connection. The player comes back and starts afresh.
         player.outbox = mpsc::channel(1).0;

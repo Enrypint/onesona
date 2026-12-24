@@ -359,7 +359,7 @@ impl Host {
         let me = self.network.me.take();
         self.leave();
         let relay = Some(&self.settings.relay).filter(|relay| !relay.is_empty());
-        self.network.client = relay.zip(me.as_ref()).map(|(relay, me)| Client::join(relay, me));
+        self.network.client = relay.zip(me.as_ref()).map(|(relay, me)| Client::join(relay, me, sona_net::secret(&self.home)));
         self.network.me = me;
     }
 
