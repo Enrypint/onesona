@@ -36,8 +36,8 @@ docker compose up -d
 server has a firewall, and no others. Open `https://relay.example.com` in a browser: it says what the relay is and where to report
 an avatar. Enter the same address in Sona's settings.
 
-If there is no finished image, Docker builds the relay from source, which needs 4 GB of memory. Build it on your own computer
-then, and copy it:
+The finished image is for Intel and AMD processors. Without one, Docker builds the relay from source, which needs about 4 GB of
+memory. Build it on your own computer then, and copy it:
 
 ```sh
 docker compose build relay
