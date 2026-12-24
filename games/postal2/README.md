@@ -5,12 +5,10 @@ Play POSTAL 2 as your own avatar: its paws hold the shovel, its body shows in th
 The game only accepts its own model format, so a small program converts avatars before you play. It reads the bones of your
 copy of the game and writes one package per avatar. No part of the game is copied.
 
-> This mod has not been tried in the game yet. The list of what to check is at the end.
-
 ## Install
 
-1. Unpack the [download](https://github.com/Enrypint/onesona/releases) for POSTAL 2 into the game's folder. If you play xPatch from its own `xPatch` folder, copy
-   `Sona.int` and `Sona.rut` from `System` to `xPatch\System` as well.
+1. Unpack the [download](https://github.com/Enrypint/onesona/releases) for POSTAL 2 into the game's folder. If you play
+   xPatch from its own `xPatch` folder, copy `Sona.int` and `Sona.rut` from `System` to `xPatch\System` as well.
 2. Put `.sona` files into Sona's `avatars` folder, `%APPDATA%\Sona\avatars` on Windows.
 3. Run `sona-postal2`. It finds the game through Steam or in Windows' list of programs and converts every avatar. Run it again
    when an avatar changes; the game may stay open. If the game is in `Program Files` and did not come from Steam, start the
@@ -76,17 +74,3 @@ To try it at once: `Postal2.exe TestMap?Mutator=Sona.SonaMod`.
 - Nothing in the game reports sleep, so reactions to it never play.
 - Avatars can be converted while the game runs, but `Sona.u` cannot be replaced.
 - Whether the game's fonts have Cyrillic letters depends on its language.
-
-## To check in the game
-
-1. The shovel: paws hold it, follow both swings, and are neither turned nor offset.
-2. Idle, walking, weapon change, every other weapon, and the kick.
-3. `ToggleView` in the console: body and head sit together, textures are right, the feet touch the ground.
-4. Each toggle, in the menu and on the wheel.
-5. The doll: walks, crouches, swings and blinks along, holds the same weapon, and is gone in third person, in menus and
-   when you die.
-6. A hit, a big hit, low health, fire, and death: sound, face, and the body on the ground.
-7. Cop clothes on and off.
-8. Save, load, and travel to another map.
-9. Height set to the avatar's own, and bystanders with avatars.
-10. Convert again while the menu is open.

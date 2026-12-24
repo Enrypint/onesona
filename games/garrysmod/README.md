@@ -2,8 +2,6 @@
 
 Wear any Sona avatar as your player model, with its own hands in first person, and spawn it as a ragdoll or an NPC.
 
-Nobody has played with this mod yet. It is built and checked against the game's files only.
-
 The game only accepts its own model format, so Sona converts the avatar while you play. That takes from a few seconds to a
 minute and happens once per avatar and set of options.
 

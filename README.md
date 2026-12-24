@@ -15,12 +15,12 @@ character. When you change the avatar, it changes in every game. The mods, the e
 | Game | How it works | State |
 |---|---|---|
 | [Minecraft Java](games/minecraft) | Fabric mod | works in 26.4.1 |
-| [Garry's Mod](games/garrysmod) | converts to a player model | in testing |
+| [Garry's Mod](games/garrysmod) | converts to a player model | works |
 | [Project Zomboid](games/project-zomboid) | Java mod for Build 42 | in testing |
 | [Schedule I](games/schedule-one) | MelonLoader mod | in testing |
 | [Megabonk](games/megabonk) | BepInEx mod | in testing |
 | [BONELAB](games/bonelab) | MelonLoader mod | in testing |
-| [POSTAL 2](games/postal2) | converts to game packages | in testing |
+| [POSTAL 2](games/postal2) | converts to game packages | works |
 | [Deadlock](games/deadlock) | replaces a hero with a `.vpk` | works |
 
 *In testing* means that the mod is finished and its parts are tested, but nobody has played with it yet. The README in each
@@ -32,6 +32,7 @@ folder says how to install it and what does not work.
 - Moves ears, tails, hair and scarves with spring physics
 - Switches clothes, colours, props and faces from a menu or a wheel
 - Reacts to damage, fire, sleep and death with faces and sounds
+- Shows you your avatar in a corner of the screen, doing what you do
 - Lets one game differ from the others, for example with a prop in another place
 - Shows your avatar to other players through a [relay](docs/multiplayer.md) that anyone can run
 
