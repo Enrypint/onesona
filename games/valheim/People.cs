@@ -24,8 +24,9 @@ static class People
     {
         Me = null;
         Player me = Player.m_localPlayer;
-        if (me == null) name = null;
-        else name ??= Id(me);
+        // Between death and the next life there is no player, but the others are still there.
+        if (ZNet.instance == null) name = null;
+        else if (me != null) name ??= Id(me);
         Engine.Online(name);
         foreach (Player player in Player.GetAllPlayers()) Update(player, player == me, seconds);
         if (me != null) Report(me);

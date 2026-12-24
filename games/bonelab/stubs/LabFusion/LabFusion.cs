@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Il2CppSLZ.Marrow;
 using LabFusion.Player;
+using LabFusion.Voice;
 
 namespace LabFusion.Network
 {
@@ -23,6 +24,16 @@ namespace LabFusion.Player
     }
 }
 
+namespace LabFusion.Voice
+{
+    public class JawFlapper
+    {
+        public const float MaxAngle = 40;
+
+        public extern float GetAngle();
+    }
+}
+
 namespace LabFusion.Entities
 {
     public class NetworkPlayer
@@ -32,6 +43,7 @@ namespace LabFusion.Entities
         public extern PlayerID PlayerID { get; }
         public extern RigRefs RigRefs { get; }
         public extern bool HasRig { get; }
+        public extern JawFlapper JawFlapper { get; }
     }
 
     public class RigRefs

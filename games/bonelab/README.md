@@ -23,7 +23,8 @@ BoneLib is not needed.
 ## Multiplayer
 
 With [LabFusion](https://github.com/Lakatrazz/BONELAB-Fusion), players who enter the same relay address see each other's avatars.
-Players without Sona see the BONELAB avatar. [More about relays](../../docs/multiplayer.md).
+Players without Sona see the BONELAB avatar. An avatar's mouth moves when its player speaks.
+[More about relays](../../docs/multiplayer.md).
 
 ## Build
 

@@ -373,6 +373,16 @@ public sealed class Host : MonoBehaviour
         Check("the body of the game is hidden", skin.forceRenderingOff);
         cast.Sweep();
         Check("the body of the game comes back", !skin.forceRenderingOff);
+        int drawn = FindObjectsOfType<MeshRenderer>().Count(one => one.GetComponent<MeshFilter>().sharedMesh != null);
+        for (int i = 0; i < 3; i++)
+        {
+            cast.Name(1, "somebody", root);
+            cast.Sweep();
+        }
+        Check("a player who is only named is not drawn", FindObjectsOfType<MeshRenderer>().Count(one => one.GetComponent<MeshFilter>().sharedMesh != null) == drawn && cast.Find(1, -1) is { Dressed: false });
+        cast.Sweep();
+        cast.Sweep();
+        Check("and is forgotten when they leave", cast.Find(1, -1) == null);
         Destroy(root.gameObject);
     }
 

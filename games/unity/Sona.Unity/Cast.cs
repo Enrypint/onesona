@@ -1,10 +1,15 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Sona.Unity;
 
 /// <summary>Everybody whom a game shows at the moment, as far as they can wear an avatar.</summary>
 public sealed class Cast
 {
+    /// <summary>The part of a player who is only named, and never updated or drawn.</summary>
+    const int Unseen = -1;
+    const float AnyHeight = 1.75f;
+
     readonly Dictionary<(int, int), Character> known = new();
     readonly HashSet<(int, int)> here = new();
     readonly List<(int, int)> gone = new();
@@ -22,6 +27,13 @@ public sealed class Cast
     {
         if (known.TryGetValue((who, part), out Character? former)) former.Dispose();
         return known[(who, part)] = character;
+    }
+
+    /// <summary>Call every frame for another player whose <paramref name="body"/> cannot wear an avatar, or not yet. The relay tells two players
+    /// about each other only while the games of both name the other, so without this that player would not see ours.</summary>
+    public void Name(int who, string player, Transform body)
+    {
+        if (Find(who, Unseen) == null) Add(who, Unseen, Character.Player(player, new Skeleton(body, AnyHeight), null!));
     }
 
     /// <summary>Call at the end of every frame. Who was not asked for has left.</summary>

@@ -44,15 +44,18 @@ static class People
     static void Update(PlayerAvatar player, bool isMe, float seconds)
     {
         PlayerAvatarVisuals visuals = player.playerAvatarVisuals;
-        if (visuals == null) return;
         Character? body = Cast.Find(player.GetInstanceID(), Body);
-        if (body == null && !player.isCrouching && !player.isTumbling && !player.deadSet)
+        if (body == null && visuals != null && !player.isCrouching && !player.isTumbling && !player.deadSet)
         {
             // Only a robot that stands tells how high its parts are.
             body = Cast.Add(player.GetInstanceID(), Body, Enter(isMe, player, Bones(visuals)));
             body.Replace(visuals.meshParent);
         }
-        if (body != null)
+        if (body == null)
+        {
+            if (!isMe) Cast.Name(player.GetInstanceID(), player.steamID, player.transform);
+        }
+        else if (visuals != null)
         {
             body.Layer = visuals.meshParent.layer;
             body.Shadows = isMe ? visuals.localVisibility : ShadowCastingMode.On;

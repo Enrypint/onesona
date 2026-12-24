@@ -9,6 +9,9 @@ namespace Sona.Bonelab;
 /// on grips and controllers.</summary>
 sealed class Body : IDisposable
 {
+    /// <summary>Fusion lets a voice fade out, so it never quite reaches 0.</summary>
+    const float Silence = 0.02f;
+
     readonly Animator human;
     readonly Transform hips, anchor;
     readonly GameObject skin;
@@ -35,6 +38,12 @@ sealed class Body : IDisposable
     {
         SkinnedMeshRenderer[] skins = owner.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(skin => skin.sharedMesh != null).ToArray();
         return human != null && human.isHuman && skins.Length > 0 ? new Body(owner, human, skins, enter) : null;
+    }
+
+    /// <summary>Moves the mouth, also that of the shadow and the reflection.</summary>
+    public void Speak(float loudness, float seconds)
+    {
+        foreach (Character character in characters) character.Speak(loudness, Silence, seconds);
     }
 
     public void Update(float seconds)

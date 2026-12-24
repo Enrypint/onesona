@@ -41,7 +41,7 @@ folder says how to install it and what does not work.
 - Moves ears, tails, hair and scarves with spring physics
 - Switches clothes, colours, props and faces from a menu or a wheel
 - Reacts to damage, fire, sleep and death with faces and sounds
-- Moves its mouth when you speak, so far in Lethal Company, R.E.P.O., PEAK and Content Warning
+- Moves its mouth when you speak, so far in Lethal Company, R.E.P.O., PEAK, Content Warning and BONELAB
 - Shows you your avatar in a corner of the screen, doing what you do
 - Lets one game differ from the others, for example with a prop in another place
 - Shows your avatar to other players through a [relay](docs/multiplayer.md) that anyone can run

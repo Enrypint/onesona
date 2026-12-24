@@ -18,12 +18,15 @@ static class People
     static readonly Dictionary<int, Body?> Bodies = new();
     static readonly HashSet<int> Here = new();
     static readonly List<Mirror> Mirrors = new();
+    /// <summary>Other players whose bodies are not human.</summary>
+    static readonly Cast Named = new();
 
     public static RigManager? Me => PlayerRefs.Instance == null ? null : PlayerRefs.Instance.PlayerRigManager;
 
     public static void Update(RigManager me, float seconds)
     {
         Here.Clear();
+        List<(string Id, RigManager Rig, float Loudness)> others = Fusion.Others(me);
         Paint paint = Materials.Of(me.avatar);
         Body? own = Wear(me.avatar, seconds, skeleton =>
         {
@@ -32,15 +35,22 @@ static class People
             (seen.View, seen.Shadows, shadow.Shadows) = (View.Headless, ShadowCastingMode.Off, ShadowCastingMode.ShadowsOnly);
             return new[] { seen, shadow };
         });
+        own?.Speak(Fusion.Loudness, seconds);
         if (own != null) Events.Watch(me, own.Character);
 
         foreach (Mirror mirror in Mirrors)
         {
-            if (mirror != null && mirror.rigManager == me) Wear(mirror.Reflection, seconds, skeleton => new[] { Character.Me(skeleton, paint) });
+            if (mirror != null && mirror.rigManager == me) Wear(mirror.Reflection, seconds, skeleton => new[] { Character.Me(skeleton, paint) })?.Speak(Fusion.Loudness, seconds);
         }
         Mirrors.Clear();
 
-        foreach ((string id, RigManager rig) in Fusion.Others(me)) Wear(rig.avatar, seconds, skeleton => new[] { Character.Player(id, skeleton, paint) });
+        foreach ((string id, RigManager rig, float loudness) in others)
+        {
+            Body? body = Wear(rig.avatar, seconds, skeleton => new[] { Character.Player(id, skeleton, paint) });
+            if (body == null) Named.Name(rig.GetInstanceID(), id, rig.transform);
+            else body.Speak(loudness, seconds);
+        }
+        Named.Sweep();
 
         foreach (Npcs.Npc npc in Npcs.Choose(me))
         {
