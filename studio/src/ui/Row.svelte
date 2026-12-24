@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import { studio } from '../studio.svelte';
   import Icon from './Icon.svelte';
+  import { t } from '../words.svelte';
 
   let { label, path = [], children }: { label: string; path?: string[]; children: Snippet } = $props();
 
@@ -16,7 +17,7 @@
   <span class="label cut">{label}</span>
   <div class="value">{@render children()}</div>
   {#if changed}
-    <button class="icon" title="Use the common value again" aria-label="Reset {label}" onclick={() => studio.reset(path)}>
+    <button class="icon" title={t('Use the common value again')} aria-label={t('Reset {label}', { label })} onclick={() => studio.reset(path)}>
       <Icon name="reset" />
     </button>
   {/if}

@@ -8,6 +8,7 @@
   import NumberField from './NumberField.svelte';
   import Picker, { type Option } from './Picker.svelte';
   import Row from './Row.svelte';
+  import { t } from '../words.svelte';
 
   interface Props {
     kind: 'toggles' | 'reactions';
@@ -36,12 +37,12 @@
 </script>
 
 {#snippet removal(label: string, remove: () => void)}
-  <button class="icon" title="Remove" aria-label="Remove {label}" onclick={remove}><Icon name="remove" /></button>
+  <button class="icon" title={t('Remove')} aria-label={t('Remove {label}', { label })} onclick={remove}><Icon name="remove" /></button>
 {/snippet}
 
 {#each parts as { part, act } (part)}
   <Row label={part} path={[kind, name, act, part]}>
-    <Choice label="What to do with {part}" value={act} options={{ show: 'Show', hide: 'Hide' }} onchange={(act) => setPart(part, act)} />
+    <Choice label={t('What to do with {part}', { part })} value={act} options={{ show: t('Show'), hide: t('Hide') }} onchange={(act) => setPart(part, act)} />
     <span class="gap"></span>
     {@render removal(part, () => setPart(part, 'leave'))}
   </Row>
@@ -50,7 +51,7 @@
 {#each Object.entries(look.materials) as [from, to] (from)}
   <Row label={from} path={[kind, name, 'materials', from]}>
     <Picker
-      label="Material instead of {from}"
+      label={t('Material instead of {from}', { from })}
       value={to}
       options={options(materialNames, [from])}
       onpick={(to) => edit((look) => void (look.materials[from] = to))}
@@ -74,22 +75,22 @@
 
 <div class="add">
   <Picker
-    label="Add a part"
-    caption="Part"
+    label={t('Add a part')}
+    caption={t('Part')}
     options={options(partNames, [...look.show, ...look.hide])}
     onpick={(part) => setPart(part, 'show')}
     onpoint={(part) => studio.point(part ? 'part' : undefined, part)}
   />
   <Picker
-    label="Add a material"
-    caption="Material"
+    label={t('Add a material')}
+    caption={t('Material')}
     options={options(materialNames, Object.keys(look.materials))}
     onpick={(from) => edit((look) => void (look.materials[from] = materialNames.find((other) => other && other !== from) ?? from))}
     onpoint={(material) => studio.point(material ? 'material' : undefined, material)}
   />
   <Picker
-    label="Add a shape"
-    caption="Shape"
+    label={t('Add a shape')}
+    caption={t('Shape')}
     options={options(studio.model?.shapes ?? [], Object.keys(look.shapes))}
     onpick={(shape) => edit((look) => void (look.shapes[shape] = 1))}
     onpoint={(shape) => studio.point(shape ? 'shape' : undefined, shape)}

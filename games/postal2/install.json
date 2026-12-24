@@ -1,0 +1,21 @@
+{
+  "name": "POSTAL 2",
+  "steam": 223470,
+  "has": ["Animations/Characters.ukx", "System/Postal2.exe"],
+  "runs": ["Postal2.exe"],
+  "builds": true,
+  "copies": {
+    "files": ["System/Sona.int", "System/Sona.rut"],
+    "beside": "*/System/Default.ini"
+  },
+  "made": ["Animations/Sona_*.ukx", "Animations/SonaIndex*.ukx", "System/SonaIndex.int", "*/System/SonaIndex.int"],
+  "leaves": ["System/Sona.ini", "*/System/Sona.ini"],
+  "open": {
+    "en": "New Game, Workshop, Mods: add Sona avatars to the list. In the game, F7 opens the menu and holding B the wheel.",
+    "ru": "New Game, Workshop, Mods: добавьте в список «Аватары Sona» (Sona avatars). В игре F7 открывает меню, а B, если удерживать, — колесо."
+  },
+  "note": {
+    "en": "The game counts as modified, so there are no achievements.",
+    "ru": "Игра считается изменённой, поэтому достижений нет."
+  }
+}

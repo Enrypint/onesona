@@ -1,0 +1,20 @@
+{
+  "name": "Deadlock",
+  "steam": 1422450,
+  "has": ["game/citadel/gameinfo.gi"],
+  "runs": ["deadlock.exe"],
+  "builds": true,
+  "line": {
+    "file": "game/citadel/gameinfo.gi",
+    "above": "Game citadel",
+    "text": "Game citadel/addons"
+  },
+  "open": {
+    "en": "Build an avatar for a hero under Avatars, then play that hero.",
+    "ru": "Соберите аватара для героя в разделе «Аватары» и играйте этим героем."
+  },
+  "note": {
+    "en": "Only you see the avatar. Updates of the game take the mod out; then repair it here.",
+    "ru": "Аватара видите только вы. Обновления игры отключают мод, тогда почините его здесь."
+  }
+}

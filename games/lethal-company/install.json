@@ -1,0 +1,17 @@
+{
+  "name": "Lethal Company",
+  "steam": 1966720,
+  "has": ["Lethal Company.exe", "Lethal Company_Data/Managed/Assembly-CSharp.dll"],
+  "runs": ["Lethal Company.exe"],
+  "loaders": ["bepinex-5"],
+  "engine": "BepInEx/plugins/Sona",
+  "leaves": ["BepInEx/config/dev.sona.lethalcompany.cfg"],
+  "open": {
+    "en": "Press F7, or Avatars in the pause menu. Hold Z for the wheel.",
+    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в меню паузы. Удерживайте Z, чтобы открыть колесо."
+  },
+  "note": {
+    "en": "Friends recognise each other by Steam id, so avatars are not shared in LAN games.",
+    "ru": "Друзья узнают друг друга по Steam, поэтому в играх по локальной сети чужих аватаров не видно."
+  }
+}

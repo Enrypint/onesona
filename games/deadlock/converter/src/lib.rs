@@ -7,12 +7,11 @@ pub mod install;
 mod kv3;
 mod material;
 mod mesh;
-pub mod page;
 mod patch;
 pub mod tools;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
@@ -48,25 +47,6 @@ impl Step {
             Self::Pack => "packing",
         }
     }
-}
-
-/// An avatar on this computer: what a player can choose about it, or why it cannot be read.
-pub struct Found {
-    pub path: PathBuf,
-    pub manifest: Result<Manifest>,
-}
-
-/// The avatars in a folder, files and folders alike.
-pub fn avatars(folder: &Path) -> Vec<Found> {
-    let paths = fs::read_dir(folder).into_iter().flatten().flatten().map(|file| file.path());
-    let is_avatar = |path: &PathBuf| path.extension().is_some_and(|end| end == "sona") || path.join("sona.json").is_file();
-    let manifest = |path: &Path| Ok(read(path)?.manifest(GAME)?);
-    let mut found: Vec<Found> = paths.filter(is_avatar).map(|path| Found { manifest: manifest(&path), path }).collect();
-    // Broken ones come last.
-    found.sort_by_key(|found| {
-        found.manifest.as_ref().map(|manifest| manifest.name.to_lowercase()).map_err(|_| found.path.clone())
-    });
-    found
 }
 
 pub fn read(path: &Path) -> Result<Package> {

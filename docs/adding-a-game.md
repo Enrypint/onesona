@@ -65,6 +65,11 @@ preview, add a character of kind 2 with the avatar's id and pose it with `NULL`.
 
 A menu should look like it came with the game: use its own widgets, fonts and sounds.
 
+## Installing
+
+Describe the game in `games/<game>/install.json`, and the program [Onesona](../app#a-new-game) finds it and installs the mod. The
+archive for it comes from `package.ps1`.
+
 ## Rules
 
 - When anything fails, the game's own character appears. A mod never blocks the game or shows an error dialog.

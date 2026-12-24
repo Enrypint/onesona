@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { boneName } from '../bones';
   import { studio } from '../studio.svelte';
   import Picker from './Picker.svelte';
 
@@ -14,7 +15,7 @@
 
   const options = $derived.by(() => {
     const bones = studio.model?.bones ?? [];
-    const human = bones.filter((bone) => bone.human).map((bone) => ({ value: bone.human!, note: bone.name === bone.human ? '' : bone.name }));
+    const human = bones.filter((bone) => bone.human).map((bone) => ({ value: bone.human!, label: boneName(bone.human!), note: bone.name === bone.human ? '' : bone.name }));
     const others = bones
       .filter((bone) => bone.name && !bone.human && !(bone.name in studio.manifest!.props))
       .map((bone) => ({ value: bone.name, note: startsChain(bone.parent) ? 'chain' : '' }))

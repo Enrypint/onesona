@@ -1,0 +1,21 @@
+{
+  "name": "Megabonk",
+  "steam": 3405340,
+  "has": ["Megabonk.exe", "GameAssembly.dll"],
+  "runs": ["Megabonk.exe"],
+  "version": {
+    "file": "Megabonk_Data/globalgamemanagers",
+    "made_for": "1.0.49"
+  },
+  "loaders": ["bepinex-6"],
+  "engine": "BepInEx/plugins/Sona",
+  "leaves": ["BepInEx/config/dev.sona.megabonk.cfg"],
+  "open": {
+    "en": "Press F7, or Avatars in the main menu and in the pause menu. Hold Z during a run for the wheel.",
+    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в главном меню или на паузе. В забеге удерживайте Z, чтобы открыть колесо."
+  },
+  "note": {
+    "en": "The first start takes half a minute and needs the internet. Runs with an avatar do not count for the leaderboards.",
+    "ru": "Первый запуск длится полминуты и требует интернета. Забеги с аватаром не попадают в таблицы рекордов."
+  }
+}

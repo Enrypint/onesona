@@ -9,6 +9,7 @@
 <script lang="ts">
   // A list to choose from, with a filter when it is long.
   import Icon from './Icon.svelte';
+  import { t } from '../words.svelte';
 
   interface Props {
     label: string;
@@ -79,14 +80,14 @@
   {#if caption !== undefined}
     <Icon name="plus" />{caption}
   {:else}
-    <span class={["cut", { dim: !current }]}>{current ? title(current) : value || 'Choose'}</span><Icon name="chevron" />
+    <span class={["cut", { dim: !current }]}>{current ? title(current) : value || t('Choose')}</span><Icon name="chevron" />
   {/if}
 </button>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="popup" popover="auto" bind:this={list} {ontoggle} {onkeydown}>
   {#if options.length > LONG}
-    <input placeholder="Filter" aria-label="Filter {label}" bind:value={filter} oninput={() => point(0)} />
+    <input placeholder={t('Filter')} aria-label={t('Filter {label}', { label })} bind:value={filter} oninput={() => point(0)} />
   {/if}
   <ul role="listbox" aria-label={label} tabindex="-1">
     {#each open ? shown : [] as option, i (option.value)}
@@ -102,7 +103,7 @@
         {#if option.note}<span class="dim">{option.note}</span>{/if}
       </li>
     {:else}
-      <li class="dim">Nothing here</li>
+      <li class="dim">{t('Nothing here')}</li>
     {/each}
   </ul>
 </div>

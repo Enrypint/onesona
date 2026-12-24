@@ -1,0 +1,157 @@
+//! The window. It shows the pages of `studio/`, which ask for work through the commands here.
+
+// A console window would only be in the way.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod builds;
+mod choices;
+mod games;
+mod library;
+mod picture;
+
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use onesona_installer::game::Pack;
+use onesona_installer::{Computer, Installer};
+use tauri::Manager;
+
+use choices::Choices;
+
+/// Our mods and the sample avatar, packed by `build.rs`.
+const PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mods.zip"));
+
+const NO_WEBVIEW: &str = "Onesona needs WebView2 from Microsoft, which is not on this computer. Get it here:\n\
+    Нужна программа WebView2 от Microsoft, а на этом компьютере её нет. Скачайте её здесь:\n\n\
+    https://developer.microsoft.com/microsoft-edge/webview2";
+
+pub struct App {
+    /// Sona's folder with avatars and settings.
+    sona: PathBuf,
+    installer: Mutex<Installer>,
+    choices: Mutex<Choices>,
+    /// Stops a download.
+    cancelled: AtomicBool,
+    /// Taking pictures of heroes out of Deadlock takes a while and is done once.
+    portraits: Mutex<()>,
+}
+
+impl App {
+    fn start() -> Result<Self, Box<dyn std::error::Error>> {
+        let sona = sona_native::default_home().ok_or("this computer has no folder for application data")?;
+        let choices = Choices::load(&sona);
+        let installer = Installer::new(Pack::read(PACK.to_vec())?, look(&sona), choices.folders.clone());
+        installer.recover();
+        if !sona.join("avatars").exists() {
+            installer.welcome()?;
+        }
+        Ok(Self {
+            sona,
+            installer: installer.into(),
+            choices: choices.into(),
+            cancelled: AtomicBool::new(false),
+            portraits: Mutex::default(),
+        })
+    }
+
+    fn installer(&self) -> MutexGuard<'_, Installer> {
+        self.installer.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a game is running at this moment.
+    fn is_running(&self, id: &str) -> bool {
+        let mut installer = self.installer();
+        installer.computer = look(&self.sona);
+        installer.pack.game(id).is_ok_and(|game| installer.computer.runs(game))
+    }
+
+    fn choices(&self) -> MutexGuard<'_, Choices> {
+        self.choices.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Looks for games and running programs. `sona` is Sona's folder.
+fn look(sona: &std::path::Path) -> Computer {
+    let home = std::env::home_dir().unwrap_or_default();
+    let appdata = std::env::var_os("APPDATA").map_or_else(|| home.clone(), PathBuf::from);
+    Computer::look(home, appdata, sona.to_owned())
+}
+
+/// Without a window there is no other place to say why the program does not start.
+#[cfg(windows)]
+fn complain(text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (text, title) = (wide(text), wide("Onesona"));
+    // SAFETY: both texts end with a zero and live until the player closes the box.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
+}
+
+#[cfg(not(windows))]
+fn complain(text: &str) {
+    eprintln!("{text}");
+}
+
+fn main() {
+    if tauri::webview_version().is_err() {
+        return complain(NO_WEBVIEW);
+    }
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        usual(panic);
+        // Other threads only work for the window, which goes on without them.
+        if std::thread::current().name() == Some("main") {
+            complain(&panic.to_string());
+        }
+    }));
+    let show = |app: &tauri::AppHandle| {
+        let window = app.get_webview_window("main").expect("the window is in tauri.conf.json");
+        let _ = window.unminimize().and_then(|()| window.set_focus());
+    };
+    tauri::Builder::default()
+        // Two of these would write into the same games.
+        .plugin(tauri_plugin_single_instance::init(move |app, _, _| show(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            app.manage(App::start()?);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            show_window,
+            choices::choices,
+            choices::choose,
+            choices::newest,
+            games::games,
+            games::picture,
+            games::install,
+            games::cancel,
+            games::remove,
+            games::name_folder,
+            games::allow_writing,
+            games::open,
+            library::avatars,
+            library::icon,
+            library::read_avatar,
+            library::add_avatar,
+            library::save_avatar,
+            library::delete_avatar,
+            library::settings,
+            library::change_settings,
+            builds::cast,
+            builds::name_tool,
+            builds::portrait,
+            builds::build,
+            builds::install_build,
+            builds::convert_postal,
+        ])
+        .run(tauri::generate_context!())
+        .expect("the window opens");
+}
+
+/// The page calls this once it has something to show, so that nobody sees an empty window.
+#[tauri::command]
+fn show_window(window: tauri::WebviewWindow) {
+    let _ = window.show().and_then(|()| window.set_focus());
+}

@@ -5,24 +5,25 @@
   import Icon from './Icon.svelte';
   import LookEditor from './LookEditor.svelte';
   import Row from './Row.svelte';
+  import { t } from '../words.svelte';
 
   function add() {
-    const name = unusedName('Toggle', studio.manifest!.toggles);
+    const name = unusedName(t('Toggle'), studio.manifest!.toggles);
     studio.edit((manifest) => void (manifest.toggles[name] = blank('toggles')));
     studio.select('toggles', name);
   }
 </script>
 
-<Entries kind="toggles" title="Toggles" empty="Changes that players switch on and off, such as a hat or a face.">
+<Entries kind="toggles" title={t('Toggles')} empty={t('Changes that players switch on and off, such as a hat or a face.')}>
   {#snippet actions()}
-    <button class="icon" title="Add a toggle" aria-label="Add a toggle" onclick={add}><Icon name="plus" /></button>
+    <button class="icon" title={t('Add a toggle')} aria-label={t('Add a toggle')} onclick={add}><Icon name="plus" /></button>
   {/snippet}
 
   {#snippet side(name)}
     <button
       class="icon"
-      title="Try it (Space)"
-      aria-label="Try {name}"
+      title={t('Try it (Space)')}
+      aria-label={t('Try {name}', { name })}
       aria-pressed={studio.worn[name]}
       onclick={() => studio.wear(name, !studio.worn[name])}
     >
@@ -31,12 +32,12 @@
   {/snippet}
 
   {#snippet body(name, toggle)}
-    <Row label="At start" path={['toggles', name, 'on']}>
+    <Row label={t('At start')} path={['toggles', name, 'on']}>
       <button
         role="switch"
         aria-checked={toggle.on}
-        aria-label="On at start"
-        onclick={() => studio.edit((manifest) => void (manifest.toggles[name]!.on = !toggle.on))}>{toggle.on ? 'On' : 'Off'}</button
+        aria-label={t('On at start')}
+        onclick={() => studio.edit((manifest) => void (manifest.toggles[name]!.on = !toggle.on))}>{toggle.on ? t('On') : t('Off')}</button
       >
     </Row>
     <LookEditor kind="toggles" {name} look={toggle} />

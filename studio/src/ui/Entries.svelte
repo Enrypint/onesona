@@ -5,6 +5,7 @@
   import { studio } from '../studio.svelte';
   import Icon from './Icon.svelte';
   import Section from './Section.svelte';
+  import { t } from '../words.svelte';
 
   interface Props {
     kind: K;
@@ -82,14 +83,14 @@
       >
         <span
           class="grip"
-          title="Drag to reorder, or press Alt and an arrow key"
+          title={t('Drag to reorder, or press Alt and an arrow key')}
           draggable={!studio.game}
           ondragstart={(event) => ((dragged = name), (event.dataTransfer!.effectAllowed = 'move'))}
           ondragend={() => (dragged = '')}><Icon name="grip" /></span
         >
         {#if renaming === name}
           <input
-            aria-label="New name"
+            aria-label={t('New name')}
             value={name}
             {@attach edited}
             onblur={(event) => rename(name, event.currentTarget.value)}
@@ -103,7 +104,7 @@
           <button
             class="name"
             aria-expanded={name === selected}
-            title={studio.game ? undefined : 'Double-click to rename'}
+            title={studio.game ? undefined : t('Double-click to rename')}
             onclick={() => toggle(name)}
             ondblclick={() => startRenaming(name)}
             onkeydown={(event) => onkeydown(event, name)}><span class="cut">{name}</span></button
@@ -111,11 +112,11 @@
         {/if}
         {@render side(name, entry)}
         {#if studio.overrides([kind, name])}
-          <button class="icon" title="Use the common values again" aria-label="Reset {name}" onclick={() => studio.reset([kind, name])}>
+          <button class="icon" title={t('Use the common values again')} aria-label={t('Reset {name}', { name })} onclick={() => studio.reset([kind, name])}>
             <Icon name="reset" />
           </button>
         {/if}
-        <button class="icon" title="Delete" aria-label="Delete {name}" onclick={() => remove(name)}><Icon name="remove" /></button>
+        <button class="icon" title={t('Delete')} aria-label={t('Delete {name}', { name })} onclick={() => remove(name)}><Icon name="remove" /></button>
       </header>
       {#if name === selected}<div class="body" {@attach reveal}>{@render body(name, entry)}</div>{/if}
     </div>
@@ -125,7 +126,7 @@
   {#each removed as name (name)}
     <header class="changed">
       <s class="cut">{name}</s>
-      <button class="icon" title="Bring it back for this game" aria-label="Bring back {name}" onclick={() => studio.reset([kind, name])}>
+      <button class="icon" title={t('Bring it back for this game')} aria-label={t('Bring back {name}', { name })} onclick={() => studio.reset([kind, name])}>
         <Icon name="reset" />
       </button>
     </header>

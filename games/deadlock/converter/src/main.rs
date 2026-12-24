@@ -6,15 +6,14 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use sona_deadlock::hero::Hero;
 use sona_deadlock::tools::Tools;
-use sona_deadlock::{Step, build, install, page, read};
+use sona_deadlock::{Step, build, install, read};
 
 /// Puts Sona avatars on Deadlock heroes.
 #[derive(Parser)]
-#[command(name = "sona-deadlock", version)]
+#[command(name = "sona-deadlock", version, arg_required_else_help = true)]
 struct Arguments {
-    /// Without a command, a page opens in the browser to choose everything there
     #[command(subcommand)]
-    command: Option<Command>,
+    command: Command,
     #[command(flatten)]
     places: Places,
 }
@@ -63,9 +62,8 @@ fn main() -> Result<()> {
         tools.save(&home)?;
     }
     match command {
-        None => page::serve(&home, open),
-        Some(Command::Heroes) => list(),
-        Some(Command::Build { avatar, hero, toggles, output }) => {
+        Command::Heroes => list(),
+        Command::Build { avatar, hero, toggles, output } => {
             let hero = Hero::find(&hero)?;
             let package = read(&avatar)?;
             let output = output.unwrap_or_else(|| {
@@ -78,15 +76,8 @@ fn main() -> Result<()> {
             println!("Wrote {}. Install it with `sona-deadlock install {0}`.", output.display());
             Ok(())
         }
-        Some(Command::Install { file }) => put(&tools, &file),
+        Command::Install { file } => put(&tools, &file),
     }
-}
-
-/// Opens the page in the player's browser. If that fails, the address is there to copy.
-fn open(address: &str) {
-    println!("The page is at {address}\nClose this window when you are done.");
-    let mut browser = std::process::Command::new(if cfg!(windows) { "cmd" } else { "xdg-open" });
-    let _ = if cfg!(windows) { browser.args(["/c", "start", "", address]) } else { browser.arg(address) }.spawn();
 }
 
 fn list() -> Result<()> {

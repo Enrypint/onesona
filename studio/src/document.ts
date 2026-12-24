@@ -1,17 +1,11 @@
 // The avatar being edited, and how it turns into files and back.
 import { complete, difference, Package, type Manifest, type Patch } from './engine';
 
-export const GAMES = {
-  minecraft: 'Minecraft',
-  garrysmod: "Garry's Mod",
-  'project-zomboid': 'Project Zomboid',
-  bonelab: 'BONELAB',
-  megabonk: 'Megabonk',
-  'schedule-one': 'Schedule I',
-  postal2: 'POSTAL 2',
-};
-export type Game = keyof typeof GAMES;
-export const gameIds = Object.keys(GAMES) as Game[];
+/** Names of the games by their id, as the installer describes them. */
+const described = import.meta.glob<string>('../../games/*/install.json', { eager: true, import: 'name' });
+export const GAMES = Object.fromEntries(Object.entries(described).map(([path, name]) => [path.split('/').at(-2)!, name]));
+export type Game = string;
+export const gameIds = Object.keys(GAMES);
 
 export type Files = Record<string, Uint8Array>;
 
@@ -41,12 +35,12 @@ const parse = (path: string, bytes: Uint8Array) => {
   }
 };
 
-/** Replaces the error of a file format library, which speaks to programmers. */
+/** Replaces errors of the libraries for file formats, which speak to programmers. The engine's own sentences stay. */
 function inPlainWords<T>(read: () => T, failure: string): T {
   try {
     return read();
-  } catch {
-    throw new Error(failure);
+  } catch (error) {
+    throw /^(the|a|textures|sona\.json) /.test((error as Error).message) ? error : new Error(failure);
   }
 }
 

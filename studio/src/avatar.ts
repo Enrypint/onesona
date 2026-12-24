@@ -2,6 +2,7 @@
 import { gameIds, seenBy, type Doc, type Files, type Game } from './document';
 import { Package, Preview, type Manifest, type Material, type Model, type Problem } from './engine';
 import { restPose } from './poses';
+import { translated } from './words.svelte';
 
 /** A problem, with the game it concerns when it is not a problem everywhere. */
 export type Finding = Problem & { game?: Game };
@@ -11,7 +12,7 @@ const LIMITED: Game[] = ['garrysmod', 'postal2'];
 
 /** Turns an error of the engine into a sentence for the author. File names at the start keep their case. */
 export const sentence = (message: string) =>
-  message.replace(/^[a-z](?![\w-]*\.\w)/, (letter) => letter.toUpperCase()).replace(/`(.*?)`/g, '“$1”');
+  translated(message.replace(/^[a-z](?![\w-]*\.\w)/, (letter) => letter.toUpperCase()).replace(/`(.*?)`/g, '“$1”'));
 
 export class Avatar {
   preview?: Preview;

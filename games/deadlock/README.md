@@ -28,18 +28,16 @@ Sona contains nothing from either, and nothing from the game.
 
 ## Use
 
-Unpack the [download](https://github.com/Enrypint/onesona/releases) for Deadlock anywhere and start `sona-deadlock.exe`. A page
-opens in your browser:
+In [Onesona](../../app), press **Install** for Deadlock once. Then open **Avatars**:
 
 1. The first time, name the folders of the two programs.
-2. Choose an avatar on the left. New ones can be dropped onto the page.
-3. Choose a hero in the middle, and the toggles on the right.
-4. Press **Build**, which takes one to five minutes, and then **Install into the game**.
+2. Choose an avatar on the left, and its clothes on the right.
+3. Choose the hero under **Deadlock**.
+4. Press the button below. It builds for one to five minutes and puts the avatar into the game, which has to be closed for that.
 
-The page comes from the program itself and is reachable from your computer only. Keep the program's window open while you use it.
-In Russian, the page shows the heroes under the names they have in the Russian game.
+In Russian, the heroes have the names of the Russian game.
 
-The same without the page:
+The same without Onesona, with `sona-deadlock.exe` from the [download](https://github.com/Enrypint/onesona/releases) for Deadlock:
 
 ```sh
 sona-deadlock heroes
@@ -51,16 +49,17 @@ The folders are remembered, so name them once. `--toggles "Red jacket,Goggles"` 
 avatar decides.
 
 Installing copies the file to the first free number in `Deadlock/game/citadel/addons` while the game is closed. Your older build
-for the same hero is replaced, other mods never are. If another mod is for the same hero, the page says so: the lowest number
-wins, so keep only one of them.
+for the same hero is replaced, other mods never are. If another mod is for the same hero, you are told so: the lowest number wins,
+so keep only one of them.
 
-The game reads that folder only if `game/citadel/gameinfo.gi` has this line in `SearchPaths`, above `Game citadel`:
+The game reads that folder only if `game/citadel/gameinfo.gi` has this line in `SearchPaths`, above `Game citadel`. Onesona adds it:
 
 ```
 Game citadel/addons
 ```
 
-Updates of the game remove the line, and some make models look wrong. Then build again.
+Updates of the game remove the line. Onesona says so, and **Repair** brings it back. Some updates make models look wrong. Then build
+again.
 
 Skins are common in Deadlock and Valve has not said that they are allowed. You use them at your own risk.
 
@@ -87,7 +86,6 @@ Mo & Krill, Rat King and Baba are missing, because their bodies are not human en
 | `material.rs` | Writes materials whose texture and visibility follow the hero's health |
 | `patch.rs` | Puts meshes, bones and physics into the hero's model file and leaves the rest byte for byte |
 | `tools.rs` | Runs Source 2 Viewer and the compiler |
-| `page.rs`, `page/index.html` | The page and the small server behind it |
 | `kv3.rs`, `dmx.rs` | Valve's file formats |
 
 A mesh belongs to the body when it hangs on human bones. The avatar takes the place of one of them, a speck inside the body

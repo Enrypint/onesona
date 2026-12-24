@@ -1,0 +1,40 @@
+[package]
+name = "onesona"
+description = "The program that puts Sona into games and dresses the player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "Onesona"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+indexmap = { version = "2.15.0", features = ["serde"] }
+onesona-installer = { path = "../installer" }
+pelite = { version = "0.10.0", default-features = false, features = ["std", "mmap"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sona = { path = "../../crates/sona" }
+sona-black-mesa = { path = "../../games/black-mesa/converter" }
+sona-deadlock = { path = "../../games/deadlock/converter" }
+sona-half-life2 = { path = "../../games/half-life2/converter" }
+sona-left4dead2 = { path = "../../games/left4dead2/converter" }
+sona-native = { path = "../../crates/sona-native" }
+sona-portal2 = { path = "../../games/portal2/converter" }
+sona-postal2 = { path = "../../games/postal2/converter" }
+sona-source = { path = "../../games/source/converter" }
+tauri = "2.13.1"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+tauri-build = "2.8.1"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }

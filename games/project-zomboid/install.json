@@ -1,0 +1,16 @@
+{
+  "name": "Project Zomboid",
+  "steam": 108600,
+  "has": ["ProjectZomboid64.exe", "projectzomboid.jar"],
+  "runs": ["ProjectZomboid64.exe"],
+  "loaders": ["zombiebuddy"],
+  "to": "{home}/Zomboid",
+  "open": {
+    "en": "Turn on Sona in the mod list and allow Sona.jar. Then open the character window, tab Sona. K opens the wheel.",
+    "ru": "Включите Sona в списке модов и разрешите загрузить Sona.jar. Потом откройте окно персонажа, вкладку Sona. Колесо открывает K."
+  },
+  "note": {
+    "en": "For Build 42.23. Java mods can do everything that you can do on this computer.",
+    "ru": "Для сборки 42.23. Моды на Java могут на этом компьютере всё, что можете вы."
+  }
+}

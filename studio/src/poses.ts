@@ -1,6 +1,7 @@
 // A plain human skeleton in a T-pose and the poses to test avatars with. It plays the part of a game's character.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { humanBones, type Vector } from './engine';
+import type { Words } from './words.svelte';
 
 /** Bone, parent and offset from the parent in metres. Y is up, the character faces +Z and its left is +X. */
 const SKELETON: [name: string, parent: string, offset: Vector][] = [
@@ -32,7 +33,7 @@ interface Pose {
 const both = (part: string, [x, y, z]: Vector) => ({ [`left${part}`]: [x, y, z], [`right${part}`]: [x, -y, -z] }) as Pose['turns'];
 const HANGING = { ...both('UpperArm', [0, 0, -1.3]), ...both('LowerArm', [0, -0.25, 0]) };
 
-export const POSE_NAMES = { stand: 'Stand', walk: 'Walk', run: 'Run', sit: 'Sit', wave: 'Wave', fall: 'Fall', 't-pose': 'T-pose' };
+export const POSE_NAMES = { stand: 'Stand', walk: 'Walk', run: 'Run', sit: 'Sit', wave: 'Wave', fall: 'Fall', 't-pose': 'T-pose' } as const satisfies Record<string, Words>;
 export type PoseName = keyof typeof POSE_NAMES;
 
 /** What the engine does by itself, at a speed in metres per second. */

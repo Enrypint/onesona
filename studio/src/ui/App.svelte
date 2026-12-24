@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Component } from 'svelte';
   import { deleteSelected, drop, openFile, saveAvatar, trySelected, type DropTarget } from '../commands';
   import { POSE_NAMES, type PoseName } from '../poses';
   import { studio, type View } from '../studio.svelte';
@@ -8,8 +8,9 @@
   import StatusBar from './StatusBar.svelte';
   import TopBar from './TopBar.svelte';
   import Viewport from './Viewport.svelte';
+  import { t, type Words } from '../words.svelte';
 
-  const DROPS: [target: DropTarget, title: string][] = [
+  const DROPS: [target: DropTarget, title: Words][] = [
     ['avatar', 'Open as another avatar'],
     ['model', 'Replace the model'],
     ['prop', 'Add as a prop'],
@@ -17,10 +18,14 @@
   const POSES = Object.keys(POSE_NAMES) as PoseName[];
   const VIEWS: View[] = ['full', 'eyes', 'arms'];
 
+  /** `start` is what the viewport shows before an avatar is open. */
+  let { start }: { start?: Component } = $props();
+
   let viewport: Viewport;
   let dragging = $state(false);
 
   onMount(() => {
+    if (studio.host) return;
     studio.theme = localStorage.getItem('theme') ?? '';
     studio.resume();
   });
@@ -86,7 +91,7 @@
 <div class={["app", { empty: !studio.model }]}>
   <TopBar />
   {#if studio.model}<ModelPanel />{/if}
-  <Viewport bind:this={viewport} />
+  <Viewport bind:this={viewport} {start} />
   {#if studio.model}
     <SettingsPanel />
     <StatusBar />
@@ -96,7 +101,7 @@
 {#if dragging}
   <div class="drops">
     {#each studio.doc ? DROPS : DROPS.slice(0, 1) as [target, title] (target)}
-      <div data-drop={target}>{studio.doc ? title : 'Drop to open'}</div>
+      <div data-drop={target}>{studio.doc ? t(title) : t('Drop to open')}</div>
     {/each}
   </div>
 {/if}

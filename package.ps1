@@ -1,4 +1,5 @@
-# Builds what players download: one archive per game, laid out like the folder of the game, and the sample avatar.
+# Builds what players download: one archive per game, laid out like the folder of the game, the sample avatars, and the program that
+# carries all of these and installs them.
 #
 #   powershell -ExecutionPolicy Bypass -File package.ps1 -Output downloads
 #
@@ -47,7 +48,8 @@ $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$cargo=cargo", "--remap-path
 $env:CC_SHELL_ESCAPED_FLAGS = '1'
 $env:CFLAGS = "'/d1trimfile:$cargo\'"
 
-$programs = 'sona-cli', 'sona-garrysmod', 'sona-postal2', 'sona-deadlock' | ForEach-Object { '-p', $_ }
+$replacers = 'deadlock', 'left4dead2', 'half-life2', 'portal2', 'black-mesa'
+$programs = @('cli', 'garrysmod', 'postal2') + $replacers | ForEach-Object { '-p', "sona-$_" }
 if (!$Natives) { $programs += '-p', 'sona-native' }
 Run cargo build --release --locked @programs
 if (!$Natives) {
@@ -57,25 +59,31 @@ if (!$Natives) {
 }
 $engine = "$Natives\windows-x64\sona_native.dll"
 
-Run "$release\sona.exe" build avatars\pip --output "$Output\pip.sona"
+foreach ($avatar in 'pip', 'rusk') { Run "$release\sona.exe" build "avatars\$avatar" --output "$Output\$avatar.sona" }
 
 Run games\minecraft\gradlew.bat --no-daemon -p games\minecraft build "-Pnatives=$Natives"
 Copy-Item "games\minecraft\build\libs\sona-minecraft-$version.jar" "$Output\onesona-minecraft-$version.jar"
 
+$bepInEx = 'BepInEx\plugins\Sona'
 $mods = @{
-    bonelab        = 'Bonelab', 'Mods', 'UserLibs'
-    'schedule-one' = 'ScheduleOne', 'Mods', 'UserLibs'
-    megabonk       = 'Megabonk', 'BepInEx\plugins\Sona', 'BepInEx\plugins\Sona'
+    bonelab           = 'Bonelab', 'net6.0', 'Mods', 'UserLibs'
+    'schedule-one'    = 'ScheduleOne', 'net6.0', 'Mods', 'UserLibs'
+    megabonk          = 'Megabonk', 'net6.0', $bepInEx, $bepInEx
+    'lethal-company'  = 'LethalCompany', 'netstandard2.1', $bepInEx, $bepInEx
+    repo              = 'Repo', 'netstandard2.1', $bepInEx, $bepInEx
+    peak              = 'Peak', 'netstandard2.1', $bepInEx, $bepInEx
+    'content-warning' = 'ContentWarning', 'netstandard2.1', $bepInEx, $bepInEx
+    valheim           = 'Valheim', 'netstandard2.1', $bepInEx, $bepInEx
 }
 foreach ($game in $mods.Keys) {
-    $assembly, $forMod, $forLibraries = $mods[$game]
+    $assembly, $framework, $forMod, $forLibraries = $mods[$game]
     Run dotnet build --disable-build-servers -c Release "games\$game"
-    $built = "games\$game\bin\Release\net6.0"
+    $built = "games\$game\bin\Release\$framework"
     Pack $game @(("$built\Sona.$assembly.dll", $forMod), ("$built\Sona.Unity.dll", $forLibraries), ($engine, $forLibraries))
 }
 
 Pack garrysmod @(('games\garrysmod\addon\*', 'garrysmod\addons\sona'), ("$release\gmcl_sona_win64.dll", 'garrysmod\lua\bin'))
-Pack deadlock @(, ("$release\sona-deadlock.exe", '.'))
+foreach ($game in $replacers) { Pack $game @(, ("$release\sona-$game.exe", '.')) }
 if ($PostalPackage) {
     Pack postal2 @(("$release\sona-postal2.exe", '.'), ($PostalPackage, 'System'), ('games\postal2\Sona\Sona.*', 'System'))
 }
@@ -83,5 +91,12 @@ if ($ZomboidGame) {
     Run games\project-zomboid\gradlew.bat --no-daemon -p games\project-zomboid build "-Pnatives=$Natives" "-Pgame=$ZomboidGame" "-PzombieBuddy=$ZombieBuddy"
     Pack project-zomboid @(, ('games\project-zomboid\build\Sona', 'mods'))
 }
+
+$env:ONESONA_DOWNLOADS = $Output
+Run npm --prefix studio ci
+Run npm --prefix studio run build:app
+Run cargo build --release --locked --manifest-path app\Cargo.toml -p onesona --features tauri/custom-protocol
+Copy-Item "$(if ($env:CARGO_TARGET_DIR) { $release } else { 'app\target\release' })\Onesona.exe" $Output
+
 Remove-Item $work -Recurse
 Get-ChildItem $Output | Format-Table Name, Length

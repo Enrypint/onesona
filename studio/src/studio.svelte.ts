@@ -2,9 +2,10 @@
 import { Avatar, sentence, type Finding } from './avatar';
 import { blank, changes, fromFiles, pack, seenBy, touches, unusedName, without, withoutOrphans } from './document';
 import type { Doc, Files, Game, Kind } from './document';
-import type { Look, Manifest, Model, Reaction, Trigger } from './engine';
+import type { Look, Manifest, Model, Patch, Reaction, Trigger } from './engine';
 import type { PoseName } from './poses';
 import * as session from './session';
+import { t } from './words.svelte';
 
 export type View = 'full' | 'eyes' | 'arms';
 export type Gizmo = 'translate' | 'rotate' | 'scale';
@@ -21,7 +22,16 @@ const STEPS = 200;
 const STATES: Trigger[] = ['dead', 'lowHealth', 'burning', 'sleeping'];
 export const isState = (trigger: Trigger) => STATES.includes(trigger);
 
+/** What the editor belongs to when it is part of a bigger program: where to go back to, and where to save. */
+export interface Host {
+  back: () => void;
+  save: (avatar: Uint8Array) => Promise<void>;
+}
+
 export class Studio {
+  host = $state.raw<Host>();
+  /** While somebody looks through a library, avatars leave no history and are not kept in the browser. */
+  browsing = false;
   readonly avatar = new Avatar();
   doc = $state.raw<Doc>();
   game = $state<Game | ''>('');
@@ -71,10 +81,11 @@ export class Studio {
       this.running = [];
       this.opened++;
       this.#replace(doc);
+      if (this.browsing) this.#past = [];
       this.saved = doc;
     } catch (error) {
       if (this.doc) this.#refresh();
-      this.#fail(`${name} did not open.`, error);
+      this.#fail(t('{name} did not open.', { name }), error);
     }
     this.reading = '';
   }
@@ -178,7 +189,7 @@ export class Studio {
     const url = URL.createObjectURL(new Blob([this.doc!.files[path] as BlobPart]));
     const sound = new Audio(url);
     sound.onended = () => URL.revokeObjectURL(url);
-    sound.play().catch((error) => this.#fail(`${path} did not play.`, error));
+    sound.play().catch((error) => this.#fail(t('{name} did not play.', { name: path }), error));
   }
 
   /** Keeps the look of a reaction on while it is being edited, or of none. */
@@ -210,7 +221,7 @@ export class Studio {
     return pack(this.doc!);
   }
 
-  #patched(game: Game, patch: object): Doc {
+  #patched(game: Game, patch: Patch): Doc {
     const { [game]: _, ...others } = this.doc!.games;
     const games = Object.keys(patch).length ? { ...this.doc!.games, [game]: patch } : others;
     return { ...this.doc!, games };
@@ -244,14 +255,15 @@ export class Studio {
       this.hold(this.held in manifest.reactions ? this.held : '');
       this.failure = '';
     } catch (error) {
-      this.#fail('The preview shows the last version that worked.', error);
+      this.#fail(t('The preview shows the last version that worked.'), error);
     }
     clearTimeout(this.#checking);
     this.#checking = setTimeout(() => {
       this.problems = this.avatar.check(doc);
+      if (this.browsing || this.host) return;
       session.keep(doc).then(
         () => (this.keptAt = new Date()),
-        (error) => this.#fail('This browser did not keep your work. Save the avatar to a file.', error),
+        (error) => this.#fail(t('This browser did not keep your work. Save the avatar to a file.'), error),
       );
     }, 300) as unknown as number;
   }
@@ -262,7 +274,7 @@ export class Studio {
   }
 
   #fail(what: string, error: unknown) {
-    const reason = error instanceof WebAssembly.RuntimeError ? 'The file is damaged or uses something Sona cannot read.' : (error as Error).message;
+    const reason = error instanceof WebAssembly.RuntimeError ? t('The file is damaged or uses something Sona cannot read.') : (error as Error).message;
     this.failure = `${what} ${sentence(reason)}`;
   }
 }

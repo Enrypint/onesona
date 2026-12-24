@@ -10,6 +10,18 @@ character. When you change the avatar, it changes in every game. The mods, the e
 > Inspired by [DigitalHeaven](https://pitr.dev/project/digitalheaven) by PITR and Molten. This is a separate open-source
 > project: it is not affiliated with them and contains none of their code or art.
 
+## Start
+
+1. Download [Onesona.exe](https://github.com/Enrypint/onesona/releases) for Windows and open it. It is one file and installs nothing
+   on your computer.
+2. Press **Install** next to a game. The program finds your games, gets the mod loader a game needs from its author, and shows what
+   it will do before it does it. Removing brings everything back.
+3. Choose who you are under **Avatars**. All games wear the same avatar.
+
+![The page with the games](docs/images/app-games.png)
+
+Windows may warn about the program, because it is new and not signed.
+
 ## Games
 
 | Game | How it works | State |
@@ -33,7 +45,7 @@ character. When you change the avatar, it changes in every game. The mods, the e
 | [Deadlock](games/deadlock) | replaces a hero with a `.vpk` | works |
 
 *In testing* means that the mod is finished and its parts are tested, but nobody has played with it yet. The README in each
-folder says how to install it and what does not work.
+folder says what the mod can do and what not, and how to install it by hand.
 
 ## What it does
 
@@ -52,8 +64,12 @@ A converted avatar can do less than this. The game's README says what.
 
 ## Make an avatar
 
-[Sona Studio](studio) is an editor that runs in the browser. Drop in a model, set it up, try it, save the file. Nothing is
-uploaded. To run it you need [Node.js](https://nodejs.org) 22.12 or newer and [Rust](https://rustup.rs) 1.91 or newer.
+In Onesona, drop a `.vrm` or `.glb` model onto the page **Avatars** and press **Edit**. Set it up, try it, save it.
+
+![The page with the avatars](docs/images/app-avatars.png)
+
+The same editor, [Sona Studio](studio), also runs as a website that uploads nothing. To run it you need
+[Node.js](https://nodejs.org) 22.12 or newer and [Rust](https://rustup.rs) 1.91 or newer.
 
 ![Sona Studio with the sample avatar](docs/images/studio.jpg)
 
@@ -80,7 +96,9 @@ cargo run -p sona-cli -- build my-avatar
 
 The settings are one short JSON file, described in [Avatar format](docs/avatar-format.md).
 
-## Wear it
+## Without the program
+
+On Linux and macOS, or if you like to do it yourself:
 
 1. Get the mod for your game from the [downloads](https://github.com/Enrypint/onesona/releases). Its README says how to
    install it.

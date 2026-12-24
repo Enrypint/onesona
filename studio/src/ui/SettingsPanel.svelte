@@ -7,24 +7,25 @@
   import Reactions from './Reactions.svelte';
   import Springs from './Springs.svelte';
   import Toggles from './Toggles.svelte';
+  import { t } from '../words.svelte';
 
-  const changes = (count: number) => (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : '');
+  const changes = (count: number) => (count ? t('Changes: {count}', { count }) : '');
   const count = $derived(studio.game ? overrideCount(studio.doc, studio.game) : 0);
   const options = $derived([
-    { value: '', label: 'All games' },
+    { value: '', label: t('All games') },
     ...gameIds.map((game) => ({ value: game, label: GAMES[game], note: changes(overrideCount(studio.doc, game)) })),
   ]);
 </script>
 
-<aside aria-label="Settings">
+<aside aria-label={t('Settings')}>
   <header>
-    <span class="dim">Settings for</span>
-    <Picker label="Game" value={studio.game} {options} onpick={(game) => studio.choose(game as Game | '')} />
+    <span class="dim">{t('Settings for')}</span>
+    <Picker label={t('Game')} value={studio.game} {options} onpick={(game) => studio.choose(game as Game | '')} />
   </header>
   {#if studio.game}
     <p>
-      <span>{count ? `${changes(count)} for ${GAMES[studio.game]}` : `Edits now apply to ${GAMES[studio.game]} only`}</span>
-      {#if count}<button onclick={() => studio.reset([])}>Reset all</button>{/if}
+      <span>{count ? changes(count) : t('Edits now apply to {game} only', { game: GAMES[studio.game]! })}</span>
+      {#if count}<button onclick={() => studio.reset([])}>{t('Reset all')}</button>{/if}
     </p>
   {/if}
   <Details />

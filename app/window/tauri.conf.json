@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Onesona",
+  "identifier": "dev.sona.onesona",
+  "build": {
+    "frontendDist": "../../studio/build/app",
+    "devUrl": "http://localhost:5199/app.html",
+    "beforeBuildCommand": { "script": "npm run build:app", "cwd": "../../studio" }
+  },
+  "app": {
+    "windows": [
+      { "title": "Onesona", "url": "app.html", "width": 1180, "height": 780, "minWidth": 860, "minHeight": 560, "dragDropEnabled": false, "visible": false }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob: ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "active": false }
+}

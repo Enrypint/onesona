@@ -64,3 +64,26 @@ jobs:
         with:
           dotnet-version: 10
       - run: dotnet build -c Release games/${{ matrix.game }}
+
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - run: npm ci
+        working-directory: studio
+      - run: npm run build:app
+        working-directory: studio
+      # Without the archives from package.ps1, the program comes without mods. That is enough here.
+      - run: cargo fmt --check
+        working-directory: app
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: app
+      - run: cargo test
+        working-directory: app

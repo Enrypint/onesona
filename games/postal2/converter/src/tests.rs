@@ -256,7 +256,7 @@ fn the_sample_avatar_fits_the_real_game() {
 fn variables_match_the_scripts() {
     for (source, class, script) in [
         (include_str!("convert.rs"), "SonaAvatar", include_str!("../../Sona/Classes/SonaAvatar.uc")),
-        (include_str!("main.rs"), "SonaIndex", include_str!("../../Sona/Classes/SonaIndex.uc")),
+        (include_str!("lib.rs"), "SonaIndex", include_str!("../../Sona/Classes/SonaIndex.uc")),
     ] {
         let known: Vec<&str> = script
             .lines()

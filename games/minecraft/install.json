@@ -1,0 +1,14 @@
+{
+  "name": "Minecraft",
+  "has": ["versions", "assets"],
+  "in": ["{appdata}/.minecraft"],
+  "loaders": ["fabric", "fabric-api"],
+  "open": {
+    "en": "Choose Fabric 26.4.1 in the launcher. In the game, K opens the avatars and holding B the wheel.",
+    "ru": "Выберите в лаунчере Fabric 26.4.1. В игре K открывает аватаров, а B, если удерживать, — колесо."
+  },
+  "note": {
+    "en": "For Minecraft Java Edition 26.4.1.",
+    "ru": "Для Minecraft Java Edition 26.4.1."
+  }
+}

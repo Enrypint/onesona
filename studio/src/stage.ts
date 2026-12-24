@@ -69,6 +69,8 @@ export class Stage {
 
     this.#orbit = new OrbitControls(this.#camera, canvas);
     this.#orbit.maxDistance = 40;
+    this.#orbit.autoRotateSpeed = 1;
+    this.#orbit.addEventListener('start', () => (this.#orbit.autoRotate = false));
     this.#gizmo = new TransformControls(this.#camera, canvas);
     this.#gizmo.setSpace('local');
     this.#gizmo.setSize(0.7);
@@ -125,6 +127,11 @@ export class Stage {
     const distance = (this.#height * 0.66) / Math.tan(this.#camera.fov / 2 / DEGREES);
     this.#camera.position.set(0.32, 0.12, 1).normalize().multiplyScalar(distance).add(this.#orbit.target);
     this.#orbit.update();
+  }
+
+  /** Walks slowly around the avatar until somebody takes the camera. */
+  setTurning(turns: boolean) {
+    this.#orbit.autoRotate = turns && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   setView(view: View) {
@@ -191,6 +198,7 @@ export class Stage {
       if (this.#carrier >= 0) this.#socket.matrix.fromArray(bones, this.#carrier * 16);
       if (this.#gaze) this.#lookOut(bones, this.#gaze);
     }
+    if (this.#orbit.autoRotate && this.#orbit.enabled) this.#orbit.update(dt);
     const fog = this.#scene.fog as THREE.Fog | null;
     const distance = this.#camera.position.distanceTo(this.#orbit.target);
     if (fog) [fog.near, fog.far] = [distance, distance * 1.5 + 6];

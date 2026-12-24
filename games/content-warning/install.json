@@ -1,0 +1,13 @@
+{
+  "name": "Content Warning",
+  "steam": 2881650,
+  "has": ["Content Warning.exe", "Content Warning_Data/Managed/Assembly-CSharp.dll"],
+  "runs": ["Content Warning.exe"],
+  "loaders": ["bepinex-5"],
+  "engine": "BepInEx/plugins/Sona",
+  "leaves": ["BepInEx/config/dev.sona.contentwarning.cfg"],
+  "open": {
+    "en": "Press F7, or Avatars in the pause menu. Hold Z for the wheel.",
+    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в меню паузы. Удерживайте Z, чтобы открыть колесо."
+  }
+}

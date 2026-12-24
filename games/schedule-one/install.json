@@ -1,0 +1,20 @@
+{
+  "name": "Schedule I",
+  "steam": 3164500,
+  "has": ["Schedule I.exe", "GameAssembly.dll"],
+  "runs": ["Schedule I.exe"],
+  "version": {
+    "file": "Schedule I_Data/globalgamemanagers",
+    "made_for": "0.4.7"
+  },
+  "loaders": ["melonloader"],
+  "engine": "UserLibs",
+  "open": {
+    "en": "Press F7, or Avatars in the main menu and in the pause menu. Hold Z for the wheel.",
+    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в главном меню или на паузе. Удерживайте Z, чтобы открыть колесо."
+  },
+  "note": {
+    "en": "The first start takes a few minutes and needs the internet.",
+    "ru": "Первый запуск длится несколько минут и требует интернета."
+  }
+}

@@ -7,11 +7,13 @@
     "engine": "node build-engine.js",
     "dev": "npm run engine && vite",
     "build": "npm run engine && vite build",
-    "check": "npm run engine && svelte-check && vitest run"
+    "check": "npm run engine && svelte-check && vitest run",
+    "build:app": "npm run engine && vite build --mode app"
   },
   "devDependencies": {
     "@fontsource-variable/commissioner": "^5.3.1",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/api": "^2.13.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "svelte": "^5.63.0",

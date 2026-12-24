@@ -5,12 +5,13 @@ knows one game and nothing about avatars.
 
 ```mermaid
 flowchart LR
-    Studio["Studio<br/>(browser)"] -- ".sona" --> Folder["avatars folder"]
+    App["Onesona<br/>(app, studio)"] -- ".sona" --> Folder["avatars folder"]
+    App -- "installs" --> Game
     Folder --> Engine
     Game["Game mod"] -- "pose, events" --> Engine["Engine<br/>(sona-native)"]
     Engine -- "vertices, draw list" --> Game
     Engine <-- "outfits, reactions" --> Relay["Relay"]
-    Folder --> Converter["Converter"] -- "native models" --> Closed["Garry's Mod, POSTAL 2, Deadlock"]
+    Folder --> Converter["Converter"] -- "native models" --> Closed["Source games, Deadlock, POSTAL 2"]
 ```
 
 | Folder | What it is |
@@ -20,9 +21,10 @@ flowchart LR
 | `crates/sona-net` | Multiplayer: the client inside that library, and the relay. |
 | `crates/sona-cli` | The `sona` command. `new` starts an avatar folder, `build` packs it. |
 | `crates/sona-wasm` | The engine for the browser. |
-| `studio` | The editor. |
+| `app` | The desktop program: finds games, installs the mods, keeps the avatars. |
+| `studio` | The editor, and the pages of that program. |
 | `games/<game>` | One mod per game. A `converter` folder in it turns avatars into the game's own model format. |
-| `games/unity`, `games/java` | Code that the Unity mods share, and code that the Java mods share. |
+| `games/unity`, `games/java`, `games/source` | Code that the Unity mods share, that the Java mods share, and that the converters for the Source engine share. |
 | `avatars` | The sample avatars Pip and Rusk, also used by the tests. |
 
 ## How a frame is made
@@ -47,11 +49,11 @@ wins.
 ## Two ways into a game
 
 - **Live**: the game loads the library and draws its vertices. Minecraft, Project Zomboid and the Unity games.
-- **Converted**: a converter writes the avatar as a model in the game's format. Garry's Mod, POSTAL 2 and Deadlock,
-  which load nothing else.
+- **Converted**: a converter writes the avatar as a model in the game's format. Garry's Mod, the other Source games, Deadlock
+  and POSTAL 2, which load nothing else.
 
 ## Multiplayer
 
 Games do not know about avatars, so players tell each other through a [relay](multiplayer.md). It keeps packages by
-their hash. Each player names the others they see, and the relay reports what those wear, with which toggles. Names are
-hashed before they leave the computer. A player who does not run Sona sees the game's own characters.
+their hash. Each player names the others who are there, and when two name each other, the relay tells both what the other wears,
+with which toggles. Names are hashed before they leave the computer. A player who does not run Sona sees the game's own characters.

@@ -5,6 +5,7 @@
   import type { Finding } from '../avatar';
   import { studio } from '../studio.svelte';
   import Icon from './Icon.svelte';
+  import { t } from '../words.svelte';
 
   let open = $state(true);
   const { problems, keptAt } = $derived(studio);
@@ -27,7 +28,7 @@
   }
 
   const where = ({ at, game }: Finding) =>
-    [game && GAMES[game], at[0] === 'model' ? 'Model' : (at[1] ?? 'Details')].filter(Boolean).join(', ');
+    [game && GAMES[game], at[0] === 'model' ? t('Model') : (at[1] ?? t('Details'))].filter(Boolean).join(', ');
 </script>
 
 <footer>
@@ -35,7 +36,7 @@
     <ul>
       {#each problems as problem, i (i)}
         <li>
-          <button onclick={() => jump(problem)} title="Go there">
+          <button onclick={() => jump(problem)} title={t('Go there')}>
             <span class={{ fatal: problem.fatal }}><Icon name="problem" /></span>
             <span class="cut place">{where(problem)}</span>
             <span class="cut">{problem.message}</span>
@@ -47,13 +48,12 @@
   <div class="bar">
     {#if problems.length}
       <button aria-expanded={open} onclick={() => (open = !open)}>
-        <Icon name="problem" />{problems.length}
-        {problems.length === 1 ? 'problem' : 'problems'}
+        <Icon name="problem" />{t('Problems: {count}', { count: problems.length })}
       </button>
     {:else}
-      <span class="good"><Icon name="good" />No problems</span>
+      <span class="good"><Icon name="good" />{t('No problems')}</span>
     {/if}
-    {#if time}<span class="dim">Kept in this browser at {time}</span>{/if}
+    {#if time}<span class="dim">{t('Kept in this browser at {time}', { time })}</span>{/if}
   </div>
 </footer>
 

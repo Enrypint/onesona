@@ -1,0 +1,15 @@
+{
+  "name": "Portal 2",
+  "steam": 620,
+  "has": ["portal2/gameinfo.txt", "portal2.exe"],
+  "runs": ["portal2.exe"],
+  "builds": true,
+  "open": {
+    "en": "Build an avatar as Chell under Avatars, then look at yourself through a portal.",
+    "ru": "Соберите аватара вместо Челл в разделе «Аватары» и посмотрите на себя через портал."
+  },
+  "note": {
+    "en": "Only you see the avatar. Needs the free Portal 2 Authoring Tools - Beta from Steam: Library, Tools.",
+    "ru": "Аватара видите только вы. Нужна бесплатная программа Portal 2 Authoring Tools - Beta из Steam: «Библиотека», «Инструменты»."
+  }
+}

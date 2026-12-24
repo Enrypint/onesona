@@ -1,0 +1,13 @@
+{
+  "name": "R.E.P.O.",
+  "steam": 3241660,
+  "has": ["REPO.exe", "REPO_Data/Managed/Assembly-CSharp.dll"],
+  "runs": ["REPO.exe"],
+  "loaders": ["bepinex-5"],
+  "engine": "BepInEx/plugins/Sona",
+  "leaves": ["BepInEx/config/dev.sona.repo.cfg"],
+  "open": {
+    "en": "Press F7, or Avatars in the menus. Hold Z for the wheel.",
+    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в меню игры. Удерживайте Z, чтобы открыть колесо."
+  }
+}

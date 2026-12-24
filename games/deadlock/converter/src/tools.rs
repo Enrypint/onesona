@@ -1,5 +1,6 @@
 //! The programs a build needs: the player's own game, Source 2 Viewer and the compiler of CSDK 13.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -78,10 +79,15 @@ impl Tools {
 
     fn view(&self, arguments: &[&str]) -> Result<()> {
         let viewer = self.viewer()?;
-        let output = Command::new(&viewer).args(arguments).stdin(Stdio::null()).output();
+        let output = quiet(&viewer).args(arguments).stdin(Stdio::null()).output();
         let output = output.with_context(|| format!("cannot start {}", viewer.display()))?;
-        let text = [output.stdout, output.stderr].concat();
-        ensure!(output.status.success(), "Source 2 Viewer failed: {}", String::from_utf8_lossy(&text).trim());
+        if !output.status.success() {
+            let text = [output.stdout, output.stderr].concat();
+            let text = String::from_utf8_lossy(&text);
+            // The rest is about the insides of the viewer.
+            let reason = text.lines().find(|line| line.contains("Exception")).unwrap_or(&text);
+            bail!("Source 2 Viewer failed: {}", reason.trim());
+        }
         Ok(())
     }
 
@@ -119,7 +125,7 @@ impl Tools {
     pub fn compile(&self, source: &Path, log: &Path) -> Result<()> {
         let csdk = self.csdk()?;
         let compiler = csdk.join(COMPILER);
-        let output = Command::new(&compiler)
+        let output = quiet(&compiler)
             .args(["-nop4", "-danger_mode_ignore_schema_mismatches", "-game"])
             .arg(csdk.join("game/citadel"))
             .args(["-f", "-i"])
@@ -138,8 +144,20 @@ impl Tools {
     }
 }
 
+/// A program that runs unseen. Under a program with a window, Windows would open a console for each of them.
+fn quiet(program: impl AsRef<OsStr>) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// Whether the game runs, which keeps its files open.
 pub fn is_game_running() -> bool {
-    let tasks = Command::new("tasklist").args(["/fi", "imagename eq deadlock.exe", "/fo", "csv", "/nh"]).output();
+    let tasks = quiet("tasklist").args(["/fi", "imagename eq deadlock.exe", "/fo", "csv", "/nh"]).output();
     tasks.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).to_lowercase().contains("deadlock.exe"))
 }

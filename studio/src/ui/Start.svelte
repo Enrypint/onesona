@@ -1,28 +1,18 @@
-<script module lang="ts">
-  /** The sample avatar, as it is in the repository. */
-  const sample = import.meta.glob<string>('../../../avatars/pip/**/*', { query: '?url', import: 'default', eager: true });
-
-  async function readSample() {
-    const files = Object.entries(sample).map(async ([path, url]) => {
-      const response = await fetch(url);
-      return [path.replace('../../../avatars/pip/', ''), await response.bytes()] as const;
-    });
-    return Object.fromEntries(await Promise.all(files));
-  }
-</script>
-
 <script lang="ts">
   import { open, openFile, openFolder } from '../commands';
+  import { readSample, samples } from '../samples';
+  import { t } from '../words.svelte';
 </script>
 
 <div class="start">
-  <h1>Open an avatar</h1>
-  <p>Drop a .vrm, .glb, .sona or a folder anywhere, or choose one. It stays on this computer.</p>
-  <button class="primary" onclick={openFile}>Choose a file</button>
-  <button onclick={openFolder}>Choose a folder</button>
-  {#if Object.keys(sample).length}
-    <button onclick={() => open(readSample(), 'Pip')}>Try the sample, Pip</button>
-  {/if}
+  <h1>{t('Open an avatar')}</h1>
+  <p>{t('Drop a .vrm, .glb, .sona or a folder anywhere, or choose one. It stays on this computer.')}</p>
+  <button class="primary" onclick={openFile}>{t('Choose a file')}</button>
+  <button onclick={openFolder}>{t('Choose a folder')}</button>
+  <p class="samples">
+    {t('Or try a sample:')}
+    {#each samples as { name, folder } (name)}<button onclick={() => open(readSample(folder), name)}>{name}</button>{/each}
+  </p>
 </div>
 
 <style>
@@ -44,6 +34,10 @@
     width: 300px;
     margin: 4px 0 14px;
     white-space: normal;
+  }
+
+  .samples {
+    margin: 10px 0 0;
   }
 
   button {

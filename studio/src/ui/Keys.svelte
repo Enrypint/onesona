@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { t, type Words } from '../words.svelte';
 
-  const KEYS = [
+  const KEYS: [keys: string, what: Words][] = [
     ['Ctrl O', 'Open a file'],
     ['Ctrl S', 'Save the .sona file'],
     ['Ctrl Z', 'Undo'],
@@ -19,10 +20,10 @@
   ];
 </script>
 
-<button class="icon" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" popovertarget="keys"><Icon name="keys" /></button>
+<button class="icon" title={t('Keyboard shortcuts')} aria-label={t('Keyboard shortcuts')} popovertarget="keys"><Icon name="keys" /></button>
 <table id="keys" class="popup" popover="auto">
   <tbody>
-    {#each KEYS as [key, what] (key)}<tr><th>{key}</th><td>{what}</td></tr>{/each}
+    {#each KEYS as [key, what] (key)}<tr><th>{key}</th><td>{t(what)}</td></tr>{/each}
   </tbody>
 </table>
 

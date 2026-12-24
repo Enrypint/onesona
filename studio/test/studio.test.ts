@@ -10,6 +10,8 @@ let studio: Studio;
 beforeAll(async () => {
   await init({ module_or_path: readFileSync(new URL('../build/engine/sona_wasm_bg.wasm', import.meta.url)) });
   document = await import('../src/document');
+  // The language of this computer does not matter.
+  (await import('../src/words.svelte')).language.chosen = 'en';
   studio = new (await import('../src/studio.svelte')).Studio();
   await studio.open({ 'robin.glb': tinyModel() }, 'robin.glb');
   expect(studio.failure).toBe('');
@@ -94,4 +96,19 @@ test('problems name their place', () => {
   const lost = problems.find((problem) => problem.at.includes('Lost'));
   expect(lost).toMatchObject({ at: ['toggles', 'Lost', 'show', 'Cape'], fatal: true });
   expect(problems.map((problem) => problem.at.join('.'))).toContain('model.bones.leftHand');
+});
+
+test('bones have names for people', async () => {
+  const { boneName } = await import('../src/bones');
+  const { humanBones } = await import('../src/engine');
+  const { language } = await import('../src/words.svelte');
+  expect(boneName('leftHand')).toBe('left hand');
+  expect(boneName('Tail.001')).toBe('Tail.001');
+  language.chosen = 'ru';
+  expect(boneName('leftHand')).toBe('левая кисть');
+  expect(boneName('rightThumbProximal')).toBe('правый большой палец 2');
+  const names = humanBones().map(boneName);
+  expect(names.filter((name) => /[a-z]|undefined/i.test(name))).toEqual([]);
+  expect(new Set(names).size).toBe(names.length);
+  language.chosen = 'en';
 });

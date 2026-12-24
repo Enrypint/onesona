@@ -29,6 +29,11 @@ export async function drop(data: DataTransfer, target: DropTarget) {
 export async function saveAvatar() {
   const { doc } = studio;
   if (!doc) return;
+  if (studio.host) {
+    await studio.host.save(studio.pack());
+    studio.saved = doc;
+    return;
+  }
   const name = (doc.manifest.name || 'avatar').replace(/[\\/:*?"<>|]/g, '');
   if (await save(`${name}.sona`, studio.pack())) studio.saved = doc;
 }

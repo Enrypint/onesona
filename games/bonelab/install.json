@@ -1,0 +1,16 @@
+{
+  "name": "BONELAB",
+  "steam": 1592190,
+  "has": ["BONELAB_Steam_Windows64.exe", "GameAssembly.dll"],
+  "runs": ["BONELAB_Steam_Windows64.exe"],
+  "loaders": ["melonloader"],
+  "engine": "UserLibs",
+  "open": {
+    "en": "Open the radial menu and choose Avatars. The first eight toggles are under Toggles.",
+    "ru": "Откройте круговое меню и выберите «Аватары» (Avatars). Первые восемь переключателей — в «Переключателях» (Toggles)."
+  },
+  "note": {
+    "en": "The first start takes a few minutes and needs the internet.",
+    "ru": "Первый запуск длится несколько минут и требует интернета."
+  }
+}

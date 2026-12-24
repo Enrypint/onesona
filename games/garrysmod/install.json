@@ -1,0 +1,15 @@
+{
+  "name": "Garry's Mod",
+  "steam": 4000,
+  "has": ["garrysmod/gameinfo.txt", "garrysmod/lua"],
+  "runs": ["gmod.exe", "gmod_win64.exe"],
+  "made": ["garrysmod/data/sona"],
+  "open": {
+    "en": "Hold C and open Sona. Hold J for the wheel.",
+    "ru": "Удерживайте C и откройте окно Sona. Удерживайте J, чтобы открыть колесо."
+  },
+  "note": {
+    "en": "Works in the 64-bit game. An avatar takes up to a minute the first time you wear it.",
+    "ru": "Нужна 64-битная версия игры. Когда надеваете аватара впервые, это длится до минуты."
+  }
+}

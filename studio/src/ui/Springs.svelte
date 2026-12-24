@@ -6,6 +6,7 @@
   import Entries from './Entries.svelte';
   import NumberField from './NumberField.svelte';
   import Row from './Row.svelte';
+  import { t } from '../words.svelte';
 
   const TUNING = [
     ['stiffness', 'Stiffness', [0, 4], 0.01],
@@ -28,24 +29,24 @@
 
 <Entries
   kind="springs"
-  title="Springs"
+  title={t('Springs')}
   empty={own > 0
-    ? `The model brings ${own} spring chains of its own. Drag the character to see them move.`
+    ? t('The model brings {own} spring chains of its own. Drag the character to see them move.', { own })
     : 'Bones that swing, such as ears or a tail. Choose the first bone of a chain.'}
 >
   {#snippet actions()}
-    <BonePicker label="Add a spring" caption="" loose onpick={add} />
+    <BonePicker label={t('Add a spring')} caption="" loose onpick={add} />
   {/snippet}
 
   {#snippet side()}{/snippet}
 
   {#snippet body(name, spring)}
-    <Row label="First bone" path={['springs', name, 'bone']}>
-      <BonePicker label="First bone of the chain" loose value={spring.bone} onpick={(bone) => edit(name, (s) => void (s.bone = bone))} />
+    <Row label={t('First bone')} path={['springs', name, 'bone']}>
+      <BonePicker label={t('First bone of the chain')} loose value={spring.bone} onpick={(bone) => edit(name, (s) => void (s.bone = bone))} />
     </Row>
     {#each TUNING as [key, label, range, step] (key)}
-      <Row {label} path={['springs', name, key]}>
-        <NumberField {label} value={spring[key]} range={[...range]} {step} onchange={(value) => edit(name, (s) => void (s[key] = value), key)} />
+      <Row label={t(label)} path={['springs', name, key]}>
+        <NumberField label={t(label)} value={spring[key]} range={[...range]} {step} onchange={(value) => edit(name, (s) => void (s[key] = value), key)} />
       </Row>
     {/each}
   {/snippet}

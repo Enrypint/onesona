@@ -1,0 +1,16 @@
+{
+  "name": "Black Mesa",
+  "steam": 362890,
+  "has": ["bms/gameinfo.txt", "bms.exe"],
+  "runs": ["bms.exe"],
+  "builds": true,
+  "made": ["bms/custom/sona_*.vpk"],
+  "open": {
+    "en": "Build an avatar under Avatars. You see its hands on the weapons.",
+    "ru": "Соберите аватара в разделе «Аватары». Вы увидите его руки на оружии."
+  },
+  "note": {
+    "en": "The game never shows Gordon himself.",
+    "ru": "Самого Гордона игра не показывает."
+  }
+}
