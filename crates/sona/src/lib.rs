@@ -9,6 +9,7 @@ mod gait;
 pub mod human;
 pub mod import;
 pub mod instance;
+pub mod limits;
 pub mod look;
 pub mod manifest;
 pub mod model;
@@ -37,8 +38,10 @@ pub enum Error {
     Unknown { kind: &'static str, name: String },
     #[error("{0}")]
     Model(&'static str),
-    #[error("the package is too large")]
+    #[error("the package is too large, the limit is 256 MB unpacked")]
     TooLarge,
+    #[error("the avatar has too many {what}, the limit is {most}")]
+    TooMany { what: &'static str, most: &'static str },
     #[error(transparent)]
     Zip(#[from] zip::result::ZipError),
     #[error(transparent)]

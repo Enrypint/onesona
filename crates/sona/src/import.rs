@@ -3,21 +3,25 @@
 use std::collections::HashMap;
 use std::f32::consts::PI;
 use std::ops::Range;
+use std::rc::Rc;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
-use gltf::{Document, Gltf, image::Source, mesh::Mode};
+use gltf::{Accessor, Document, Gltf, Primitive, Semantic, image::Source, mesh::Mode};
 use image::imageops::FilterType;
 use serde_json::Value;
 
 use crate::human::HumanBone;
+use crate::limits::{self, Quota};
 use crate::manifest::{Manifest, SpringSettings};
 use crate::model::*;
 use crate::{Error, Result};
 
 /// Textures larger than `max_texture` pixels are scaled down.
 pub fn import(bytes: &[u8], max_texture: u32) -> Result<Model> {
+    limits::check_file(bytes)?;
     let Gltf { document, blob } = Gltf::from_slice_without_validation(bytes)?;
-    let blob = blob.ok_or(Error::Model("the model must be a binary .glb or .vrm file"))?;
+    let blob = blob.unwrap_or_default();
+    limits::check_claims(&document, &blob)?;
     let mut import = Import {
         document: &document,
         blob: &blob,
@@ -28,18 +32,22 @@ pub fn import(bytes: &[u8], max_texture: u32) -> Result<Model> {
         image_of: HashMap::new(),
         shape_names: Vec::new(),
         vertices_of: Vec::new(),
+        targets: HashMap::new(),
+        moved: limits::MOVED.quota(),
     };
     import.bones()?;
     import.humanoid();
     import.materials()?;
     import.meshes()?;
-    import.expressions();
-    import.springs();
+    import.expressions()?;
+    import.springs()?;
+    limits::check_numbers(&import.model)?;
     Ok(import.model)
 }
 
 /// Fills a new manifest with what the model says about itself.
 pub fn describe(bytes: &[u8]) -> Result<Manifest> {
+    limits::check_file(bytes)?;
     let Gltf { document, .. } = Gltf::from_slice_without_validation(bytes)?;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     Ok(match Vrm::of(&document) {
@@ -93,6 +101,10 @@ struct Import<'a> {
     shape_names: Vec<Vec<String>>,
     /// Mesh index and vertices of every primitive that was imported.
     vertices_of: Vec<(usize, Range<u32>)>,
+    /// Morph targets by the numbers of their lists, because materials often share them.
+    targets: HashMap<[Option<usize>; 2], Rc<[Delta]>>,
+    /// How much more blend shapes may move.
+    moved: Quota,
 }
 
 impl Import<'_> {
@@ -197,7 +209,7 @@ impl Import<'_> {
         let Source::View { view, .. } = source.source() else {
             return Err(Error::Model("textures must be embedded in the model file"));
         };
-        let bytes = self.blob.get(view.offset()..view.offset() + view.length()).ok_or(Error::Model("a texture is cut off"))?;
+        let bytes = limits::slice(self.blob, &view).ok_or(Error::Model("a texture is cut off"))?;
         let mut decoded = image::load_from_memory(bytes)?;
         if decoded.width().max(decoded.height()) > self.max_texture {
             decoded = decoded.resize(self.max_texture, self.max_texture, FilterType::Triangle);
@@ -213,7 +225,13 @@ impl Import<'_> {
         for node in self.document.nodes() {
             let (Some(mesh), Some(bone)) = (node.mesh(), self.bone_of[node.index()]) else { continue };
             let joints = self.skin_joints(node.skin(), bone);
-            for primitive in mesh.primitives().filter(|primitive| primitive.mode() == Mode::Triangles) {
+            // The reader counts back from the last item of a list, so it must not see an empty one.
+            let is_empty = |list: Option<Accessor>| list.is_some_and(|list| list.count() == 0);
+            let has_triangles = |primitive: &Primitive| {
+                let lists = [primitive.get(&Semantic::Positions), primitive.indices()];
+                primitive.mode() == Mode::Triangles && !lists.into_iter().any(is_empty)
+            };
+            for primitive in mesh.primitives().filter(has_triangles) {
                 self.primitive(node.name().unwrap_or_default(), &mesh, &primitive, &joints)?;
             }
         }
@@ -261,9 +279,21 @@ impl Import<'_> {
         let bones: Vec<[u16; 4]> = reader.read_joints(0).map_or(vec![[0; 4]; count], |joints| joints.into_u16().collect());
         let weights: Vec<[f32; 4]> = reader.read_weights(0).map_or(vec![[1.0, 0.0, 0.0, 0.0]; count], |w| w.into_f32().collect());
 
+        // Exporters often give all materials of a mesh one long list of vertices. Each part takes only those it uses.
+        let mut place_of = vec![None; count];
+        let mut used = Vec::new();
+        for index in &mut indices {
+            let old = *index as usize;
+            *index = *place_of[old].get_or_insert_with(|| {
+                used.push(old);
+                used.len() as u32 - 1
+            });
+        }
+        limits::VERTICES.check(self.model.vertices.len() + used.len())?;
+
         let base = self.model.vertices.len() as u32;
-        let mut places = Vec::with_capacity(count);
-        for i in 0..count {
+        let mut places = Vec::with_capacity(used.len());
+        for &i in &used {
             let total: f32 = weights[i].iter().sum();
             let weights = if total > 0.0 { weights[i].map(|w| w / total) } else { [1.0, 0.0, 0.0, 0.0] };
             let joint = bones[i].map(|j| joints.get(j as usize).copied().unwrap_or(joints[0]));
@@ -277,22 +307,33 @@ impl Import<'_> {
             });
             places.push(place);
         }
-        self.vertices_of.push((mesh.index(), base..base + count as u32));
+        self.vertices_of.push((mesh.index(), base..base + used.len() as u32));
 
-        for (target, (moved, turned, _)) in reader.read_morph_targets().enumerate() {
+        for (target, (lists, (moved, turned, _))) in primitive.morph_targets().zip(reader.read_morph_targets()).enumerate() {
             let Some(shape_name) = self.shape_names[mesh.index()].get(target).cloned() else { continue };
-            let moved = moved.into_iter().flatten().map(Vec3::from).chain(std::iter::repeat(Vec3::ZERO));
-            let turned = turned.into_iter().flatten().map(Vec3::from).chain(std::iter::repeat(Vec3::ZERO));
-            let deltas = places.iter().zip(moved.zip(turned)).enumerate();
-            let deltas = deltas.filter(|(_, (_, (position, _)))| position.length_squared() > 1e-12);
-            let deltas = deltas.map(|(i, (place, (position, normal)))| Delta {
-                vertex: base + i as u32,
-                position: place.transform_vector3(position),
-                normal: place.transform_vector3(normal),
+            let lists = [lists.positions(), lists.normals()].map(|list| list.map(|list| list.index()));
+            let moves = match self.targets.get(&lists) {
+                Some(moves) => moves.clone(),
+                None => {
+                    let moves = read_target(moved.into_iter().flatten(), turned.into_iter().flatten());
+                    self.moved.take(moves.len())?;
+                    self.targets.entry(lists).or_insert(moves).clone()
+                }
+            };
+            let deltas = moves.iter().filter_map(|delta| {
+                let vertex = (*place_of.get(delta.vertex as usize)?)?;
+                let place = &places[vertex as usize];
+                Some(Delta {
+                    vertex: base + vertex,
+                    position: place.transform_vector3(delta.position),
+                    normal: place.transform_vector3(delta.normal),
+                })
             });
+            let deltas: Vec<Delta> = deltas.collect();
+            self.moved.take(deltas.len())?;
             match self.model.shapes.iter_mut().find(|shape| shape.name == shape_name) {
                 Some(shape) => shape.deltas.extend(deltas),
-                None => self.model.shapes.push(Shape { name: shape_name, deltas: deltas.collect() }),
+                None => self.model.shapes.push(Shape { name: shape_name, deltas }),
             }
         }
 
@@ -324,7 +365,7 @@ impl Import<'_> {
     }
 
     /// VRM expressions become shapes; they win over morph targets of the same name.
-    fn expressions(&mut self) {
+    fn expressions(&mut self) -> Result<()> {
         let mesh_of = |node: &Value| self.document.nodes().nth(node.as_u64()? as usize)?.mesh().map(|mesh| mesh.index());
         /// Mesh, morph target index and weight.
         type Bind<'a> = (Option<usize>, &'a Value, f32);
@@ -371,33 +412,36 @@ impl Import<'_> {
         let mut shapes = Vec::new();
         let (targets, names, vertices_of) = (&self.model.shapes, &self.shape_names, &self.vertices_of);
         for (name, binds) in expressions {
-            let deltas: Vec<Delta> = binds
-                .into_iter()
-                .filter_map(|(mesh, index, weight)| {
-                    let target = names.get(mesh?)?.get(index.as_u64()? as usize)?;
-                    Some((targets.iter().find(|shape| shape.name == *target)?, mesh?, weight))
-                })
-                .flat_map(|(shape, mesh, weight)| {
-                    // Shapes of the same name are one shape across meshes, but a bind means only its own mesh.
-                    let bound = move |vertex| vertices_of.iter().any(|(of, range)| *of == mesh && range.contains(&vertex));
-                    shape.deltas.iter().filter(move |d| bound(d.vertex)).map(move |d| Delta {
-                        vertex: d.vertex,
-                        position: d.position * weight,
-                        normal: d.normal * weight,
-                    })
-                })
-                .collect();
+            let mut deltas: Vec<Delta> = Vec::new();
+            for (mesh, index, weight) in binds {
+                let target = mesh.and_then(|mesh| names.get(mesh)?.get(index.as_u64()? as usize));
+                let shape = target.and_then(|target| targets.iter().find(|shape| shape.name == *target));
+                let Some(shape) = shape else { continue };
+                self.moved.take(shape.deltas.len())?;
+                // Shapes of the same name are one shape across meshes, but a bind means only its own mesh.
+                let own: Vec<&Range<u32>> =
+                    vertices_of.iter().filter(|(of, _)| Some(*of) == mesh).map(|(_, range)| range).collect();
+                let bound = shape.deltas.iter().filter(|delta| own.iter().any(|range| range.contains(&delta.vertex)));
+                deltas.extend(bound.map(|delta| Delta {
+                    vertex: delta.vertex,
+                    position: delta.position * weight,
+                    normal: delta.normal * weight,
+                }));
+            }
             if !deltas.is_empty() {
                 shapes.push(Shape { name, deltas });
             }
         }
         self.model.shapes.retain(|shape| shapes.iter().all(|expression| expression.name != shape.name));
         self.model.shapes.extend(shapes);
+        Ok(())
     }
 
-    fn springs(&mut self) {
+    fn springs(&mut self) -> Result<()> {
         let bone = |node: &Value| self.bone_of.get(node.as_u64()? as usize).copied().flatten();
         let mut springs = Vec::new();
+        let mut work = limits::SPRINGS.quota();
+        let mut add = |spring: Spring| work.take(limits::spring_work(&spring)).map(|()| springs.push(spring));
         if let Some(extension) = self.document.extension_value("VRMC_springBone") {
             let colliders: Vec<Option<Collider>> = list(&extension["colliders"])
                 .iter()
@@ -429,10 +473,10 @@ impl Import<'_> {
                 });
                 let groups = list(&spring["colliderGroups"]).iter().filter_map(Value::as_u64);
                 let members = groups.flat_map(|group| list(&extension["colliderGroups"][group as usize]["colliders"]));
-                springs.push(Spring {
+                add(Spring {
                     joints: joints.collect(),
                     colliders: members.filter_map(|i| *colliders.get(i.as_u64()? as usize)?).collect(),
-                });
+                })?;
             }
         } else if let Vrm::V0(vrm) = self.vrm {
             let animation = &vrm["secondaryAnimation"];
@@ -457,24 +501,36 @@ impl Import<'_> {
                     })
                     .collect();
                 for root in list(&group["bones"]).iter().filter_map(bone) {
-                    springs.push(Spring { joints: chain(&self.model, root, &settings), colliders: colliders.clone() });
+                    add(Spring { joints: chain(&self.model, root, &settings), colliders: colliders.clone() })?;
                 }
             }
         }
         self.model.springs = springs;
+        Ok(())
     }
+}
+
+/// The vertices that a morph target moves, by their place in the file.
+fn read_target(moved: impl Iterator<Item = [f32; 3]>, turned: impl Iterator<Item = [f32; 3]>) -> Rc<[Delta]> {
+    let (moved, turned) = (moved.map(Vec3::from), turned.map(Vec3::from).chain(std::iter::repeat(Vec3::ZERO)));
+    let deltas = (0..).zip(moved.zip(turned)).map(|(vertex, (position, normal))| Delta { vertex, position, normal });
+    deltas.filter(|delta| delta.position.length_squared() > 1e-12).collect()
 }
 
 /// Makes a bone and all its descendants swing.
 pub fn chain(model: &Model, root: usize, settings: &SpringSettings) -> Vec<Joint> {
     let mut inside = vec![false; model.bones.len()];
+    let mut first_child = vec![None; model.bones.len()];
+    for (i, bone) in model.bones.iter().enumerate().rev() {
+        bone.parent.into_iter().for_each(|parent| first_child[parent] = Some(i));
+    }
     let mut joints = Vec::new();
     for (i, bone) in model.bones.iter().enumerate().skip(root) {
         inside[i] = i == root || bone.parent.is_some_and(|parent| inside[parent]);
         if !inside[i] {
             continue;
         }
-        let child = model.bones.iter().find(|child| child.parent == Some(i));
+        let child = first_child[i].map(|child: usize| &model.bones[child]);
         // The last bone has no child to point at, so it continues in its own direction for 7 cm.
         let end = || bone.local.rotation.inverse() * bone.local.position.normalize_or(Vec3::Y) * 0.07;
         joints.push(Joint {

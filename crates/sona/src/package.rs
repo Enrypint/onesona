@@ -7,11 +7,9 @@ use serde_json::Value;
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::manifest::{Manifest, merge};
-use crate::{Error, Result};
+use crate::{Error, Result, limits};
 
 const MANIFEST: &str = "sona.json";
-/// Packages arrive from strangers in multiplayer, so their unpacked size is capped.
-const MAX_BYTES: u64 = 256 << 20;
 
 #[derive(Clone, Default)]
 pub struct Package {
@@ -22,7 +20,7 @@ impl Package {
     pub fn unzip(bytes: &[u8]) -> Result<Self> {
         let mut archive = ZipArchive::new(Cursor::new(bytes))?;
         let mut files = BTreeMap::new();
-        let mut budget = MAX_BYTES;
+        let mut budget = limits::UNPACKED;
         for i in 0..archive.len() {
             let entry = archive.by_index(i)?;
             if entry.is_dir() {
@@ -89,6 +87,10 @@ impl Package {
     }
 
     fn json(&self, path: &str) -> Result<Value> {
-        serde_json::from_slice(self.file(path)?).map_err(|e| Error::Manifest(format!("{path}: {e}")))
+        let text = self.file(path)?;
+        if text.len() > limits::MANIFEST {
+            return Err(Error::Manifest(format!("{path}: at most 1 MB is allowed")));
+        }
+        serde_json::from_slice(text).map_err(|e| Error::Manifest(format!("{path}: {e}")))
     }
 }

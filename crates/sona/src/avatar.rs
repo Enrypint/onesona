@@ -7,13 +7,11 @@ use glam::{EulerRot, Mat4, Quat, Vec3};
 
 use crate::check::Problem;
 use crate::import::{chain, import};
+use crate::limits;
 use crate::look::Change;
 use crate::manifest::{Look, Manifest, Prop};
 use crate::model::{Bone, Model, Spring, Transform};
 use crate::{Error, Package, Result};
-
-/// Games name the toggles that are on with one bit each.
-const MAX_TOGGLES: usize = 64;
 
 pub struct Avatar {
     pub manifest: Manifest,
@@ -45,18 +43,28 @@ impl Avatar {
     ) -> Result<(Self, Vec<Problem>)> {
         let mut problems = Vec::new();
         let mut model = model_at(&manifest.model)?;
+        limits::PROPS.check(manifest.props.len())?;
+        limits::REACTIONS.check(manifest.reactions.len())?;
         for (name, prop) in &manifest.props {
             match (model.bone(&prop.bone), model_at(&prop.model)) {
-                (Some(bone), Ok(other)) => attach_prop(&mut model, name, prop, bone, other),
+                (Some(bone), Ok(other)) => {
+                    attach_prop(&mut model, name, prop, bone, other);
+                    limits::check_model(&model)?;
+                }
                 (None, _) => problems.push(Problem::fatal(["props", name, "bone"], no_bone(&prop.bone))),
                 (_, Err(error)) => {
                     problems.push(Problem::fatal(["props", name, "model"], format!("{error}. Add the model again.")))
                 }
             }
         }
+        let mut work = limits::SPRINGS.quota();
         for (name, settings) in &manifest.springs {
             match model.bone(&settings.bone) {
-                Some(root) => model.springs.push(Spring { joints: chain(&model, root, settings), colliders: Vec::new() }),
+                Some(root) => {
+                    let spring = Spring { joints: chain(&model, root, settings), colliders: Vec::new() };
+                    work.take(limits::spring_work(&spring))?;
+                    model.springs.push(spring);
+                }
                 None => problems.push(Problem::fatal(["springs", name, "bone"], no_bone(&settings.bone))),
             }
         }
@@ -70,8 +78,9 @@ impl Avatar {
         let toggles: Vec<Change> = manifest.toggles.iter().map(|(name, toggle)| resolve("toggles", name, &toggle.look)).collect();
         let reactions: Vec<Change> =
             manifest.reactions.iter().map(|(name, reaction)| resolve("reactions", name, &reaction.look)).collect();
-        if toggles.len() > MAX_TOGGLES {
-            problems.push(Problem::fatal(["toggles"], format!("An avatar has at most {MAX_TOGGLES} toggles. Remove some.")));
+        if toggles.len() > limits::TOGGLES {
+            problems
+                .push(Problem::fatal(["toggles"], format!("An avatar has at most {} toggles. Remove some.", limits::TOGGLES)));
         }
         let mut optional = vec![false; model.parts.len()];
         toggles.iter().chain(&reactions).flat_map(|change| &change.show).for_each(|&part| optional[part] = true);
@@ -80,6 +89,10 @@ impl Avatar {
         for (name, reaction) in &manifest.reactions {
             for path in &reaction.play {
                 match package.file(path) {
+                    Ok(sound) if sound.len() > limits::SOUND => problems.push(Problem::fatal(
+                        ["reactions", name, "play", path],
+                        "A sound has at most 1 MB. Shorten it or save it as .ogg.",
+                    )),
                     Ok(sound) => _ = sounds.insert(path.clone(), sound.into()),
                     Err(error) => {
                         problems.push(Problem::fatal(["reactions", name, "play", path], format!("{error}. Add the sound again.")))
