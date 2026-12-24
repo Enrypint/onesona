@@ -36,6 +36,9 @@ sealed unsafe class AvatarMesh : IDisposable
 
     public MeshRenderer Renderer => renderer;
 
+    /// <summary>How often the materials changed.</summary>
+    public int Changes { get; private set; }
+
     /// <summary>How high the avatar reaches above its feet, ears and hats included. It does not shrink when the avatar crouches.</summary>
     public float Top { get; private set; }
 
@@ -122,7 +125,7 @@ sealed unsafe class AvatarMesh : IDisposable
         for (int i = 0; i < frame->DrawCount; i++)
         {
             Native.Draw draw = frame->Draws[i];
-            if ((draw.Views & view) == 0) continue;
+            if (view == View.Head ? (draw.Views & (View.Full | View.Headless)) != View.Full : (draw.Views & view) == 0) continue;
             runs[materials.Count] = new SubMeshDescriptor(draw.FirstIndex, draw.IndexCount) { bounds = Reach, vertexCount = frame->VertexCount };
             materials.Add(wardrobe!.Materials[draw.Material]);
         }
@@ -131,5 +134,6 @@ sealed unsafe class AvatarMesh : IDisposable
         // Last, because new submeshes reset it.
         mesh.bounds = Reach;
         renderer.sharedMaterials = materials.ToArray();
+        Changes++;
     }
 }

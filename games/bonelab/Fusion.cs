@@ -15,7 +15,6 @@ static class Fusion
 {
     static readonly List<(string Id, RigManager Rig)> Nobody = new();
     static bool? installed;
-    static bool online;
 
     public static List<(string Id, RigManager Rig)> Others(RigManager me)
     {
@@ -26,13 +25,8 @@ static class Fusion
     [MethodImpl(MethodImplOptions.NoInlining)]
     static List<(string Id, RigManager Rig)> Ask(RigManager me)
     {
-        if (online != NetworkInfo.HasServer)
-        {
-            online = NetworkInfo.HasServer;
-            if (online) Engine.Join(PlayerIDManager.LocalPlatformID.ToString());
-            else Engine.Leave();
-        }
-        if (!online) return Nobody;
+        Engine.Online(NetworkInfo.HasServer ? PlayerIDManager.LocalPlatformID.ToString() : null);
+        if (!NetworkInfo.HasServer) return Nobody;
         var others = new List<(string, RigManager)>();
         foreach (NetworkPlayer player in NetworkPlayer.Players)
         {

@@ -70,7 +70,9 @@ sealed class GameLook : Look
             TextAnchor.MiddleRight => TextAlignmentOptions.Right,
             _ => TextAlignmentOptions.Center,
         };
+#pragma warning disable CS0618 // Unity 6 has another name for this, too.
         words.enableWordWrapping = false;
+#pragma warning restore CS0618
         words.overflowMode = TextOverflowModes.Ellipsis;
         words.raycastTarget = false;
     }

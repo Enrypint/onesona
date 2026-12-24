@@ -69,7 +69,6 @@ namespace Assets.Scripts.Inventory__Items__Pickups
     {
         public extern int maxHp { get; set; }
         public extern int GetCombinedHp();
-        public extern float GetHpRatio();
         public extern bool IsDead();
     }
 }

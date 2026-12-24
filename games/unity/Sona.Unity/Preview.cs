@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -10,6 +11,7 @@ public sealed class Preview : IDisposable
     readonly GameObject stand = Stage.Add("Preview");
     readonly Stage stage;
     readonly Paint paint;
+    readonly List<MeshRenderer> shown = new();
     readonly int layer;
     string avatar = "";
     Character? character;
@@ -49,7 +51,9 @@ public sealed class Preview : IDisposable
             character.Update(seconds);
         }
 
-        stage.Shoot(character == null ? 1.75f : Mathf.Max(character.Top, 0.1f));
+        shown.Clear();
+        if (character is { Dressed: true }) shown.Add(character.Renderer);
+        stage.Shoot(shown.Count == 0 ? 1.75f : Mathf.Max(character!.Top, 0.1f), shown);
     }
 
     /// <summary>Lets the mouse turn the avatar. A drag has to begin on the <paramref name="picture"/>, and its whole width is a full turn.</summary>

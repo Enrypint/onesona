@@ -18,8 +18,6 @@ static class Picker
     const float MouseSpeed = 0.02f;
 
     static MenuWindow? menu;
-    static Doll? doll;
-    static bool turning;
 
     static bool InMainMenu => Player.Local == null;
     static bool Paused => !InMainMenu && Singleton<PauseMenu>.Instance.IsPaused;
@@ -32,24 +30,24 @@ static class Picker
             SettingsScreen screen = Object.FindObjectOfType<SettingsScreen>(true);
             if (screen == null) return;
             var look = new GameLook(screen.GetComponentsInChildren<Button>(true), Background);
-            menu = new MenuWindow(look, People.Paint, LayerMask.NameToLayer(StageLayer));
-            menu.Shown += HoldPlayer;
             // The game's own displays leave this corner free, and the hands in first person are mostly on the right.
-            Doll.AtFirst = (true, "bottomLeft");
-            doll = new Doll(LayerMask.NameToLayer(StageLayer));
+            menu = new MenuWindow(look, People.Paint, LayerMask.NameToLayer(StageLayer), "bottomLeft", dollOn: true);
+            menu.Shown += HoldPlayer;
+            menu.Spun += open =>
+            {
+                if (!InMainMenu) PlayerSingleton<PlayerCamera>.Instance.SetCanLook(!open);
+            };
         }
 
-        bool typing = GameInput.IsTyping;
-        if (!typing && Input.GetKeyDown(menuKey)) menu.Show(!menu.IsOpen);
-        else if (menu.IsOpen && Input.GetKeyDown(KeyCode.Escape)) menu.Show(false);
-        menu.Update(InMainMenu || Paused, menuKey, seconds);
-
-        bool playing = !InMainMenu && !typing && Cursor.lockState == CursorLockMode.Locked;
-        bool open = menu.Spin(playing && Input.GetKey(wheelKey), GameInput.MouseDelta * MouseSpeed, seconds);
-        if (open != turning && !InMainMenu) PlayerSingleton<PlayerCamera>.Instance.SetCanLook(!open);
-        turning = open;
         HUD hud = Singleton<HUD>.Instance;
-        doll!.Update(People.Me, playing && !Player.Local!.ThirdPersonMeshesVisibleToLocalPlayer && hud != null && hud.canvas.enabled, seconds);
+        menu.Update(new Moment
+        {
+            Playing = !InMainMenu && Cursor.lockState == CursorLockMode.Locked,
+            InMenu = InMainMenu || Paused,
+            Typing = GameInput.IsTyping,
+            Mouse = GameInput.MouseDelta * MouseSpeed,
+            Player = hud != null && hud.canvas.enabled && !Player.Local!.ThirdPersonMeshesVisibleToLocalPlayer ? People.Me : null,
+        }, menuKey, wheelKey, seconds);
     }
 
     /// <summary>In the world the player must not walk, look or shoot while the menu is open.</summary>

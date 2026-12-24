@@ -11,6 +11,7 @@ public static unsafe class Engine
     static Action<string> log = _ => { };
     static string game = "";
     static uint revision;
+    static string? online;
 
     public static bool Running { get; private set; }
     public static State State { get; private set; } = null!;
@@ -81,10 +82,15 @@ public static unsafe class Engine
 
     public static void Set(Toggle toggle, bool on) => Native.sona_toggle(toggle.Name, on);
 
-    /// <summary>Goes online. Other computers call this player the same in <see cref="Character.Player"/>, for example by Steam id.</summary>
-    public static void Join(string me) => Native.sona_join(me);
-
-    public static void Leave() => Native.sona_leave();
+    /// <summary>Call every frame with who is playing, or null outside of a session. Other computers call this player the same in
+    /// <see cref="Character.Player"/>, for example by Steam id.</summary>
+    public static void Online(string? me)
+    {
+        if (me == online) return;
+        if (online != null) Native.sona_leave();
+        if (me != null) Native.sona_join(me);
+        online = me;
+    }
 
     static void Refresh(uint now)
     {

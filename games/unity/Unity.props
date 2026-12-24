@@ -1,9 +1,10 @@
 <Project>
-  <!-- Everything the Unity mods share: one build for games compiled with IL2CPP, and one for Mono, which only the test host uses. -->
+  <!-- Everything the Unity mods share. A game that Unity compiled with IL2CPP gets a net6.0 build, a game that runs on Mono a
+       netstandard2.1 build of the same source. -->
   <PropertyGroup>
-    <Backend Condition="'$(Backend)' == ''">Il2Cpp</Backend>
-    <!-- Schedule I's version. The parts of Unity that the mods use are the same in 2021.3, for BONELAB, and in 2023.2, for Megabonk. -->
-    <UnityVersion>2022.3.62</UnityVersion>
+    <TargetFramework Condition="'$(TargetFramework)$(TargetFrameworks)' == ''">net6.0</TargetFramework>
+    <!-- Schedule I's version. The parts of Unity that the mods use are the same from 2021.3 to 6000.3. -->
+    <UnityVersion Condition="'$(UnityVersion)' == ''">2022.3.62</UnityVersion>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -11,14 +12,13 @@
     <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Backend)' == 'Il2Cpp'">
-    <TargetFramework>net6.0</TargetFramework>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net6.0'">
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <InteropRoot Condition="'$(ArtifactsPath)' == ''">$(MSBuildThisFileDirectory)build/</InteropRoot>
     <InteropRoot Condition="'$(ArtifactsPath)' != ''">$(ArtifactsPath)/</InteropRoot>
     <Interop>$(InteropRoot)interop-$(UnityVersion)</Interop>
   </PropertyGroup>
-  <ItemGroup Condition="'$(Backend)' == 'Il2Cpp'">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net6.0'">
     <!-- The oldest version among the supported mod loaders, because a mod cannot use an older one than it was built with. A project that
          references a mod loader gets the version of that loader instead and sets LoaderHasInterop. -->
     <PackageReference Include="Il2CppInterop.Runtime" Version="1.5.0" ExcludeAssets="runtime" Condition="'$(LoaderHasInterop)' != 'true'" />
@@ -26,16 +26,14 @@
     <Reference Include="@(Unity)" HintPath="$(Interop)/%(Identity).dll" Private="false" />
   </ItemGroup>
   <!-- Projects are built at the same time and all need this. A target of one project with the same properties runs only once. -->
-  <Target Name="MakeInterop" BeforeTargets="ResolveAssemblyReferences" Condition="'$(Backend)' == 'Il2Cpp' and !Exists('$(Interop)/UnityEngine.CoreModule.dll')">
+  <Target Name="MakeInterop" BeforeTargets="ResolveAssemblyReferences" Condition="'$(TargetFramework)' == 'net6.0' and !Exists('$(Interop)/UnityEngine.CoreModule.dll')">
     <MSBuild Projects="$(MSBuildThisFileDirectory)tools/Tools.csproj" Targets="MakeInterop" RemoveProperties="Configuration;TargetFramework"
              Properties="UnityVersion=$(UnityVersion);Interop=$(Interop)" />
   </Target>
 
-  <PropertyGroup Condition="'$(Backend)' == 'Mono'">
-    <TargetFramework>netstandard2.1</TargetFramework>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(Backend)' == 'Mono'">
-    <PackageReference Include="UnityEngine.Modules" Version="2022.3.22" PrivateAssets="all" Publicize="true" />
+  <!-- A game's own package brings its version of Unity along. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1' and '$(GameHasUnity)' != 'true'">
+    <PackageReference Include="UnityEngine.Modules" Version="$(UnityVersion)" PrivateAssets="all" Publicize="true" />
     <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.2" PrivateAssets="all" />
   </ItemGroup>
 </Project>

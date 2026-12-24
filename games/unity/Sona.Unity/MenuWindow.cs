@@ -6,7 +6,22 @@ using Object = UnityEngine.Object;
 
 namespace Sona.Unity;
 
-/// <summary>The avatar menu, the button that opens it and the toggle wheel. A game says when each may appear and how it looks.</summary>
+/// <summary>What a game does at the moment, as far as the menu, the wheel and the doll have to know.</summary>
+public struct Moment
+{
+    /// <summary>The player walks around, and the mouse turns the camera.</summary>
+    public bool Playing;
+    /// <summary>One of the game's own menus is open, where a button for ours fits.</summary>
+    public bool InMenu;
+    /// <summary>Keys are letters now.</summary>
+    public bool Typing;
+    /// <summary>How the mouse moved, 1 being the way from the middle of the wheel to its edge.</summary>
+    public Vector2 Mouse;
+    /// <summary>Whom the doll copies, or null while the game hides its own displays or shows the player anyway.</summary>
+    public Character? Player;
+}
+
+/// <summary>The avatar menu, the button that opens it, the toggle wheel and the doll. A game says when each may appear and how it looks.</summary>
 public sealed class MenuWindow
 {
     const float MinMargin = 60, MaxWidth = 1680, Column = 440, Top = 96, ListTop = 180, ListHeight = 716;
@@ -17,18 +32,25 @@ public sealed class MenuWindow
     readonly int stageLayer;
     readonly string remark;
     readonly Wheel wheel;
+    readonly Doll doll;
     RectTransform? window, picture, words, list, toggles, opener;
     Preview? preview;
-    bool settings;
+    bool settings, spinning;
 
+    /// <summary>Called when the wheel opens and closes, during which the mouse should not turn the camera.</summary>
+    public event Action<bool>? Spun;
     /// <summary>Called after the menu opened or closed, for example to free the mouse.</summary>
     public event Action<bool>? Shown;
 
-    /// <summary><paramref name="stageLayer"/> is for <see cref="Preview"/>. <paramref name="remark"/> is something this game's players should know.</summary>
-    public MenuWindow(Look look, Paint paint, int stageLayer, string? remark = null)
+    /// <summary><paramref name="stageLayer"/> is for <see cref="Preview"/>. <paramref name="corner"/> is where the doll stands in a game that
+    /// leaves this corner free, and <paramref name="dollOn"/> whether it is there before the player chooses. <paramref name="remark"/> is
+    /// something this game's players should know.</summary>
+    public MenuWindow(Look look, Paint paint, int stageLayer, string corner, bool dollOn, string? remark = null)
     {
+        Doll.AtFirst = (dollOn, corner);
         (this.look, this.paint, this.stageLayer, this.remark) = (look, paint, stageLayer, remark ?? "");
         wheel = new Wheel(look, paint, stageLayer);
+        doll = new Doll(stageLayer);
         Engine.Changed += Refresh;
     }
 
@@ -51,12 +73,23 @@ public sealed class MenuWindow
         Shown?.Invoke(open);
     }
 
-    /// <summary>Call every frame. <paramref name="offer"/> shows a button that opens the menu, as fits the game's own menus.</summary>
-    public void Update(bool offer, KeyCode key, float seconds)
+    /// <summary>Call every frame, after the characters.</summary>
+    public void Update(Moment now, KeyCode menuKey, KeyCode wheelKey, float seconds)
     {
-        preview?.Drag(picture!, Input.mousePosition, Input.GetMouseButton(0));
+        if (!now.Typing && Keys.Pressed(menuKey)) Show(!IsOpen);
+        else if (IsOpen && Keys.Pressed(KeyCode.Escape)) Show(false);
+        preview?.Drag(picture!, Keys.Pointer(), Keys.Click());
         preview?.Show(Engine.State.Avatar, seconds);
-        bool wanted = offer && !IsOpen;
+        Offer(now.InMenu && !IsOpen, menuKey);
+
+        bool playing = now.Playing && !IsOpen;
+        bool open = wheel.Update(playing && !now.Typing && Keys.Held(wheelKey), now.Mouse, seconds);
+        if (open != spinning) Spun?.Invoke(spinning = open);
+        doll.Update(playing ? now.Player : null, seconds);
+    }
+
+    void Offer(bool wanted, KeyCode key)
+    {
         if (wanted == (opener != null)) return;
         if (wanted)
         {
@@ -69,9 +102,6 @@ public sealed class MenuWindow
             opener = null;
         }
     }
-
-    /// <summary>Call every frame. Returns whether the wheel is open, during which the camera should not turn.</summary>
-    public bool Spin(bool held, Vector2 mouse, float seconds) => wheel.Update(held, mouse, seconds);
 
     /// <summary>The avatar stands in the middle, with a column on each side.</summary>
     void Build()

@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>Runs inside the Unity editor and builds the player that <c>screenshots.ps1</c> starts.</summary>
 public static class BuildHost
@@ -27,6 +28,18 @@ public static class BuildHost
         PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Standalone, ManagedStrippingLevel.Disabled);
         BuildReport report = BuildPipeline.BuildPlayer(new[] { "Assets/Host.unity" }, "Host/Host.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
         EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+    }
+
+    /// <summary>Makes <c>figure/figure.bundle</c>. It is in the repository, because the mods are built without Unity. This has to be done
+    /// again only when the shader changes.</summary>
+    public static void Figure()
+    {
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11, GraphicsDeviceType.Direct3D12, GraphicsDeviceType.Vulkan });
+        var bundle = new AssetBundleBuild { assetBundleName = "figure.bundle", assetNames = new[] { "Assets/Figure.shader" } };
+        Directory.CreateDirectory("Bundles");
+        var made = BuildPipeline.BuildAssetBundles("Bundles", new[] { bundle }, BuildAssetBundleOptions.None, BuildTarget.StandaloneWindows64);
+        EditorApplication.Exit(made != null ? 0 : 1);
     }
 
     static void Save(string name, System.Action<Material> change)

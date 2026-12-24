@@ -7,7 +7,7 @@ namespace Sona.Unity;
 
 /// <summary>The player's avatar in a corner of the screen, doing what the player does. The avatar in the world is computed anyway, so this
 /// only draws it and what its hands hold once more, on a stage.</summary>
-public sealed class Doll
+sealed class Doll
 {
     /// <summary>In units of a <see cref="Look.Layer"/>.</summary>
     const float Margin = 16;
@@ -22,10 +22,15 @@ public sealed class Doll
 
     readonly int stageLayer;
     readonly List<MeshRenderer> copies = new();
+    readonly List<(MeshRenderer, Matrix4x4)> originals = new();
+    readonly List<(MeshRenderer, int)> copied = new();
     Stage? stage;
     RectTransform? layer;
     (string?, int, int, int) shown;
     Vector3 drift;
+    State? read;
+    string? chosen;
+    int size;
 
     /// <summary><paramref name="stageLayer"/> is for <see cref="Stage"/>.</summary>
     public Doll(int stageLayer)
@@ -34,6 +39,7 @@ public sealed class Doll
         Engine.Stopped += Remove;
     }
 
+    /// <summary>Null when there is none.</summary>
     static string? Corner => AtFirst is { } first && Engine.State.Option("doll", first.On) ? Engine.State.Option("dollCorner", first.Corner) : null;
     /// <summary>In percent of the screen's height.</summary>
     static int Size => Mathf.Clamp(Engine.State.Option("dollSize", 25), Sizes[0], Sizes[^1]);
@@ -53,12 +59,12 @@ public sealed class Doll
         }
     }
 
-    /// <summary>Call every frame after the <paramref name="player"/>, whose view has to be full. <paramref name="wanted"/> is false while the
-    /// game hides its own displays, or shows the player anyway.</summary>
-    public void Update(Character? player, bool wanted, float seconds)
+    /// <summary>Call every frame after the <paramref name="player"/>, whose view has to be full. Without a player there is no doll.</summary>
+    public void Update(Character? player, float seconds)
     {
-        string? corner = wanted && player is { Dressed: true, Visible: true, Gone: false } ? Corner : null;
-        var now = (corner, Size, Screen.width, Screen.height);
+        if (read != Engine.State) (read, chosen, size) = (Engine.State, Corner, Size);
+        string? corner = player is { Dressed: true, Visible: true, Gone: false } ? chosen : null;
+        var now = (corner, size, Screen.width, Screen.height);
         if (shown != now)
         {
             Remove();
@@ -67,29 +73,33 @@ public sealed class Doll
         }
         if (corner == null) return;
 
-        // Who lies on the ground or falls off a roof leaves the place where he stood. The doll stays in the picture.
+        // Who lies on the ground or falls off a roof leaves the place where they stood. The doll stays in the picture.
         Vector3 hips = player!.Place.inverse.MultiplyPoint3x4(player.Find(Bone.Hips)!.Value.GetColumn(3));
         drift = Vector3.Lerp(drift, new Vector3(hips.x, Mathf.Min(hips.y, 0), hips.z), seconds * Follow);
         Matrix4x4 toStage = Matrix4x4.TRS(stage!.Place, Quaternion.Euler(0, Turn, 0), Vector3.one) * Matrix4x4.Translate(-drift) * player.Place.inverse;
 
-        int count = 0;
-        foreach (MeshRenderer original in player.Shown)
+        player.Collect(originals);
+        for (int i = 0; i < originals.Count; i++)
         {
-            if (count == copies.Count) copies.Add(Copy());
-            MeshRenderer copy = copies[count++];
+            (MeshRenderer original, Matrix4x4 there) = originals[i];
+            if (i == copies.Count) copies.Add(Copy());
+            MeshRenderer copy = copies[i];
             copy.GetComponent<MeshFilter>().sharedMesh = original.GetComponent<MeshFilter>().sharedMesh;
-            copy.sharedMaterials = original.sharedMaterials;
-            Matrix4x4 place = toStage * original.transform.localToWorldMatrix;
+            // Only the avatar changes its materials, with its toggles. What the hands hold is another thing when it looks different.
+            if (i >= copied.Count || copied[i] != (original, player.Outfit)) copy.sharedMaterials = original.sharedMaterials;
+            Matrix4x4 place = toStage * there;
             copy.transform.SetPositionAndRotation(place.GetColumn(3), place.rotation);
             copy.transform.localScale = place.lossyScale;
         }
-        for (int i = 0; i < copies.Count; i++) copies[i].enabled = i < count;
-        stage.Shoot(player.Top);
+        copied.Clear();
+        foreach ((MeshRenderer original, _) in originals) copied.Add((original, player.Outfit));
+        for (int i = 0; i < copies.Count; i++) copies[i].enabled = i < originals.Count;
+        stage.Shoot(player.Top, copies);
     }
 
     void Build(string corner)
     {
-        float height = Look.Height * Size / 100, width = height * WidthPerHeight;
+        float height = Look.Height * size / 100, width = height * WidthPerHeight;
         stage = new Stage(stageLayer, Look.Pixels(width), Look.Pixels(height), aside: 100);
         layer = Look.Layer("Sona Doll", Order);
         float x = corner.EndsWith("Left") ? Margin : Look.Width - Margin - width, y = corner.StartsWith("top") ? Margin : Look.Height - Margin - height;
@@ -106,6 +116,7 @@ public sealed class Doll
         Object.Destroy(layer!.gameObject);
         foreach (MeshRenderer copy in copies) Object.Destroy(copy.gameObject);
         copies.Clear();
+        copied.Clear();
     }
 
     MeshRenderer Copy()

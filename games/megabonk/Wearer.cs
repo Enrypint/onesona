@@ -12,14 +12,11 @@ static class Wearer
 {
     /// <summary>A character is about 3.85 units tall.</summary>
     const float MetersPerUnit = 0.45f;
-    const float LowHealth = 0.25f;
 
     static GameObject? model;
     static Character? character;
     static CharacterDisplay? display;
     static float findIn;
-    static int health;
-    static bool alive;
 
     /// <summary>Who wears the avatar, in a run or in the menu.</summary>
     public static Character? Character => character;
@@ -59,7 +56,6 @@ static class Wearer
         // The hat is among them: where a hat sits on a head is only known for the game's own characters.
         character.Originals = now.GetComponentsInChildren<Renderer>(true).ToArray();
         character.Layer = renderer.renderer.gameObject.layer;
-        (alive, health) = (true, 0);
     }
 
     static void Follow(MyPlayer player)
@@ -72,12 +68,7 @@ static class Wearer
         character!.Move(grinding ? 0 : velocity.magnitude * MetersPerUnit, !grinding && !movement.grounded);
 
         PlayerHealth body = player.inventory.playerHealth;
-        int left = body.GetCombinedHp();
-        if (left < health) character.Report(Trigger.Damaged, (float)(health - left) / body.maxHp);
-        if (alive && body.IsDead()) character.Report(Trigger.Dying);
-        (health, alive) = (left, !body.IsDead());
-        character.Report(Trigger.Dead, !alive);
-        character.Report(Trigger.LowHealth, alive && body.GetHpRatio() < LowHealth);
+        character.Watch((float)body.GetCombinedHp() / body.maxHp, !body.IsDead());
     }
 
     static PlayerRenderer? InMenu(float seconds)

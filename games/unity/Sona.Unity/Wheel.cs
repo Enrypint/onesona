@@ -43,7 +43,7 @@ sealed class Wheel
         }
 
         int pages = Math.Max(1, (all.Count + Places - 1) / Places);
-        page = ((page - Math.Sign(Input.mouseScrollDelta.y)) % pages + pages) % pages;
+        page = ((page - Math.Sign(Keys.Scroll())) % pages + pages) % pages;
         Toggle[] shown = all.Skip(page * Places).Take(Places).ToArray();
         aim = Vector2.ClampMagnitude(aim + mouse, 1);
         int place = Native.sona_wheel_at((uint)shown.Length, aim.x, -aim.y);

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <UnityVersion>6000.0.46</UnityVersion>
+  </PropertyGroup>
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.Valheim</AssemblyName>
+    <RootNamespace>Sona.Valheim</RootNamespace>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <!-- The game's package does not say for which .NET it is, and its assemblies want other versions of parts that the mod does not use. -->
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="stubs/**" />
+    <Compile Include="../unity/BepInEx5.cs;../unity/GameLook.cs" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+    <!-- The game's own assemblies without code. They leave out what is not the game's, so that comes from elsewhere. -->
+    <PackageReference Include="ValheimGameLibz" Version="0.221.12" ExcludeAssets="all" GeneratePathProperty="true" />
+    <Reference Include="$(PkgValheimGameLibz)/lib/assembly_*.dll;$(PkgValheimGameLibz)/lib/Splatform.dll" Private="false" />
+    <PackageReference Include="Unity.InputSystem" Version="1.5.0" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+    <ProjectReference Include="../unity/stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
+    <ProjectReference Include="stubs/Unity.TextMeshPro/Unity.TextMeshPro.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -11,7 +11,7 @@ using Avatar = Il2CppSLZ.VRMK.Avatar;
 
 namespace Sona.Bonelab;
 
-/// <summary>Knows who wears an avatar: the player, his reflections, other players and some NPCs.</summary>
+/// <summary>Knows who wears an avatar: the player and their reflections, other players and some NPCs.</summary>
 static class People
 {
     /// <summary>By what identifies the body the game shows. Another BONELAB avatar is another body. Null for bodies that are not human.</summary>
@@ -49,6 +49,7 @@ static class People
             if (body != null) npc.Report(body.Character);
         }
 
+        if (Bodies.Count == Here.Count) return;
         foreach (int key in Bodies.Keys.Where(key => !Here.Contains(key)).ToList())
         {
             Bodies[key]?.Dispose();

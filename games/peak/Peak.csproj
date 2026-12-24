@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <GameHasUnity>true</GameHasUnity>
+  </PropertyGroup>
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.Peak</AssemblyName>
+    <RootNamespace>Sona.Peak</RootNamespace>
+    <!-- The stubs of the shared library would come along, but this game's own assemblies are in a package. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../unity/BepInEx5.cs;../unity/GameLook.cs" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+    <PackageReference Include="PEAK.Modding.GameLibs.Steam" Version="3.2.0-ngd.0" ExcludeAssets="runtime" Publicize="true" />
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.2" PrivateAssets="all" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Sona.Unity;
 using TMPro;
 using UnityEngine;
@@ -21,11 +22,10 @@ public sealed class Host : MonoBehaviour
     readonly List<(string Name, Character Character)> shown = new();
     Paint paint;
     MenuWindow menu;
-    Doll doll;
     Light sun;
     int player;
     Camera eye;
-    bool good = true, wheel, dollWanted;
+    bool good = true, wheel, dollWanted, speaks;
 
     static string Setting(string name) => Environment.GetEnvironmentVariable("SONA_" + name);
 
@@ -38,6 +38,8 @@ public sealed class Host : MonoBehaviour
             return;
         }
         Texts.Russian = Setting("LANGUAGE") == "ru";
+        // Half of the runs take the pictures as games compiled with IL2CPP do.
+        if (Texts.Russian) typeof(Look).Assembly.GetType("Sona.Unity.Figure").GetField("shader", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, null);
         Engine.SetOption("speed", 1.5f);
         Engine.SetOption("words", "a \"quoted\" word");
         paint = new Paint { Opaque = Resources.Load<Material>("Opaque"), Cutout = Resources.Load<Material>("Cutout") };
@@ -46,7 +48,15 @@ public sealed class Host : MonoBehaviour
         Add("running", root => new Skeleton(root, 1.75f), 5, false);
         Add("falling", root => new Skeleton(root, 1.75f), 2, true);
         Add("copying a humanoid", root => new Skeleton(root, new[] { Mannequin.Make(root) }), 0, false);
-        Add("arms that follow joints", root => new Skeleton(root, new[] { Mannequin.Make(root) }, followJoints: true), 0, false);
+        Add("arms that follow joints", root =>
+        {
+            // The arms in first person have the bones of a body, but their root points anywhere.
+            SkinnedMeshRenderer arms = Mannequin.Make(root);
+            var turned = new GameObject("Turned").transform;
+            turned.SetParent(root, false);
+            turned.localRotation = Quaternion.Euler(70, 20, 130);
+            return new Skeleton(new Skeleton(root, new[] { arms }), turned, arms, followJoints: true);
+        }, 0, false);
         shown.Last().Character.View = View.Arms;
         // These two are far away and get a picture of their own.
         Add("following usual limbs", root => new Skeleton(root, new[] { Mannequin.Make(root) }, followJoints: true), 0, false, Joints);
@@ -63,9 +73,8 @@ public sealed class Host : MonoBehaviour
         eye.orthographic = true;
         eye.orthographicSize = 1.2f;
         eye.transform.SetPositionAndRotation(new Vector3(-(Row - 1) * Spacing / 2, 1, 10), Quaternion.Euler(0, 180, 0));
-        menu = new MenuWindow(new GameLook(new[] { GameButton() }, new Color(0.085f, 0.09f, 0.105f)), paint, 5, "A remark that only this game has.");
-        Doll.AtFirst = (true, "bottomLeft");
-        doll = new Doll(5);
+        menu = new MenuWindow(new GameLook(new[] { GameButton() }, new Color(0.085f, 0.09f, 0.105f)), paint, 5, "bottomLeft", dollOn: true, "A remark that only this game has.");
+        Keys.Held = _ => wheel;
         StartCoroutine(Shoot());
     }
 
@@ -116,9 +125,8 @@ public sealed class Host : MonoBehaviour
     void LateUpdate() => Engine.Frame(() =>
     {
         shown.ForEach(one => one.Character.Update(Step));
-        menu.Update(false, KeyCode.F7, Step);
-        menu.Spin(wheel, new Vector2(0.1f, 0.05f), Step);
-        doll.Update(shown[player].Character, dollWanted, Step);
+        if (speaks) shown[player].Character.Speak(0.04f, 0.005f, Step);
+        menu.Update(new Moment { Playing = true, Player = dollWanted ? shown[player].Character : null, Mouse = new Vector2(0.1f, 0.05f) }, KeyCode.F7, KeyCode.Z, Step);
     });
 
     IEnumerator Shoot()
@@ -129,17 +137,22 @@ public sealed class Host : MonoBehaviour
         foreach (var choice in Sona.Unity.Menu.Avatars) Debug.Log($"avatar: {choice.Name} / {choice.Detail} chosen={choice.Chosen}");
         Check("options are kept", Engine.State.Option("speed", 0f) == 1.5f && Engine.State.Option("words", "") == "a \"quoted\" word" && Engine.State.Option("unknown", true));
         CheckDrag();
+        CheckGarbage();
 
-        menu.Show(true);
         for (int i = 0; i < Settle; i++) yield return null;
         Texture2D line = Take("characters", TileWidth * Row, TileHeight);
         for (int i = 0; i < Row; i++) CheckCovered(line, i * TileWidth, TileWidth, shown[i].Name);
+        CheckJoints(shown[Row - 1]);
         CheckJoints(shown[Row]);
         CheckJoints(shown[Row + 1]);
         yield return ShootDoll();
         eye.transform.position = Joints * 1.1f + new Vector3(0, 1.4f, 10);
         eye.orthographicSize = 1.8f;
         Take("joints", 1600, 800);
+        ShootCorpse();
+        ShootOddBodies();
+        menu.Show(true);
+        for (int i = 0; i < Settle; i++) yield return null;
         shown.ForEach(one => one.Character.Visible = false);
         yield return null;
 
@@ -209,6 +222,9 @@ public sealed class Host : MonoBehaviour
         foreach (string toggle in new[] { "Red jacket", "Lantern" }) Engine.Set(Engine.State.Toggles.Single(one => one.Name == toggle), true);
         yield return Pose(0);
         foreach (string toggle in new[] { "Red jacket", "Lantern" }) Engine.Set(Engine.State.Toggles.Single(one => one.Name == toggle), false);
+        speaks = true;
+        yield return Pose(0);
+        speaks = false;
         (sun.enabled, RenderSettings.ambientMode, RenderSettings.ambientLight) = (false, UnityEngine.Rendering.AmbientMode.Flat, Color.black);
         yield return Pose(0);
         sun.enabled = true;
@@ -242,16 +258,122 @@ public sealed class Host : MonoBehaviour
     /// <summary>What a click on some words reaches.</summary>
     static Button Find(string words) => FindObjectsOfType<TMP_Text>().Single(text => text.text == words).GetComponentInParent<Button>();
 
+    /// <summary>Somebody who lies on the ground, far from where their root stayed.</summary>
+    void ShootCorpse()
+    {
+        var root = new GameObject("Corpse").transform;
+        root.position = Joints + new Vector3(0, 6, 30);
+        SkinnedMeshRenderer remains = Mannequin.Make(root);
+        var body = new Skeleton(root, new[] { remains });
+        Transform hips = remains.bones[0];
+        hips.SetPositionAndRotation(Joints + new Vector3(0, 0.12f, 0), Quaternion.Euler(-90, 60, 0));
+        Character corpse = Character.Me(new Skeleton(body, root, remains, loose: true), paint);
+        shown.ForEach(one => one.Character.Visible = false);
+        shown.ForEach(one => one.Character.Update(0));
+        for (int i = 0; i < 60; i++) corpse.Update(Step);
+        eye.transform.SetPositionAndRotation(Joints + new Vector3(0, 3, 6), Quaternion.Euler(24, 180, 0));
+        CheckCovered(Take("corpse", 800, 600), 0, 800, "corpse");
+        float height = corpse.Find(Bone.Hips).Value.GetColumn(3).y;
+        Check($"the corpse lies on the ground (hips at {height:F2} m)", height is > 0 and < 0.3f);
+        corpse.Dispose();
+        shown.ForEach(one => one.Character.Visible = true);
+    }
+
+    /// <summary>A body whose skin lies on its back in its file and which no root follows, as in PEAK, a robot of stiff parts without usable
+    /// legs, as in R.E.P.O., and a head.</summary>
+    void ShootOddBodies()
+    {
+        Vector3 Place(int i) => Joints + new Vector3(3 - 2 * i, 0, 60);
+        shown.ForEach(one => one.Character.Visible = false);
+        shown.ForEach(one => one.Character.Update(0));
+
+        var root = new GameObject("Free").transform;
+        SkinnedMeshRenderer first = Mannequin.Make(root), skin = new GameObject("Skin").AddComponent<SkinnedMeshRenderer>();
+        skin.transform.SetParent(root, false);
+        (skin.transform.localRotation, skin.transform.localScale) = (Quaternion.Euler(-90, 0, 0), Vector3.one * 100);
+        Matrix4x4 place = root.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+        skin.sharedMesh = new Mesh { bindposes = first.sharedMesh.bindposes.Select(bind => bind * place).ToArray() };
+        skin.bones = first.bones;
+        first.bones[0].SetPositionAndRotation(Place(0) + Vector3.up * 0.95f, Quaternion.Euler(0, 25, 0));
+        Character free = Character.Me(new Skeleton(skin), paint);
+
+        root = new GameObject("Robot").transform;
+        root.SetPositionAndRotation(Place(1), Quaternion.Euler(0, 25, 0));
+        Transform Part(string name, Transform parent, float x, float y, Quaternion turn)
+        {
+            Transform part = new GameObject(name).transform;
+            part.SetParent(parent, false);
+            (part.localPosition, part.localRotation) = (new Vector3(x, y, 0), turn);
+            return part;
+        }
+        Transform hips = Part("Hips", root, 0, 0.5f, Quaternion.identity), chest = Part("Chest", hips, 0, 0.3f, Quaternion.Euler(0, 15, 0)), head = Part("Head", chest, 0, 0.3f, Quaternion.Euler(-10, -30, 0));
+        var joints = new List<(Bone, Transform, Matrix4x4)>
+        {
+            (Bone.Hips, hips, Matrix4x4.Translate(new Vector3(0, 0.6f, 0))), (Bone.Chest, chest, Matrix4x4.Translate(new Vector3(0, 0.9f, 0))), (Bone.Head, head, Matrix4x4.Translate(new Vector3(0, 1.2f, 0))),
+        };
+        // The left arm points forward, as with a torch, the right one down.
+        foreach ((Bone bone, float x, Quaternion turn) in new[] { (Bone.LeftUpperArm, -0.2f, Quaternion.identity), (Bone.RightUpperArm, 0.2f, Quaternion.Euler(80, 0, 0)) })
+        {
+            joints.Add((bone, Part(bone.ToString(), chest, x, 0.2f, turn), Matrix4x4.TRS(new Vector3(x, 1.1f, 0), Quaternion.Euler(90, 0, 0), Vector3.one)));
+        }
+        Character robot = Character.Me(new Skeleton(root, joints), paint);
+
+        root = new GameObject("Head").transform;
+        root.SetPositionAndRotation(Place(2) + Vector3.up * 0.3f, Quaternion.Euler(0, 0, 80));
+        Character only = Character.Me(new Skeleton(root, 1.75f), paint);
+        only.HeadAt = root;
+
+        for (int i = 0; i < 60; i++)
+        {
+            robot.Move(1.4f, false);
+            foreach (Character one in new[] { free, robot, only }) one.Update(Step);
+        }
+        eye.transform.SetPositionAndRotation(Place(1) + new Vector3(0, 1, 10), Quaternion.Euler(0, 180, 0));
+        Texture2D picture = Take("odd", 1500, 700);
+        for (int i = 0; i < 3; i++) CheckCovered(picture, i * 500, 500, new[] { "a free body", "a robot", "a head" }[i]);
+        CheckJoints(("Free", free));
+        foreach (Character one in new[] { free, robot, only }) one.Dispose();
+        shown.ForEach(one => one.Character.Visible = true);
+    }
+
     /// <summary>With followJoints an avatar holds and touches what the game's character does, whatever their proportions.</summary>
     void CheckJoints((string Name, Character Character) one)
     {
-        // Feet are not in the library's list of bones, because no game needs them yet.
-        foreach ((string name, int bone) in new[] { ("LeftHand", 20), ("RightHand", 24), ("LeftFoot", 11), ("RightFoot", 15) })
+        foreach (Bone bone in new[] { Bone.LeftHand, Bone.RightHand, Bone.LeftFoot, Bone.RightFoot })
         {
-            Transform joint = GameObject.Find(one.Name).GetComponentsInChildren<Transform>().Single(joint => joint.name == "mixamorig:" + name);
-            float distance = Vector3.Distance(joint.position, one.Character.Find((Bone)bone).Value.GetColumn(3));
-            Check($"{one.Name}: {name} is on its joint ({distance * 100:F1} cm away)", distance < 0.01f);
+            Transform joint = GameObject.Find(one.Name).GetComponentsInChildren<Transform>().Single(joint => joint.name == "mixamorig:" + bone);
+            float distance = Vector3.Distance(joint.position, one.Character.Find(bone).Value.GetColumn(3));
+            Check($"{one.Name}: {bone} is on its joint ({distance * 100:F1} cm away)", distance < 0.01f);
         }
+    }
+
+    /// <summary>What happens for every person in every frame must not make work for the garbage collector.</summary>
+    void CheckGarbage()
+    {
+        const int frames = 3000;
+        var root = new GameObject("Tidy").transform;
+        SkinnedMeshRenderer skin = Mannequin.Make(root);
+        var cast = new Cast();
+        cast.Add(1, 0, Character.Me(new Skeleton(skin), paint)).Replace(root.gameObject, part => part.gameObject.layer == 9);
+        void Update()
+        {
+            Character one = cast.Find(1, 0);
+            one.Follow(skin);
+            one.Watch(1, true);
+            one.Speak(0.04f, 0.005f, Step);
+            one.Update(Step);
+            cast.Sweep();
+        }
+        for (int i = 0; i < 10; i++) Update();
+        GC.Collect();
+        long before = GC.GetTotalMemory(true);
+        for (int i = 0; i < frames; i++) Update();
+        float each = (GC.GetTotalMemory(false) - before) / (float)frames;
+        Check($"a person makes no garbage ({each:F1} bytes per frame)", each < 8);
+        Check("the body of the game is hidden", skin.forceRenderingOff);
+        cast.Sweep();
+        Check("the body of the game comes back", !skin.forceRenderingOff);
+        Destroy(root.gameObject);
     }
 
     void CheckDrag()

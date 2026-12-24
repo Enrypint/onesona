@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -10,7 +11,9 @@ namespace Sona.Unity;
 /// and at night.</summary>
 sealed class Stage : IDisposable
 {
+    /// <summary>The same as in <c>figure/Figure.shader</c>.</summary>
     const float Lamp = 0.9f, Sky = 0.45f;
+    const float FieldOfView = 25, Near = 0.1f, Far = 20;
     /// <summary>The names by which Unity's shaders know the light of the sky.</summary>
     static readonly string[] SkyValues = { "unity_SHAr", "unity_SHAg", "unity_SHAb", "unity_SHBr", "unity_SHBg", "unity_SHBb", "unity_SHC" };
 
@@ -44,9 +47,9 @@ sealed class Stage : IDisposable
         camera.backgroundColor = Color.clear;
         // Otherwise a game may draw into a format that cannot be see-through.
         camera.allowHDR = false;
-        camera.fieldOfView = 25;
-        camera.nearClipPlane = 0.1f;
-        camera.farClipPlane = 20;
+        camera.fieldOfView = FieldOfView;
+        camera.nearClipPlane = Near;
+        camera.farClipPlane = Far;
 
         light = Add("Light").AddComponent<Light>();
         light.enabled = false;
@@ -73,11 +76,19 @@ sealed class Stage : IDisposable
         renderer.SetPropertyBlock(sky);
     }
 
-    /// <summary>Takes the picture. The camera steps back until an avatar of this height fits, whether it is a child or a giant.</summary>
-    public void Shoot(float height)
+    /// <summary>Takes a picture of those who stand on the stage. The camera steps back until an avatar of this height fits, whether it is a
+    /// child or a giant.</summary>
+    public void Shoot(float height, List<MeshRenderer> shown)
     {
         camera.transform.position = Place + new Vector3(0, height * 0.5f, height * 2.6f);
         camera.transform.rotation = Quaternion.Euler(0, 180, 0);
+#if NETSTANDARD
+        if (Figure.Ready)
+        {
+            Figure.Draw(Picture, camera.transform.localToWorldMatrix, FieldOfView, Near, Far, shown);
+            return;
+        }
+#endif
         light.enabled = true;
         camera.Render();
         light.enabled = false;

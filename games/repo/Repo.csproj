@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <GameHasUnity>true</GameHasUnity>
+  </PropertyGroup>
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.Repo</AssemblyName>
+    <RootNamespace>Sona.Repo</RootNamespace>
+    <!-- The stubs of the shared library would come along, but this game's own assemblies are in a package. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../unity/BepInEx5.cs;../unity/GameLook.cs" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+    <PackageReference Include="R.E.P.O.Modding.GameLibs.Steam" Version="0.5.4-ngd.0" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+  </ItemGroup>
+</Project>

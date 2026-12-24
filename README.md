@@ -20,6 +20,11 @@ character. When you change the avatar, it changes in every game. The mods, the e
 | [Schedule I](games/schedule-one) | MelonLoader mod | in testing |
 | [Megabonk](games/megabonk) | BepInEx mod | in testing |
 | [BONELAB](games/bonelab) | MelonLoader mod | in testing |
+| [Lethal Company](games/lethal-company) | BepInEx mod | in testing |
+| [R.E.P.O.](games/repo) | BepInEx mod | in testing |
+| [PEAK](games/peak) | BepInEx mod | in testing |
+| [Content Warning](games/content-warning) | BepInEx mod | in testing |
+| [Valheim](games/valheim) | BepInEx mod | in testing |
 | [POSTAL 2](games/postal2) | converts to game packages | works |
 | [Deadlock](games/deadlock) | replaces a hero with a `.vpk` | works |
 
@@ -32,6 +37,7 @@ folder says how to install it and what does not work.
 - Moves ears, tails, hair and scarves with spring physics
 - Switches clothes, colours, props and faces from a menu or a wheel
 - Reacts to damage, fire, sleep and death with faces and sounds
+- Moves its mouth when you speak, so far in Lethal Company, R.E.P.O., PEAK and Content Warning
 - Shows you your avatar in a corner of the screen, doing what you do
 - Lets one game differ from the others, for example with a prop in another place
 - Shows your avatar to other players through a [relay](docs/multiplayer.md) that anyone can run
@@ -54,9 +60,12 @@ npm install
 npm run dev
 ```
 
-Pip is the sample avatar. It uses every feature, so [its folder](avatars/pip) is a good place to start from.
+There are two sample avatars. Pip is small and uses every feature, so [its folder](avatars/pip) is a good place to start from.
+[Rusk](avatars/rusk) is as tall as the characters of most games.
 
 ![Pip in four outfits](docs/images/pip.jpg)
+
+![Rusk in four outfits](docs/images/rusk.jpg)
 
 Without the editor, `new` starts a folder with the model and its settings, and `build` packs the folder into a `.sona` file:
 
@@ -71,7 +80,7 @@ The settings are one short JSON file, described in [Avatar format](docs/avatar-f
 
 1. Get the mod for your game from the [downloads](https://github.com/Enrypint/onesona/releases). Its README says how to
    install it.
-2. Put a `.sona` file into the avatars folder, such as `pip.sona` from the downloads: `%APPDATA%\Sona\avatars` on Windows, `~/.local/share/Sona/avatars` on
+2. Put a `.sona` file into the avatars folder: `%APPDATA%\Sona\avatars` on Windows, `~/.local/share/Sona/avatars` on
    Linux, `~/Library/Application Support/Sona/avatars` on macOS.
 3. Choose the avatar in the game's Sona menu. The other games remember the choice.
 
@@ -92,5 +101,5 @@ On Linux, both need the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 
 ## Licence
 
-[MIT](LICENSE). Pip, the sample avatar, is [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The games belong to their
-owners, who have nothing to do with this project.
+[MIT](LICENSE). The sample avatars Pip and Rusk are [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The games
+belong to their owners, who have nothing to do with this project.

@@ -8,6 +8,8 @@ namespace Sona.Unity;
 /// <summary>How a game paints avatars: a material of the game to copy, and the names of its properties.</summary>
 public sealed class Paint
 {
+    const int AlphaTest = 2450;
+
     public Material Opaque = null!;
     /// <summary>Copied for materials with holes or see-through parts.</summary>
     public Material Cutout = null!;
@@ -17,6 +19,29 @@ public sealed class Paint
     /// <summary>Set to 0 to show both sides of a triangle.</summary>
     public string Sides = "_Cull";
     public string EmissionKeyword = "_EMISSION";
+    public string EmissionColor = "_EmissionColor";
+    public string EmissionTexture = "_EmissionMap";
+
+    /// <summary>For a game with Unity's built-in renderer.</summary>
+    public static Paint BuiltIn() => new() { Opaque = Make("Standard", "_Glossiness", false), Cutout = Make("Standard", "_Glossiness", true) };
+
+    /// <summary>For a game with Unity's Universal Render Pipeline.</summary>
+    public static Paint Universal()
+    {
+        const string shader = "Universal Render Pipeline/Lit";
+        return new() { Opaque = Make(shader, "_Smoothness", false), Cutout = Make(shader, "_Smoothness", true), Texture = "_BaseMap", Color = "_BaseColor" };
+    }
+
+    static Material Make(string shader, string smoothness, bool holes)
+    {
+        var material = new Material(Shader.Find(shader)) { hideFlags = HideFlags.DontUnloadUnusedAsset };
+        material.SetFloat(smoothness, 0.1f);
+        if (!holes) return material;
+        material.SetFloat("_AlphaClip", 1);
+        material.EnableKeyword("_ALPHATEST_ON");
+        material.renderQueue = AlphaTest;
+        return material;
+    }
 }
 
 /// <summary>The textures and materials of one avatar, shared by everybody who wears it.</summary>
@@ -53,7 +78,13 @@ sealed unsafe class Wardrobe
     {
         if (--users > 0) return;
         Open.Remove(key);
-        foreach (Material material in Materials) Object.Destroy(material);
+        foreach (Material material in Materials)
+        {
+#if NETSTANDARD
+            Figure.Forget(material);
+#endif
+            Object.Destroy(material);
+        }
         foreach (Texture2D texture in textures) Object.Destroy(texture);
     }
 
@@ -75,18 +106,23 @@ sealed unsafe class Wardrobe
     {
         bool solid = source.Alpha == Native.Alpha.Opaque;
         var material = new Material(solid ? paint.Opaque : paint.Cutout) { hideFlags = HideFlags.DontUnloadUnusedAsset };
+        Texture2D Find(int texture) => texture < 0 ? Texture2D.whiteTexture : textures[texture];
+        float cutoff = solid ? 0 : source.Alpha == Native.Alpha.Cutout ? source.AlphaCutoff : 0.5f;
         material.SetColor(paint.Color, source.Color);
-        material.SetTexture(paint.Texture, source.Texture < 0 ? Texture2D.whiteTexture : textures[source.Texture]);
-        if (!solid) material.SetFloat(paint.Cutoff, source.Alpha == Native.Alpha.Cutout ? source.AlphaCutoff : 0.5f);
+        material.SetTexture(paint.Texture, Find(source.Texture));
+        if (!solid) material.SetFloat(paint.Cutoff, cutoff);
         if (source.DoubleSided != 0) material.SetFloat(paint.Sides, 0);
 
         var glow = new Color(source.EmissiveRed, source.EmissiveGreen, source.EmissiveBlue);
         if (glow.maxColorComponent > 0)
         {
             material.EnableKeyword(paint.EmissionKeyword);
-            material.SetColor("_EmissionColor", glow.linear);
-            material.SetTexture("_EmissionMap", source.EmissiveTexture < 0 ? Texture2D.whiteTexture : textures[source.EmissiveTexture]);
+            material.SetColor(paint.EmissionColor, glow.linear);
+            material.SetTexture(paint.EmissionTexture, Find(source.EmissiveTexture));
         }
+#if NETSTANDARD
+        Figure.Learn(material, Find(source.Texture), source.Color, cutoff, Find(source.EmissiveTexture), glow);
+#endif
         return material;
     }
 }

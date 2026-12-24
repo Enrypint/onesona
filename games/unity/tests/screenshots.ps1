@@ -9,15 +9,15 @@ $library = "$Work\library"
 $project = "$Work\project"
 $player = "$project\Host"
 
-dotnet build "$PSScriptRoot\..\Sona.Unity" -c Release -v quiet -p:Backend=Mono --artifacts-path $library
+dotnet build "$PSScriptRoot\..\Sona.Unity" -c Release -f netstandard2.1 -v quiet --artifacts-path $library
 if ($LASTEXITCODE) { exit 1 }
-$assembly = (Get-ChildItem "$library\bin" -Recurse -Filter Sona.Unity.dll)[0].FullName
+$assembly = (Get-ChildItem "$library\bin\Sona.Unity" -Recurse -Filter Sona.Unity.dll)[0].FullName
 
 $code = "$PSScriptRoot\Host.cs", "$PSScriptRoot\..\GameLook.cs"
 $sources = Get-FileHash ($code + "$PSScriptRoot\BuildHost.cs") | ForEach-Object Hash | Out-String
 if (-not (Test-Path "$player\Host.exe") -or (Get-Content "$Work\built.txt" -Raw -ErrorAction Ignore) -ne $sources) {
     New-Item "$project\Assets\Editor", "$project\Packages", "$project\ProjectSettings" -ItemType Directory -Force | Out-Null
-    '{"dependencies":{"com.unity.modules.animation":"1.0.0","com.unity.modules.imageconversion":"1.0.0","com.unity.textmeshpro":"3.0.6","com.unity.ugui":"1.0.0"}}' | Set-Content "$project\Packages\manifest.json"
+    '{"dependencies":{"com.unity.modules.animation":"1.0.0","com.unity.modules.assetbundle":"1.0.0","com.unity.modules.imageconversion":"1.0.0","com.unity.textmeshpro":"3.0.6","com.unity.ugui":"1.0.0"}}' | Set-Content "$project\Packages\manifest.json"
     "m_EditorVersion: 2022.3.22f1" | Set-Content "$project\ProjectSettings\ProjectVersion.txt"
     "-langversion:10 -nowarn:8632" | Set-Content "$project\Assets\csc.rsp"
     Copy-Item ($code + $assembly) "$project\Assets"

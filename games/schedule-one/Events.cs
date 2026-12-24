@@ -12,23 +12,14 @@ namespace Sona.ScheduleOne;
 /// <summary>Tells the avatar what happens to the player. Other players' computers report for them, through the relay.</summary>
 static class Events
 {
-    const float FullHealth = 100, LowHealth = 25;
+    const float FullHealth = 100;
 
-    static Player? watched;
-    static float health;
-    static bool alive;
     static bool hit;
     static NPC? victim;
 
     public static void Watch(Player me, Character body)
     {
-        float now = me.Health.CurrentHealth;
-        if (watched != me) (watched, health, alive) = (me, now, me.Health.IsAlive);
-        if (now < health) body.Report(Trigger.Damaged, (health - now) / FullHealth);
-        if (alive && !me.Health.IsAlive) body.Report(Trigger.Dying);
-        (health, alive) = (now, me.Health.IsAlive);
-        body.Report(Trigger.Dead, !alive);
-        body.Report(Trigger.LowHealth, alive && health < LowHealth);
+        body.Watch(me.Health.CurrentHealth / FullHealth, me.Health.IsAlive);
         body.Report(Trigger.Sleeping, me.IsSleeping || me.IsUnconscious);
 
         if (hit) body.Report(Trigger.Attacking);

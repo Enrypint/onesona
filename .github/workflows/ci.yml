@@ -56,7 +56,7 @@ jobs:
   unity-games:
     strategy:
       matrix:
-        game: [bonelab, megabonk, schedule-one]
+        game: [bonelab, content-warning, lethal-company, megabonk, peak, repo, schedule-one, valheim]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

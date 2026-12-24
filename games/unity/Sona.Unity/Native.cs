@@ -130,6 +130,9 @@ static unsafe class Native
     public static extern void sona_trigger(uint character, Trigger trigger, float value);
 
     [DllImport(Library)]
+    public static extern void sona_speak(uint character, float loudness);
+
+    [DllImport(Library)]
     public static extern void sona_listen(UnityEngine.Matrix4x4* camera);
 
     [DllImport(Library)]
@@ -145,7 +148,22 @@ public enum Trigger { Damaged, Dying, Attacking, Killing, Dead, LowHealth, Burni
 
 /// <summary>The part of an avatar a camera should see.</summary>
 [Flags]
-public enum View { Full = 1, Headless = 2, Arms = 4, LeftArm = 8, RightArm = 16 }
+public enum View
+{
+    Full = 1, Headless = 2, Arms = 4, LeftArm = 8, RightArm = 16,
+    /// <summary>What <see cref="Headless"/> leaves out. The engine does not know this one, <see cref="AvatarMesh"/> does.</summary>
+    Head = 32,
+}
 
-/// <summary>Bones that games hang things on, numbered as in <c>crates/sona/src/human.rs</c>.</summary>
-public enum Bone { Hips = 0, Chest = 2, Head = 5, LeftHand = 20, RightHand = 24 }
+/// <summary>The bones of an avatar, in the order of <c>crates/sona/src/human.rs</c>.</summary>
+public enum Bone
+{
+    Hips, Spine, Chest, UpperChest, Neck, Head, LeftEye, RightEye, Jaw, LeftUpperLeg, LeftLowerLeg, LeftFoot, LeftToes,
+    RightUpperLeg, RightLowerLeg, RightFoot, RightToes, LeftShoulder, LeftUpperArm, LeftLowerArm, LeftHand, RightShoulder,
+    RightUpperArm, RightLowerArm, RightHand, LeftThumbMetacarpal, LeftThumbProximal, LeftThumbDistal, LeftIndexProximal,
+    LeftIndexIntermediate, LeftIndexDistal, LeftMiddleProximal, LeftMiddleIntermediate, LeftMiddleDistal, LeftRingProximal,
+    LeftRingIntermediate, LeftRingDistal, LeftLittleProximal, LeftLittleIntermediate, LeftLittleDistal, RightThumbMetacarpal,
+    RightThumbProximal, RightThumbDistal, RightIndexProximal, RightIndexIntermediate, RightIndexDistal, RightMiddleProximal,
+    RightMiddleIntermediate, RightMiddleDistal, RightRingProximal, RightRingIntermediate, RightRingDistal, RightLittleProximal,
+    RightLittleIntermediate, RightLittleDistal,
+}

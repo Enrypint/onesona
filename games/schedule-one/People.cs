@@ -10,20 +10,22 @@ using Object = UnityEngine.Object;
 
 namespace Sona.ScheduleOne;
 
-/// <summary>Knows who wears an avatar: every player, the arms the player sees of himself, and the figure in the main menu.</summary>
+/// <summary>Knows who wears an avatar: every player, the arms that players see of themselves, and the figure in the main menu.</summary>
 static class People
 {
     const string MenuScene = "Menu";
 
     static readonly Dictionary<int, Person> Players = new();
+    static readonly HashSet<int> Here = new();
+    static readonly List<int> Gone = new();
     static Person? arms, figure;
     static Paint? paint;
-    static bool online;
+    static string? name;
 
     /// <summary>The player's whole body. In first person the game draws it, too, on a layer that the player's camera leaves out.</summary>
     public static Character? Me { get; private set; }
 
-    public static Paint Paint => paint ??= MakePaint();
+    public static Paint Paint => paint ??= Sona.Unity.Paint.Universal();
 
     public static void EnterScene(string name)
     {
@@ -35,12 +37,12 @@ static class People
     public static void Update(float seconds)
     {
         Player me = Player.Local;
-        var here = new HashSet<int>();
+        Here.Clear();
         for (int i = 0; me != null && i < Player.PlayerList.Count; i++)
         {
             Player player = Player.PlayerList[i];
             int key = player.GetInstanceID();
-            here.Add(key);
+            Here.Add(key);
             if (!Players.TryGetValue(key, out Person? person))
             {
                 string? id = player == me ? null : SteamId(player);
@@ -49,17 +51,24 @@ static class People
             }
             person.Update(seconds);
         }
-        foreach (int key in Players.Keys.Where(key => !here.Contains(key)).ToList())
+        foreach (int key in Players.Keys)
+        {
+            if (!Here.Contains(key)) Gone.Add(key);
+        }
+        foreach (int key in Gone)
         {
             Players[key].Leave();
             Players.Remove(key);
         }
+        Gone.Clear();
 
         UpdateArms(me, seconds);
         figure?.Update(seconds);
         Me = me != null && Players.TryGetValue(me.GetInstanceID(), out Person? body) ? body.Character : null;
         if (Me != null) Events.Watch(me!, Me);
-        GoOnline(me);
+        if (me == null) name = null;
+        else name ??= SteamId(me);
+        Engine.Online(name);
     }
 
     /// <summary>In first person the game draws a second body, of which the camera sees only the arms.</summary>
@@ -80,33 +89,8 @@ static class People
         arms.Update(seconds);
     }
 
-    static void GoOnline(Player? me)
-    {
-        string? id = me == null ? null : SteamId(me!);
-        if (online == (id != null)) return;
-        online = id != null;
-        if (online) Engine.Join(id!);
-        else Engine.Leave();
-    }
-
     /// <summary>The game copies every player's Steam id to all computers shortly after the player appears. Without Steam it stays "0".</summary>
     static string? SteamId(Player player) => ulong.TryParse(player.PlayerCode, out ulong id) && id != 0 ? id.ToString() : null;
-
-    static Paint MakePaint()
-    {
-        Material Lit()
-        {
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { hideFlags = HideFlags.DontUnloadUnusedAsset };
-            material.SetFloat("_Smoothness", 0.1f);
-            return material;
-        }
-
-        Material cutout = Lit();
-        cutout.SetFloat("_AlphaClip", 1);
-        cutout.EnableKeyword("_ALPHATEST_ON");
-        cutout.renderQueue = 2450;
-        return new Paint { Opaque = Lit(), Cutout = cutout, Texture = "_BaseMap", Color = "_BaseColor" };
-    }
 
     /// <summary>One body of the game and the avatar in its place.</summary>
     sealed class Person
