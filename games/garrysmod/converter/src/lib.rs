@@ -6,7 +6,6 @@
 #![cfg(windows)]
 
 pub mod addon;
-pub mod body;
 pub mod compiler;
 pub mod job;
 pub mod looks;
@@ -14,15 +13,15 @@ mod lua;
 pub mod ragdoll;
 pub mod skeleton;
 pub mod source;
-pub mod textures;
 
 use std::ffi::{CStr, c_int};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
-use serde_json::{Value, json};
-use sona_native::library::{Library, Lookup};
+use serde_json::json;
+use sona_native::library::{Library, Lookup, RESCAN, Stamp, stamp};
 use sona_native::settings::Settings;
 
 use job::{Job, Options, Plan, build_id};
@@ -37,6 +36,9 @@ struct Sona {
     home: PathBuf,
     game: PathBuf,
     settings: Settings,
+    /// What the file of the settings was like when they were read, and when that was checked last.
+    saved: Option<Stamp>,
+    looked: Instant,
     library: Library,
     /// Grows whenever [`Sona::state`] changes.
     revision: u32,
@@ -47,9 +49,11 @@ impl Sona {
     fn start() -> Option<Self> {
         let home = sona_native::default_home()?;
         std::fs::create_dir_all(home.join("avatars")).ok()?;
-        let settings = Settings::load(&home.join("settings.json"));
+        let file = home.join("settings.json");
+        let (saved, settings) = (stamp(&file), Settings::load(&file));
         let library = Library::open(&home, GAME, settings.max_texture);
-        Some(Self { game: compiler::game_folder()?, home, settings, library, revision: 1, job: None })
+        let game = compiler::game_folder()?;
+        Some(Self { game, home, settings, saved, looked: Instant::now(), library, revision: 1, job: None })
     }
 
     fn options(&self) -> Options {
@@ -59,6 +63,7 @@ impl Sona {
 
     /// Call often. Returns the revision of [`Sona::state`].
     fn tick(&mut self) -> String {
+        self.follow_file();
         if self.library.poll() {
             self.revision += 1;
         }
@@ -94,20 +99,40 @@ impl Sona {
 
     /// Changes settings with a JSON merge patch and returns why that failed, or nothing.
     fn set(&mut self, patch: &str) -> String {
-        let patched = serde_json::from_str::<Value>(patch).and_then(|patch| self.settings.patched(&patch));
-        let settings = match patched {
-            Ok(settings) => settings,
+        let patch = match serde_json::from_str(patch) {
+            Ok(patch) => patch,
             Err(error) => return error.to_string(),
         };
-        if let Err(error) = settings.save(&self.home.join("settings.json")) {
-            return error.to_string();
+        match self.settings.change(&self.home.join("settings.json"), &patch) {
+            Ok(settings) => self.adopt(settings),
+            Err(error) => return error,
+        }
+        String::new()
+    }
+
+    /// Takes over what another game or the app has saved.
+    fn follow_file(&mut self) {
+        if self.looked.elapsed() < RESCAN {
+            return;
+        }
+        self.looked = Instant::now();
+        let file = self.home.join("settings.json");
+        let saved = stamp(&file);
+        if saved != self.saved {
+            self.saved = saved;
+            Settings::read(&file).into_iter().for_each(|settings| self.adopt(settings));
+        }
+    }
+
+    fn adopt(&mut self, settings: Settings) {
+        if settings == self.settings {
+            return;
         }
         if settings.max_texture != self.settings.max_texture {
             self.library = Library::open(&self.home, GAME, settings.max_texture);
         }
         self.settings = settings;
         self.revision += 1;
-        String::new()
     }
 
     /// Converts an avatar, or finds the finished model, and uploads it to `relay` unless that is empty.

@@ -1899,6 +1899,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sona-black-mesa"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sona-source",
+]
+
+[[package]]
 name = "sona-cli"
 version = "0.1.0"
 dependencies = [
@@ -1932,15 +1940,34 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "glam",
- "image",
  "serde",
  "serde_json",
  "sona",
  "sona-native",
  "sona-net",
+ "sona-source",
  "tempfile",
- "texpresso",
  "vtf",
+]
+
+[[package]]
+name = "sona-half-life2"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sona",
+ "sona-source",
+ "tempfile",
+]
+
+[[package]]
+name = "sona-left4dead2"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sona",
+ "sona-source",
+ "tempfile",
 ]
 
 [[package]]
@@ -1980,6 +2007,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sona-portal2"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sona-source",
+]
+
+[[package]]
 name = "sona-postal2"
 version = "0.1.0"
 dependencies = [
@@ -1995,6 +2030,26 @@ dependencies = [
  "tempfile",
  "texpresso",
  "winreg",
+]
+
+[[package]]
+name = "sona-source"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "crc32fast",
+ "glam",
+ "image",
+ "serde",
+ "serde_json",
+ "sona",
+ "sona-native",
+ "steamlocate",
+ "tempfile",
+ "texpresso",
+ "vtf",
 ]
 
 [[package]]

@@ -1,0 +1,18 @@
+{
+  "bill": { "name": "Bill", "bodies": ["survivors/survivor_namvet"], "arms": ["weapons/arms/v_arms_bill"] },
+  "coach": { "name": "Coach", "bodies": ["survivors/survivor_coach"], "arms": ["weapons/arms/v_arms_coach_new"] },
+  "ellis": { "name": "Ellis", "bodies": ["survivors/survivor_mechanic"], "arms": ["weapons/arms/v_arms_mechanic_new"] },
+  "francis": {
+    "name": "Francis",
+    "bodies": ["survivors/survivor_biker", "survivors/survivor_biker_light"],
+    "arms": ["weapons/arms/v_arms_francis"]
+  },
+  "louis": { "name": "Louis", "bodies": ["survivors/survivor_manager"], "arms": ["weapons/arms/v_arms_louis"] },
+  "nick": { "name": "Nick", "bodies": ["survivors/survivor_gambler"], "arms": ["weapons/arms/v_arms_gambler_new"] },
+  "rochelle": { "name": "Rochelle", "bodies": ["survivors/survivor_producer"], "arms": ["weapons/arms/v_arms_producer_new"] },
+  "zoey": {
+    "name": "Zoey",
+    "bodies": ["survivors/survivor_teenangst", "survivors/survivor_teenangst_light"],
+    "arms": ["weapons/arms/v_arms_zoey"]
+  }
+}

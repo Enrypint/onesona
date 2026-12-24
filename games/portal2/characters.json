@@ -1,0 +1,5 @@
+{
+  "atlas": { "name": "Atlas", "bodies": ["player/ballbot/ballbot"] },
+  "chell": { "name": "Chell", "bodies": ["player/chell/player"] },
+  "p-body": { "name": "P-body", "bodies": ["player/eggbot/eggbot"] }
+}

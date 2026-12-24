@@ -39,6 +39,8 @@ Without a relay, others see the default model on you, and error signs instead of
 | `converter` | A module for the game, written in Rust. It stands the avatar in the game's rest pose, writes the sources of a model, runs the game's own `studiomdl.exe` and packs a `.gma`. |
 | `addon` | The Lua side: mounts the `.gma` while the game runs, dresses players, NPCs and ragdolls, and draws the menus. |
 
+Models, textures and springs are written by [`games/source`](../source), which other games share.
+
 A build goes to `garrysmod/data/sona/built`. If the compiler fails, its sources and logs stay in `garrysmod/data/sona/work`.
 
 ## Build

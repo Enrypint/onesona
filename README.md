@@ -25,6 +25,10 @@ character. When you change the avatar, it changes in every game. The mods, the e
 | [PEAK](games/peak) | BepInEx mod | in testing |
 | [Content Warning](games/content-warning) | BepInEx mod | in testing |
 | [Valheim](games/valheim) | BepInEx mod | in testing |
+| [Left 4 Dead 2](games/left4dead2) | replaces a survivor with a `.vpk` | in testing |
+| [Half-Life 2](games/half-life2) | replaces a character or Gordon's hands with a `.vpk` | in testing |
+| [Portal 2](games/portal2) | replaces a character with a `.vpk` | in testing |
+| [Black Mesa](games/black-mesa) | replaces Gordon's hands with a `.vpk` | in testing |
 | [POSTAL 2](games/postal2) | converts to game packages | works |
 | [Deadlock](games/deadlock) | replaces a hero with a `.vpk` | works |
 

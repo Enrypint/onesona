@@ -5,8 +5,9 @@ use serde_json::{Map, Value, json};
 use sona::Avatar;
 use sona::look::Change;
 
-use crate::body::{Body, PieceKind, Switch};
-use crate::skeleton::{PELVIS, reference};
+use sona_source::body::{Body, PieceKind, Switch};
+
+use crate::skeleton::reference;
 
 pub fn describe(avatar: &Avatar, body: &Body, has_hands: bool, has_npcs: bool) -> Value {
     let manifest = &avatar.manifest;
@@ -55,7 +56,7 @@ pub fn describe(avatar: &Avatar, body: &Body, has_hands: bool, has_npcs: bool) -
         "name": manifest.name,
         "hands": has_hands,
         "npcs": has_npcs,
-        "hips": { "avatar": body.bones[PELVIS].world.w_axis.z, "game": reference()[PELVIS].world.w_axis.z },
+        "hips": { "avatar": body.bones[body.pelvis].world.w_axis.z, "game": reference().bones[body.pelvis].world.w_axis.z },
         "parts": switches.collect::<Vec<_>>(),
         "hidden": (0..avatar.optional.len()).filter(|&part| avatar.optional[part]).collect::<Vec<_>>(),
         "slots": slots,

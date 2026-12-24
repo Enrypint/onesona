@@ -1,0 +1,11 @@
+[package]
+name = "sona-black-mesa"
+description = "Puts Sona avatars into Black Mesa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0"
+sona-source = { path = "../../source/converter" }

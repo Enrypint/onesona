@@ -1,23 +1,10 @@
-//! The skeleton that all human characters of the game share, and where an avatar's joints go in it.
-//!
-//! Everything here is in the space of Source model files: inches, Z up, facing -Y. Bones point along their own X.
+//! The skeleton that all human characters of the game share. Spines have more bones than an avatar needs.
 
-use std::sync::Arc;
+use glam::Mat4;
+use sona::HumanBone::{self, LeftShoulder, RightShoulder, UpperChest};
+use sona_source::skeleton::{Biped, Bone, turned};
 
-use glam::{EulerRot, Mat3, Mat4, Quat, Vec3};
-use sona::HumanBone::{self, Chest, LeftUpperLeg, RightUpperLeg, UpperChest};
-use sona::pose::Pose;
-use sona::{Avatar, Basis, HUMAN_BONES, Instance, Rig};
-use sona_native::settings::Height;
-
-const METERS_PER_INCH: f32 = 0.0254;
 const NONE: usize = usize::MAX;
-
-pub const PELVIS: usize = 0;
-pub const SPINE4: usize = 4;
-pub const HEAD: usize = 6;
-/// The bones from the pelvis to the head. Avatars often have fewer, so missing ones are placed in between.
-const TORSO: [usize; 7] = [0, 1, 2, 3, 4, 5, HEAD];
 
 /// Name, parent, human bone, place and turn (degrees) relative to the parent.
 type Row = (&'static str, usize, &'static str, [f32; 3], [f32; 3]);
@@ -83,139 +70,22 @@ const VALVE_BIPED: [Row; 56] = [
     ("Bip01_L_Toe0", 54, "leftToes", [6.879, 0.0, 0.0], [-0.42, -0.17, -33.48]),
 ];
 
-pub const BIPED_BONES: usize = VALVE_BIPED.len();
-
-#[derive(Clone)]
-pub struct Bone {
-    pub name: String,
-    pub parent: Option<usize>,
-    pub world: Mat4,
-}
-
-/// An avatar's model standing in the game's rest pose.
-pub struct Fitted {
-    pub bones: Vec<Bone>,
-    /// Takes the vertices of every bone of the avatar's model from its rest pose into this one.
-    pub palette: Vec<Mat4>,
-    /// Where every bone of the avatar's model ended up.
-    pub places: Vec<Mat4>,
-    /// The bone of the game that each bone of the avatar's model belongs to, if it is a human bone.
-    pub biped: Vec<Option<usize>>,
-}
-
-pub fn reference() -> Vec<Bone> {
-    let mut bones: Vec<Bone> = Vec::with_capacity(BIPED_BONES);
+pub fn reference() -> Biped {
+    let mut bones: Vec<Bone> = Vec::with_capacity(VALVE_BIPED.len());
     for (name, parent, _, place, turn) in VALVE_BIPED {
         let parent = (parent != NONE).then_some(parent);
         let local = Mat4::from_rotation_translation(turned(turn.map(f32::to_radians)), place.into());
         let world = parent.map_or(local, |parent| bones[parent].world * local);
         bones.push(Bone { name: format!("ValveBiped.{name}"), parent, world });
     }
-    bones
+    Biped { bones, human: VALVE_BIPED.iter().map(|(_, _, human, _, _)| HumanBone::from_name(human)).collect() }
 }
 
-/// Stands the avatar in the game's rest pose. Every bone keeps the turn it has in the game, so that the game's
-/// animations fit, and only its place differs.
-pub fn fit(avatar: &Arc<Avatar>, height: Height, own_proportions: bool) -> Fitted {
-    let model = &avatar.model;
-    let reference = reference();
-    let upper_chest = model.human[UpperChest].is_some();
-    let human = |i: usize| match HumanBone::from_name(VALVE_BIPED[i].2)? {
-        UpperChest if !upper_chest => Some(Chest),
-        Chest if !upper_chest => None,
-        bone => Some(bone),
+/// The bones that first-person arms have: the arms and the chest they hang on.
+pub fn arms(game: &Biped) -> Vec<usize> {
+    let is_arm = |i: &usize| {
+        let mut above = std::iter::successors(Some(*i), |&i| game.bones[i].parent);
+        above.any(|i| matches!(game.human[i], Some(LeftShoulder | RightShoulder)))
     };
-    let mut rest = [None; HUMAN_BONES];
-    for (i, bone) in reference.iter().enumerate() {
-        if let Some(human) = human(i) {
-            rest[human as usize] = Some(bone.world);
-        }
-    }
-
-    let true_size = Basis { axes: Mat3::from_cols(Vec3::X, Vec3::NEG_Z, Vec3::Y), meters_per_unit: METERS_PER_INCH };
-    let game_size = || Instance::new(avatar.clone(), Arc::new(Rig::new(true_size, &rest))).game_scale();
-    let size = if own_proportions && height == Height::Game { game_size() } else { 1.0 };
-    let basis = Basis { meters_per_unit: METERS_PER_INCH / size, ..true_size };
-    let mut rig = Rig::new(basis, &rest);
-    rig.follow_joints = !own_proportions;
-    let mut pose: Pose = rest.map(|bone| bone.unwrap_or(Mat4::IDENTITY));
-    let rig = Arc::new(rig);
-    // No time passes, so springs stay at rest.
-    let stand = |pose: &Pose| {
-        let mut instance = Instance::new(avatar.clone(), rig.clone());
-        instance.update(Some(pose), Mat4::IDENTITY, 0.0);
-        instance.bones().to_vec()
-    };
-    let globals = stand(&pose);
-    // The engine lines up arms. The game's fingers rest half closed, so the avatar's have to follow them too.
-    let mut curl = Mat4::IDENTITY;
-    for (i, bone) in reference.iter().enumerate().filter(|(_, bone)| bone.name.contains("_Finger")) {
-        let next = (i + 1..BIPED_BONES).find(|&next| reference[next].parent == Some(i));
-        let place = |i: usize| Some(basis.exporter().transform_point3(globals[model.human[human(i)?]?].w_axis.truncate()));
-        // The last joint of a finger bends like the one before.
-        if let Some(own) = next.and_then(|next| (place(next)? - place(i)?).try_normalize()) {
-            curl = Mat4::from_quat(Quat::from_rotation_arc(own, bone.world.x_axis.truncate()));
-        }
-        if let Some(human) = human(i) {
-            pose[human as usize] = moved(curl * bone.world, bone.world.w_axis.truncate());
-        }
-    }
-
-    let places: Vec<Mat4> = stand(&pose).iter().map(|global| basis.exporter() * *global).collect();
-    let place = |bone: HumanBone| Some(places[model.human[bone]?].w_axis.truncate());
-    let mut joints: Vec<Option<Vec3>> = (0..BIPED_BONES).map(|i| place(human(i)?)).collect();
-    // The game's thighs hang off the sides of the pelvis. The hips of an avatar can be anywhere near.
-    if let [Some(left), Some(right)] = [LeftUpperLeg, RightUpperLeg].map(place) {
-        joints[PELVIS] = Some((left + right) / 2.0);
-    }
-    let mut biped = vec![None; model.bones.len()];
-    (0..BIPED_BONES).filter_map(|i| Some((i, model.human[human(i)?]?))).for_each(|(i, bone)| biped[bone] = Some(i));
-    Fitted {
-        bones: arrange(&reference, joints),
-        palette: places.iter().zip(&model.bones).map(|(place, bone)| *place * bone.rest.inverse()).collect(),
-        places,
-        biped,
-    }
-}
-
-/// Moves the bones of the reference to `joints` and finds a sensible place for those without one.
-fn arrange(reference: &[Bone], mut joints: Vec<Option<Vec3>>) -> Vec<Bone> {
-    let height = |i: usize| reference[i].world.w_axis.z;
-    let known: Vec<usize> = TORSO.into_iter().filter(|&i| joints[i].is_some()).collect();
-    for pair in known.windows(2) {
-        let (from, to) = (joints[pair[0]].expect("known"), joints[pair[1]].expect("known"));
-        let between = &mut joints[pair[0] + 1..pair[1]];
-        for (joint, i) in between.iter_mut().zip(pair[0] + 1..) {
-            *joint = Some(from.lerp(to, (height(i) - height(pair[0])) / (height(pair[1]) - height(pair[0]))));
-        }
-    }
-    let size = joints[HEAD].map_or(1.0, |head| head.z / height(HEAD));
-    let mut bones: Vec<Bone> = Vec::with_capacity(reference.len());
-    for (bone, joint) in reference.iter().zip(joints) {
-        let place = joint.unwrap_or_else(|| match bone.parent {
-            Some(parent) => {
-                let offset = reference[parent].world.inverse().transform_point3(bone.world.w_axis.truncate());
-                bones[parent].world.transform_point3(offset * size)
-            }
-            None => bone.world.w_axis.truncate(),
-        });
-        bones.push(Bone { world: moved(bone.world, place), ..bone.clone() });
-    }
-    bones
-}
-
-pub fn moved(world: Mat4, place: Vec3) -> Mat4 {
-    Mat4 { w_axis: place.extend(1.0), ..world }
-}
-
-/// Place and turn (radians, as model files write them) of a bone relative to its parent.
-pub fn local(bones: &[Bone], i: usize) -> (Vec3, Vec3) {
-    let local = bones[i].parent.map_or(bones[i].world, |parent| bones[parent].world.inverse() * bones[i].world);
-    let (_, turn, place) = local.to_scale_rotation_translation();
-    let (z, y, x) = turn.to_euler(EulerRot::ZYX);
-    (place, Vec3::new(x, y, z))
-}
-
-fn turned([x, y, z]: [f32; 3]) -> Quat {
-    Quat::from_euler(EulerRot::ZYX, z, y, x)
+    (0..game.bones.len()).filter(|i| game.human[*i] == Some(UpperChest) || is_arm(i)).collect()
 }

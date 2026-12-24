@@ -1,0 +1,31 @@
+{
+  "gordon": {
+    "name": "Gordon's hands",
+    "stands_on": "humans/group01/male_07",
+    "gloves": "weapons/v_hands",
+    "weapons": [
+      "weapons/v_357",
+      "weapons/v_bugbait",
+      "weapons/v_crossbow",
+      "weapons/v_crowbar",
+      "weapons/v_grenade",
+      "weapons/v_hands",
+      "weapons/v_irifle",
+      "weapons/v_physcannon",
+      "weapons/v_pistol",
+      "weapons/v_rpg",
+      "weapons/v_shotgun",
+      "weapons/v_smg1",
+      "weapons/v_superphyscannon"
+    ]
+  },
+  "alyx": { "name": "Alyx", "bodies": ["alyx"] },
+  "barney": { "name": "Barney", "bodies": ["barney"] },
+  "breen": { "name": "Dr. Breen", "bodies": ["breen"] },
+  "eli": { "name": "Eli", "bodies": ["eli"] },
+  "gman": { "name": "The G-Man", "bodies": ["gman", "gman_high"] },
+  "grigori": { "name": "Father Grigori", "bodies": ["monk"] },
+  "kleiner": { "name": "Dr. Kleiner", "bodies": ["kleiner"] },
+  "magnusson": { "name": "Dr. Magnusson", "bodies": ["magnusson"] },
+  "mossman": { "name": "Dr. Mossman", "bodies": ["mossman"] }
+}

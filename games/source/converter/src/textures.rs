@@ -1,4 +1,4 @@
-//! Turns an avatar's materials into the game's materials (VMT) and textures (VTF).
+//! Turns an avatar's materials into the games' materials (VMT) and textures (VTF).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -16,19 +16,18 @@ const NORMAL_MAP: u32 = 0x80;
 const HAS_ALPHA: u32 = 0x2000;
 
 /// The files of all materials by path. Textures are halved until they fit into `budget` bytes.
-/// `slots` lists the names that materials go by in the compiled models.
+/// `folder` lies in `materials`. `slots` lists the names that materials go by in the compiled models.
 pub fn write(
     model: &Model,
-    id: &str,
+    folder: &str,
     slots: &[(String, usize)],
     decals: bool,
     max_size: u32,
     budget: usize,
 ) -> BTreeMap<String, Vec<u8>> {
-    let folder = format!("models/sona/{id}");
     let mut textures = BTreeMap::from([("ramp".to_owned(), Texture { image: ramp(), flags: CLAMPED })]);
     let materials = slots.iter().map(|(name, material)| {
-        let text = describe(model, &model.materials[*material], &folder, decals, &mut textures);
+        let text = describe(model, &model.materials[*material], folder, decals, &mut textures);
         (format!("materials/{folder}/{name}.vmt"), text.into_bytes())
     });
     let mut files: BTreeMap<String, Vec<u8>> = materials.collect();

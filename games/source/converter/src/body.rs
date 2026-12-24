@@ -6,13 +6,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use glam::{Mat3, Mat4, Quat, Vec2, Vec3, Vec3Swizzles};
 use sona::Avatar;
-use sona::HumanBone::{LeftEye, RightEye};
+use sona::HumanBone::{
+    self, LeftEye, LeftHand, LeftLowerArm, LeftMiddleProximal, LeftShoulder, LeftUpperArm, RightEye, RightHand, RightLowerArm,
+    RightMiddleProximal, RightShoulder, RightUpperArm,
+};
 use sona::model::{Joint, SkinVertex};
 
-use crate::skeleton::{BIPED_BONES, Bone, Fitted, HEAD, PELVIS, SPINE4, local, moved, reference};
+use crate::skeleton::{Biped, Bone, Fitted, is_finger, local, moved};
 
-/// The compiler gives the root one of the engine's 256 bones.
-const MAX_BONES: usize = 255;
 const MAX_SLOTS: usize = 32;
 const MAX_PIECES: usize = 32;
 /// One of the engine's 96 flex controllers opens the mouth during voice chat.
@@ -22,13 +23,17 @@ const MAX_SHAPED_VERTICES: usize = 10_000;
 const PIECE_VERTICES: [usize; 2] = [8_000, 16_000];
 /// The compiler drops influences below this.
 const MIN_WEIGHT: f32 = 0.05;
-/// Radius of the thickest sleeves on the game's first-person arms. Thicker arms would hide the view.
-const ARM_RADIUS: f32 = 3.5;
 /// Shapes that the game itself drives.
 const GAME_SHAPES: [&str; 2] = ["blink", "aa"];
 
 pub struct Body {
+    /// The bones of the game's character, then one for every spring.
     pub bones: Vec<Bone>,
+    pub game_bones: usize,
+    /// The human bone that each bone of the game's character stands for.
+    pub human: Vec<Option<HumanBone>>,
+    pub pelvis: usize,
+    pub head: usize,
     pub jiggles: Vec<Jiggle>,
     pub vertices: Vec<Vertex>,
     pub slots: Vec<Slot>,
@@ -106,9 +111,10 @@ impl Slot {
 }
 
 impl Body {
-    pub fn new(avatar: &Avatar, fitted: &Fitted, springs: bool) -> Result<Self, String> {
+    /// Springs that would take the skeleton beyond `max_bones` stay stiff.
+    pub fn new(avatar: &Avatar, fitted: &Fitted, max_bones: usize) -> Result<Self, String> {
         let model = &avatar.model;
-        let (bones, jiggles, owner) = skeleton(avatar, fitted, springs);
+        let (bones, jiggles, owner) = skeleton(avatar, fitted, max_bones);
         let blend = |vertex: &SkinVertex| {
             let influences = vertex.joints.iter().zip(vertex.weights).filter(|(_, weight)| *weight > 0.0);
             influences.fold(Mat4::ZERO, |sum, (&joint, weight)| sum + fitted.palette[joint as usize] * weight)
@@ -117,7 +123,10 @@ impl Body {
             position: blend(vertex).transform_point3(vertex.position),
             normal: turned(blend(vertex), vertex.normal),
             uv: vertex.uv,
-            weights: simplify(vertex.joints.iter().zip(vertex.weights).map(|(&joint, weight)| (owner[joint as usize], weight))),
+            weights: simplify(
+                vertex.joints.iter().zip(vertex.weights).map(|(&joint, weight)| (owner[joint as usize], weight)),
+                fitted.pelvis,
+            ),
         });
         let vertices: Vec<Vertex> = vertices.collect();
         let shapes = choose_shapes(avatar).into_iter().map(|(source, name)| {
@@ -135,9 +144,23 @@ impl Body {
 
         let place = |bone| Some(fitted.places[model.human[bone]?].w_axis.truncate());
         // Without eye bones: where the game's own characters have their eyes, seen from the joint of the head.
-        let guess = bones[HEAD].world.w_axis.truncate() + Vec3::new(0.0, -4.5, 3.3);
+        let guess = bones[fitted.head].world.w_axis.truncate() + Vec3::new(0.0, -4.5, 3.3);
         let eyes = place(LeftEye).zip(place(RightEye)).map_or(guess, |(left, right)| (left + right) / 2.0);
-        Ok(Self { bones, jiggles, vertices, slots, pieces, shapes, switches, eyes })
+        let (game_bones, pelvis, head) = (fitted.bones.len(), fitted.pelvis, fitted.head);
+        Ok(Self {
+            bones,
+            game_bones,
+            human: fitted.human.clone(),
+            pelvis,
+            head,
+            jiggles,
+            vertices,
+            slots,
+            pieces,
+            shapes,
+            switches,
+            eyes,
+        })
     }
 
     /// Tells how shapes move a vertex. The lips of a closed mouth share their places but not this.
@@ -154,25 +177,29 @@ impl Body {
 
 /// The game's bones and a jiggle bone for every spring joint. All other bones of the avatar never move on their own, so
 /// their vertices go to the nearest bone above them. Returns that owner for every bone of the avatar's model.
-fn skeleton(avatar: &Avatar, fitted: &Fitted, springs: bool) -> (Vec<Bone>, Vec<Jiggle>, Vec<usize>) {
-    let joints = avatar.model.springs.iter().filter(|_| springs).flat_map(|spring| &spring.joints);
-    let joints: HashMap<usize, &Joint> = joints.map(|joint| (joint.bone, joint)).collect();
+fn skeleton(avatar: &Avatar, fitted: &Fitted, max_bones: usize) -> (Vec<Bone>, Vec<Jiggle>, Vec<usize>) {
+    // If there are too many joints, every tail and strand of hair keeps its first ones.
+    let mut joints: Vec<(usize, &Joint)> =
+        avatar.model.springs.iter().flat_map(|spring| spring.joints.iter().enumerate()).collect();
+    joints.sort_by_key(|(depth, _)| *depth);
+    let room = max_bones.saturating_sub(fitted.bones.len());
+    let joints: HashMap<usize, &Joint> = joints.into_iter().take(room).map(|(_, joint)| (joint.bone, joint)).collect();
     let mut bones = fitted.bones.clone();
     let mut jiggles = Vec::new();
     let mut owner: Vec<usize> = Vec::with_capacity(avatar.model.bones.len());
     for (i, bone) in avatar.model.bones.iter().enumerate() {
-        let above = bone.parent.map_or(PELVIS, |parent| owner[parent]);
+        let above = bone.parent.map_or(fitted.pelvis, |parent| owner[parent]);
         let place = fitted.places[i];
         let swinging = joints.get(&i).map(|joint| (*joint, place.transform_vector3(joint.tail)));
         owner.push(match (fitted.biped[i], swinging) {
             (Some(biped), _) => biped,
-            (None, Some((joint, tail))) if tail.length() > 0.01 && bones.len() < MAX_BONES => {
+            (None, Some((joint, tail))) if tail.length() > 0.01 => {
                 // Jiggle bones swing around their own Z.
                 let turn = Mat4::from_quat(Quat::from_rotation_arc(Vec3::Z, tail.normalize()));
                 let world = moved(turn, place.w_axis.truncate());
                 let inches_per_meter = fitted.palette[i].determinant().cbrt();
                 jiggles.push(Jiggle::new(bones.len(), joint, tail.length(), inches_per_meter));
-                bones.push(Bone { name: format!("sona_{}", bones.len() - BIPED_BONES), parent: Some(above), world });
+                bones.push(Bone { name: format!("sona_{}", bones.len() - fitted.bones.len()), parent: Some(above), world });
                 bones.len() - 1
             }
             _ => above,
@@ -197,8 +224,8 @@ impl Jiggle {
     }
 }
 
-/// Adds up influences on the same bone and keeps what the engine can use.
-pub fn simplify(influences: impl Iterator<Item = (usize, f32)>) -> Vec<(usize, f32)> {
+/// Adds up influences on the same bone and keeps what the engine can use. Without any, the vertex belongs to `otherwise`.
+pub fn simplify(influences: impl Iterator<Item = (usize, f32)>, otherwise: usize) -> Vec<(usize, f32)> {
     let mut sums: Vec<(usize, f32)> = Vec::new();
     for (bone, weight) in influences.filter(|(_, weight)| *weight > 0.0) {
         match sums.iter_mut().find(|(known, _)| *known == bone) {
@@ -208,7 +235,7 @@ pub fn simplify(influences: impl Iterator<Item = (usize, f32)>) -> Vec<(usize, f
     }
     sums.sort_by(|a, b| b.1.total_cmp(&a.1));
     sums.truncate(3);
-    let heaviest = sums.first().copied().unwrap_or((PELVIS, 1.0));
+    let heaviest = sums.first().copied().unwrap_or((otherwise, 1.0));
     sums.retain(|(_, weight)| *weight >= MIN_WEIGHT);
     let total: f32 = sums.iter().map(|(_, weight)| weight).sum();
     if sums.is_empty() {
@@ -354,14 +381,49 @@ pub struct Arms {
     pub pieces: Vec<Piece>,
 }
 
+/// Largest radius around the bones of first-person arms, in inches. Thicker ones are narrowed, or they hide the view.
+pub struct Slim {
+    pub arm: f32,
+    pub hand: f32,
+    pub finger: f32,
+}
+
+impl Slim {
+    /// As thick as the thickest sleeves of Garry's Mod. Its weapons leave room for any hand.
+    pub const SLEEVES: Self = Self { arm: 3.5, hand: f32::INFINITY, finger: f32::INFINITY };
+    /// As thick as the gloves that weapons are made for. Larger hands would hide their sights.
+    pub const GLOVES: Self = Self { arm: 3.0, hand: 2.4, finger: 0.7 };
+
+    fn around(&self, bone: HumanBone) -> f32 {
+        match bone {
+            LeftUpperArm | RightUpperArm | LeftLowerArm | RightLowerArm => self.arm,
+            LeftHand | RightHand => self.hand,
+            bone if is_finger(bone) => self.finger,
+            _ => f32::INFINITY,
+        }
+    }
+}
+
 impl Arms {
-    pub fn new(body: &Body) -> Self {
-        let game = reference();
+    /// Puts the arms on the bones `kept` of `game`, the skeleton of the first-person arms. Skin between the shoulder and the
+    /// body holds on to `chest` as well, if these arms have one in the same place as the body.
+    pub fn new(body: &Body, game: &Biped, kept: &[usize], chest: Option<usize>, slim: &Slim) -> Self {
         let above = |i: usize| std::iter::successors(Some(i), |&i| body.bones[i].parent);
-        let is_below = |i: usize, name: &str| above(i).any(|i| body.bones[i].name.contains(name));
-        let kept: Vec<usize> = (0..BIPED_BONES).filter(|&i| i == SPINE4 || is_below(i, "_Clavicle")).collect();
-        // The nearest kept bone. The rest of the body goes to the first one, which stands still.
-        let owner = |i: usize| above(i).find_map(|i| kept.iter().position(|&kept| kept == i)).unwrap_or(0);
+        let role = |i: usize| body.human.get(i).copied().flatten();
+        // The bone of the body that does the same as a bone of the arms.
+        let twin = |i: usize| match game.human[i] {
+            Some(human) => body.human.iter().position(|known| *known == Some(human)),
+            None => body.bones[..body.game_bones].iter().position(|bone| bone.name == game.bones[i].name),
+        };
+        let twins: Vec<Option<usize>> = (0..game.bones.len()).map(twin).collect();
+        let is_of_arm = |i: usize| above(i).any(|i| matches!(role(i), Some(LeftShoulder | RightShoulder)));
+        let place = |bone: usize| kept.iter().position(|&kept| kept == bone);
+        // The nearest kept bone of the arm.
+        let owner = |i: usize| match is_of_arm(i) {
+            true => above(i).take_while(|&i| is_of_arm(i)).find_map(|i| place(twins.iter().position(|twin| *twin == Some(i))?)),
+            false => None,
+        };
+        let owner = |i: usize| owner(i).or_else(|| place(chest?));
 
         // Half the thickness of the avatar around a bone, without buttons and loose ends.
         let radius = |i: usize| {
@@ -371,29 +433,40 @@ impl Arms {
             radii.sort_by(f32::total_cmp);
             radii.get(radii.len() * 19 / 20).copied().unwrap_or_default()
         };
-        let mut sizes = vec![Vec3::ONE; BIPED_BONES];
-        for &i in &kept {
+        let mut sizes = vec![Vec3::ONE; game.bones.len()];
+        for &i in kept {
+            let Some(own_bone) = twins[i] else { continue };
             // The middle finger tells the length of a hand.
-            let next = match game[i].name.strip_suffix("Hand") {
-                Some(side) => game.iter().position(|bone| bone.name == format!("{side}Finger2")),
-                None => game.iter().position(|bone| bone.parent == Some(i)),
+            let next = match game.human[i] {
+                Some(LeftHand) => game.find(LeftMiddleProximal),
+                Some(RightHand) => game.find(RightMiddleProximal),
+                _ => (0..game.bones.len()).find(|&next| game.bones[next].parent == Some(i) && twins[next].is_some()),
             };
-            sizes[i] = match next.map(|next| (local(&game, next).0.length(), local(&body.bones, next).0.length())) {
+            let length = |next: usize| Some((local(&game.bones, next).0.length(), local(&body.bones, twins[next]?).0.length()));
+            sizes[i] = match next.and_then(length) {
                 Some((stock, own)) if own > 0.01 => Vec3::splat((stock / own).clamp(0.2, 5.0)),
-                _ => sizes[game[i].parent.unwrap_or(i)],
+                _ => sizes[game.bones[i].parent.unwrap_or(i)],
             };
-            if game[i].name.to_lowercase().ends_with("arm") {
-                let across = sizes[i].x.min(ARM_RADIUS / radius(i).max(0.01));
+            let limit = game.human[i].map_or(f32::INFINITY, |bone| slim.around(bone));
+            if limit.is_finite() {
+                let across = sizes[i].x.min(limit / radius(own_bone).max(0.01));
                 sizes[i] = Vec3::new(sizes[i].x, across, across);
             }
         }
         let stretch = |i: usize| {
-            let i = kept[owner(i)];
-            game[i].world * Mat4::from_scale(sizes[i]) * body.bones[i].world.inverse()
+            let i = kept[owner(i)?];
+            Some(game.bones[i].world * Mat4::from_scale(sizes[i]) * body.bones[twins[i]?].world.inverse())
         };
-        let stretches: Vec<Mat4> = (0..body.bones.len()).map(stretch).collect();
+        let stretches: Vec<Option<Mat4>> = (0..body.bones.len()).map(stretch).collect();
 
-        let is_on_arm = |vertex: &u32| is_below(body.vertices[*vertex as usize].weights[0].0, "_UpperArm");
+        // Some weapons show no more than the forearms.
+        let arm = |i: usize| {
+            matches!(role(i), Some(LeftUpperArm | RightUpperArm | LeftLowerArm | RightLowerArm | LeftHand | RightHand))
+        };
+        let is_on_arm = |vertex: &u32| {
+            let mut above = above(body.vertices[*vertex as usize].weights[0].0);
+            above.any(|i| arm(i) && kept.iter().any(|&kept| twins[kept] == Some(i)))
+        };
         let pieces = body.pieces.iter().map(|piece| Piece {
             name: piece.name.clone(),
             // Only faces need shapes.
@@ -402,16 +475,50 @@ impl Arms {
         });
         let pieces = pieces.filter(|piece| !piece.triangles.is_empty()).collect();
         let vertices = body.vertices.iter().map(|vertex| {
-            let place = vertex.weights.iter().fold(Mat4::ZERO, |sum, &(bone, weight)| sum + stretches[bone] * weight);
+            // What hangs on bones that these arms do not have goes along with the rest of the vertex.
+            let held: Vec<(usize, f32)> = vertex.weights.iter().copied().filter(|(bone, _)| stretches[*bone].is_some()).collect();
+            let share: f32 = held.iter().map(|(_, weight)| weight).sum();
+            let scale = if held.len() == vertex.weights.len() || share == 0.0 { 1.0 } else { 1.0 / share };
+            let place = held
+                .iter()
+                .fold(Mat4::ZERO, |sum, &(bone, weight)| sum + stretches[bone].expect("only these are held") * (weight * scale));
             Vertex {
                 position: place.transform_point3(vertex.position),
                 normal: turned(place, vertex.normal),
                 uv: vertex.uv,
-                weights: simplify(vertex.weights.iter().map(|&(bone, weight)| (owner(bone), weight))),
+                weights: simplify(held.iter().filter_map(|&(bone, weight)| Some((owner(bone)?, weight * scale))), 0),
             }
         });
         let vertices = vertices.collect();
-        let bones = kept.iter().map(|&i| Bone { parent: game[i].parent.filter(|_| i != SPINE4).map(owner), ..game[i].clone() });
+        let bones = kept.iter().map(|&i| Bone {
+            parent: game.bones[i].parent.and_then(|parent| kept.iter().position(|&kept| kept == parent)),
+            ..game.bones[i].clone()
+        });
         Self { bones: bones.collect(), vertices, pieces }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weights_fit_the_engine() {
+        let weights = simplify([(1, 0.4), (2, 0.3), (1, 0.1), (3, 0.16), (4, 0.04)].into_iter(), 0);
+        assert_eq!(weights.iter().map(|(bone, _)| *bone).collect::<Vec<_>>(), [1, 2, 3]);
+        assert!((weights.iter().map(|(_, weight)| weight).sum::<f32>() - 1.0).abs() < 1e-6);
+        assert_eq!(simplify(std::iter::empty(), 0), [(0, 1.0)]);
+    }
+
+    #[test]
+    fn pieces_stay_below_the_limit() {
+        let strip: Vec<Triangle> = (0..1000).map(|i| Triangle { slot: 0, corners: [i, i + 1, i + 2] }).collect();
+        let pieces = split(&strip, 100);
+        assert_eq!(pieces.concat(), strip);
+        for piece in &pieces {
+            let used: HashSet<u32> = piece.iter().flat_map(|triangle| triangle.corners).collect();
+            assert!(used.len() <= 100);
+        }
+        assert_eq!(pieces.len(), 11);
     }
 }

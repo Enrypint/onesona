@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use glam::{EulerRot, Mat4, Quat, Vec3};
-use gmcl_sona_win64::body::{Triangle, simplify, split};
 use gmcl_sona_win64::job::{Job, Options, Plan, build_id, write_assets, write_sources};
 use gmcl_sona_win64::{addon, skeleton};
 use serde_json::Value;
@@ -138,33 +137,13 @@ fn commands(script: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn the_reference_stands_upright() {
-    let bones = skeleton::reference();
+    let bones = skeleton::reference().bones;
     let place = |name: &str| bones.iter().find(|bone| bone.name.ends_with(name)).unwrap().world.w_axis.truncate();
     assert!((place("Head1").z - 64.6).abs() < 0.1, "{}", place("Head1"));
     assert!((place("L_Foot").z - 4.3).abs() < 0.1);
     // The left hand is on the character's left, which is +X for someone who faces -Y.
     assert!((place("L_Hand") - Vec3::new(22.7, 2.3, 40.8)).length() < 0.2, "{}", place("L_Hand"));
     assert!((place("L_Hand") * Vec3::new(-1.0, 1.0, 1.0) - place("R_Hand")).length() < 0.1);
-}
-
-#[test]
-fn weights_fit_the_engine() {
-    let weights = simplify([(1, 0.4), (2, 0.3), (1, 0.1), (3, 0.16), (4, 0.04)].into_iter());
-    assert_eq!(weights.iter().map(|(bone, _)| *bone).collect::<Vec<_>>(), [1, 2, 3]);
-    assert!((weights.iter().map(|(_, weight)| weight).sum::<f32>() - 1.0).abs() < 1e-6);
-    assert_eq!(simplify(std::iter::empty()), [(0, 1.0)]);
-}
-
-#[test]
-fn pieces_stay_below_the_limit() {
-    let strip: Vec<Triangle> = (0..1000).map(|i| Triangle { slot: 0, corners: [i, i + 1, i + 2] }).collect();
-    let pieces = split(&strip, 100);
-    assert_eq!(pieces.concat(), strip);
-    for piece in &pieces {
-        let used: HashSet<u32> = piece.iter().flat_map(|triangle| triangle.corners).collect();
-        assert!(used.len() <= 100);
-    }
-    assert_eq!(pieces.len(), 11);
 }
 
 #[test]
@@ -244,7 +223,7 @@ fn the_compiler_gets_what_it_can_use() {
             continue;
         }
         assert_eq!(script.iter().find(|words| words[0] == "$sequence").unwrap()[1], "ragdoll", "the server poses ragdolls by it");
-        assert_eq!(all("$jigglebone").len(), defined.len() - skeleton::BIPED_BONES);
+        assert_eq!(all("$jigglebone").len(), defined.len() - skeleton::reference().bones.len());
         for words in all("$model") {
             check_shapes(&open(&words[1]), &open(&words[1].replace(".smd", ".vta")), words);
         }

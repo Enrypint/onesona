@@ -5,8 +5,8 @@ use std::f32::consts::TAU;
 use glam::Vec3;
 use sona::Avatar;
 
-use crate::body::Body;
-use crate::skeleton::{BIPED_BONES, local};
+use sona_source::body::Body;
+use sona_source::skeleton::local;
 
 /// How the game counts hits on a body part.
 #[derive(Clone, Copy)]
@@ -107,7 +107,7 @@ impl Solid {
         }
         for (vertex, _) in body.vertices.iter().zip(worn).filter(|(_, worn)| *worn) {
             // Hair and tails swing around the bodies instead of being part of them.
-            if vertex.weights[0].0 < BIPED_BONES {
+            if vertex.weights[0].0 < body.game_bones {
                 let mut above = std::iter::successors(Some(vertex.weights[0].0), |&bone| body.bones[bone].parent);
                 let solid = above.find_map(|bone| bones.iter().position(|&known| known == bone)).expect("the pelvis is a joint");
                 points[solid].push(body.bones[bones[solid]].world.inverse().transform_point3(vertex.position));
@@ -115,7 +115,7 @@ impl Solid {
         }
         let solids = JOINTS.iter().zip(bones).zip(points).map(|((joint, bone), points)| {
             let (min, max) = extent(points).unwrap_or_else(|| {
-                let next = (0..BIPED_BONES).find(|&i| body.bones[i].parent == Some(bone));
+                let next = (0..body.game_bones).find(|&i| body.bones[i].parent == Some(bone));
                 let length = next.map_or(4.0, |next| local(&body.bones, next).0.length());
                 (Vec3::new(0.0, -1.5, -1.5), Vec3::new(length.max(2.0), 1.5, 1.5))
             });

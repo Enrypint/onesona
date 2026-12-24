@@ -1,0 +1,3 @@
+{
+  "gordon": { "name": "Gordon's hands", "stands_on": "humans/guard", "weapons": ["weapons/v_*"] }
+}

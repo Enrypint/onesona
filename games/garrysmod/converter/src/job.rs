@@ -9,16 +9,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sona::HumanBone;
 use sona::model::Alpha;
 use sona::protocol::MAX_PACKAGE_BYTES;
 use sona_native::library::Loaded;
 use sona_native::settings::Height;
+use sona_source::body::{Arms, Body, Slim};
+use sona_source::skeleton::fit;
+use sona_source::{smd, textures};
 
-use crate::body::{Arms, Body};
 use crate::ragdoll::Solid;
-use crate::source::{Kind, script, write_arms, write_body};
-use crate::{addon, compiler, looks, skeleton, textures};
+use crate::source::{Kind, script, write_body};
+use crate::{addon, compiler, looks, skeleton};
 
+/// The engine keeps one of its 256 bones for itself.
+const MAX_BONES: usize = 255;
 /// Part of every build's id. Raise it when the converter changes what it writes.
 const REVISION: u32 = 1;
 /// Room for paths and sizes in the archive.
@@ -219,11 +224,12 @@ fn convert(loaded: &Loaded, plan: &Plan, id: &str, watch: &Watch) -> Result<Vec<
 /// Writes what the compiler reads into `folder` and returns the models to compile.
 pub fn write_sources(loaded: &Loaded, options: &Options, id: &str, folder: &Path) -> Result<(Body, Vec<Kind>), Stop> {
     let avatar = &*loaded.avatar;
-    let fitted = skeleton::fit(&loaded.avatar, options.height, options.own_proportions);
-    let body = Body::new(avatar, &fitted, options.springs)?;
+    let game = skeleton::reference();
+    let fitted = fit(&loaded.avatar, &game, options.height, options.own_proportions);
+    let body = Body::new(avatar, &fitted, if options.springs { MAX_BONES } else { 0 })?;
     let solids = Solid::all(avatar, &body);
     let blends = avatar.model.materials.iter().any(|material| material.alpha == Alpha::Blend);
-    let arms = Arms::new(&body);
+    let arms = Arms::new(&body, &game, &skeleton::arms(&game), game.find(HumanBone::UpperChest), &Slim::SLEEVES);
 
     let mut kinds = vec![Kind::Player];
     kinds.extend((options.hands && !arms.pieces.is_empty()).then_some(Kind::Arms));
@@ -231,7 +237,7 @@ pub fn write_sources(loaded: &Loaded, options: &Options, id: &str, folder: &Path
     let _ = fs::remove_dir_all(folder);
     fs::create_dir_all(folder)?;
     write_body(folder, &body, &solids)?;
-    write_arms(folder, &body, &arms)?;
+    smd::write_arms(folder, &body, &arms)?;
     for &kind in &kinds {
         fs::write(folder.join(kind.name()).with_extension("qc"), script(kind, id, &body, &solids, &arms, blends))?;
     }
@@ -259,6 +265,7 @@ pub fn write_assets(
     slots.extend((0..avatar.model.materials.len()).map(|material| (format!("m{material}"), material)));
     let used = models + ARCHIVE_HEADER + files.values().map(Vec::len).sum::<usize>();
     let budget = MAX_PACKAGE_BYTES.saturating_sub(used);
-    files.extend(textures::write(&avatar.model, id, &slots, plan.options.decals, plan.max_texture, budget));
+    let folder = format!("models/sona/{id}");
+    files.extend(textures::write(&avatar.model, &folder, &slots, plan.options.decals, plan.max_texture, budget));
     files
 }

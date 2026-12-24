@@ -1,16 +1,17 @@
-//! Writes the files the game's model compiler reads: SMD meshes and poses, VTA shapes and QC scripts.
+//! Writes the poses, the ragdoll and the script of each model for the game's compiler.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 use glam::Vec3;
+use sona_source::body::{Arms, Body};
+use sona_source::skeleton::Bone;
+use sona_source::smd::{self, numbers, pose};
 
-use crate::body::{Arms, Body, Jiggle, Piece, PieceKind, Shape, Triangle, Vertex};
 use crate::ragdoll::{JOINTS, Solid, colliding};
-use crate::skeleton::{BIPED_BONES, Bone, HEAD, PELVIS, local, reference};
+use crate::skeleton::reference;
 
 /// The models a build can have, each compiled on its own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,10 +55,10 @@ impl Kind {
 
 /// Writes everything the models of [`Body`] have in common.
 pub fn write_body(folder: &Path, body: &Body, solids: &[Solid]) -> io::Result<()> {
-    let mut stock = reference();
-    stock.extend(body.bones[BIPED_BONES..].iter().cloned());
+    let mut stock = reference().bones;
+    stock.extend(body.bones[body.game_bones..].iter().cloned());
     // Extra bones have no place in the game's animations, so both poses agree on them.
-    for i in BIPED_BONES..stock.len() {
+    for i in body.game_bones..stock.len() {
         let parent = body.bones[i].parent.expect("extra bones have parents");
         stock[i].world = stock[parent].world * body.bones[parent].world.inverse() * body.bones[i].world;
     }
@@ -65,25 +66,7 @@ pub fn write_body(folder: &Path, body: &Body, solids: &[Solid]) -> io::Result<()
     fs::write(folder.join("proportions.smd"), pose(&body.bones))?;
     fs::write(folder.join("ragdoll.smd"), pose(&ragdoll_pose(body, &stock, solids)))?;
     fs::write(folder.join("physics.smd"), physics(body, solids))?;
-    for piece in &body.pieces {
-        let shifts = if piece.kind == PieceKind::Shaped { shifts(body, &piece.triangles) } else { HashMap::new() };
-        let mesh = mesh(&body.bones, &body.vertices, &piece.triangles, &shifts, |triangle| body.slots[triangle.slot].name());
-        fs::write(folder.join(format!("body_{}.smd", piece.name)), mesh)?;
-        if piece.kind == PieceKind::Shaped {
-            fs::write(folder.join(format!("body_{}.vta", piece.name)), shapes(body, piece, &shifts))?;
-        }
-    }
-    Ok(())
-}
-
-pub fn write_arms(folder: &Path, body: &Body, arms: &Arms) -> io::Result<()> {
-    fs::write(folder.join("arms.smd"), pose(&arms.bones))?;
-    for piece in &arms.pieces {
-        let material = |triangle: &Triangle| body.slots[triangle.slot].name();
-        let mesh = mesh(&arms.bones, &arms.vertices, &piece.triangles, &HashMap::new(), material);
-        fs::write(folder.join(format!("arms_{}.smd", piece.name)), mesh)?;
-    }
-    Ok(())
+    smd::write_body(folder, body)
 }
 
 /// The game's server builds a ragdoll from this pose as it is, but players also see the avatar's proportions added to it.
@@ -99,107 +82,6 @@ fn ragdoll_pose(body: &Body, stock: &[Bone], solids: &[Solid]) -> Vec<Bone> {
         bones.push(Bone { world, ..bone.clone() });
     }
     bones
-}
-
-fn nodes(bones: &[Bone]) -> String {
-    let mut text = String::from("version 1\nnodes\n");
-    for (i, bone) in bones.iter().enumerate() {
-        let _ = writeln!(text, "{i} \"{}\" {}", bone.name, bone.parent.map_or(-1, |parent| parent as i32));
-    }
-    text + "end\nskeleton\n"
-}
-
-fn frame(bones: &[Bone], time: usize) -> String {
-    let mut text = format!("time {time}\n");
-    for i in 0..bones.len() {
-        let (place, turn) = local(bones, i);
-        let _ = writeln!(text, "{i} {} {}", numbers(place), numbers(turn));
-    }
-    text
-}
-
-fn pose(bones: &[Bone]) -> String {
-    nodes(bones) + &frame(bones, 0) + "end\n"
-}
-
-fn numbers(v: Vec3) -> String {
-    format!("{:.6} {:.6} {:.6}", v.x, v.y, v.z)
-}
-
-fn mesh(
-    bones: &[Bone],
-    vertices: &[Vertex],
-    triangles: &[Triangle],
-    shifts: &HashMap<u32, Vec3>,
-    material: impl Fn(&Triangle) -> String,
-) -> String {
-    let mut text = pose(bones) + "triangles\n";
-    for triangle in triangles {
-        let _ = writeln!(text, "{}", material(triangle));
-        for corner in triangle.corners {
-            let vertex = &vertices[corner as usize];
-            let place = vertex.position + shifts.get(&corner).copied().unwrap_or_default();
-            let (uv, weights) = (vertex.uv, &vertex.weights);
-            let _ = write!(text, "{} {} {} ", weights[0].0, numbers(place), numbers(vertex.normal));
-            let _ = write!(text, "{:.6} {:.6} {}", uv.x, 1.0 - uv.y, weights.len());
-            weights.iter().for_each(|(bone, weight)| _ = write!(text, " {bone} {weight:.6}"));
-            text.push('\n');
-        }
-    }
-    text + "end\n"
-}
-
-fn used(triangles: &[Triangle]) -> Vec<u32> {
-    let mut seen = HashSet::new();
-    triangles.iter().flat_map(|triangle| triangle.corners).filter(|vertex| seen.insert(*vertex)).collect()
-}
-
-/// Moves vertices that share a place but not their shapes a hair apart, so that the compiler can tell them apart.
-pub fn shifts(body: &Body, triangles: &[Triangle]) -> HashMap<u32, Vec3> {
-    const APART: f32 = 0.004;
-    let mut motions: HashMap<[i32; 3], Vec<u64>> = HashMap::new();
-    let mut shifts = HashMap::new();
-    for vertex in used(triangles) {
-        let place = (body.vertices[vertex as usize].position * 1000.0).round().as_ivec3().to_array();
-        let motion = body.motion(vertex);
-        let here = motions.entry(place).or_default();
-        let n = here.iter().position(|known| *known == motion).unwrap_or_else(|| {
-            here.push(motion);
-            here.len() - 1
-        });
-        if n > 0 {
-            shifts.insert(vertex, Vec3::X * APART * n as f32);
-        }
-    }
-    shifts
-}
-
-/// The shapes that move something in a piece. The compiler wants to hear only of those.
-fn shapes_of<'a>(body: &'a Body, piece: &Piece) -> Vec<&'a Shape> {
-    let used = used(&piece.triangles);
-    body.shapes.iter().filter(|shape| used.iter().any(|vertex| shape.deltas.contains_key(vertex))).collect()
-}
-
-fn shapes(body: &Body, piece: &Piece, shifts: &HashMap<u32, Vec3>) -> String {
-    let mut text = nodes(&body.bones);
-    let shapes = shapes_of(body, piece);
-    (0..=shapes.len()).for_each(|time| text += &frame(&body.bones, time));
-    text += "end\nvertexanimation\ntime 0\n";
-    let used = used(&piece.triangles);
-    let rest = |vertex: u32| body.vertices[vertex as usize].position + shifts.get(&vertex).copied().unwrap_or_default();
-    let normal = |vertex: u32| body.vertices[vertex as usize].normal;
-    for (i, &vertex) in used.iter().enumerate() {
-        let _ = writeln!(text, "{i} {} {}", numbers(rest(vertex)), numbers(normal(vertex)));
-    }
-    for (shape, time) in shapes.iter().zip(1..) {
-        let _ = writeln!(text, "time {time}");
-        for (i, &vertex) in used.iter().enumerate() {
-            if let Some((delta, bend)) = shape.deltas.get(&vertex) {
-                let _ = writeln!(text, "{i} {} {}", numbers(rest(vertex) + *delta), numbers(normal(vertex) + *bend));
-            }
-        }
-    }
-    text + "end\n"
 }
 
 fn physics(body: &Body, solids: &[Solid]) -> String {
@@ -219,63 +101,33 @@ fn physics(body: &Body, solids: &[Solid]) -> String {
     text + "end\n"
 }
 
-/// The compiler's script for one of the models. Braces have to open on the line of their command. `id` names the folder of the models and materials in the game.
+/// The compiler's script for one of the models. `id` names the folder of the models and materials in the game.
 pub fn script(kind: Kind, id: &str, body: &Body, solids: &[Solid], arms: &Arms, blends: bool) -> String {
     let bones = if kind == Kind::Arms { &arms.bones } else { &body.bones };
     let mut text = format!("$modelname 'sona/{id}/{}.mdl'\n$cdmaterials 'models/sona/{id}/'\n", kind.name());
     text += "$surfaceprop 'flesh'\n$contents 'solid'\n";
     text += if blends { "$mostlyopaque\n" } else { "" };
-    // Bones without a definition are turned by the compiler until they no longer fit the game's animations.
-    for (i, bone) in bones.iter().enumerate() {
-        let (place, turn) = local(bones, i);
-        let parent = bone.parent.map_or("", |parent| &bones[parent].name);
-        let [x, y, z] = turn.to_array().map(f32::to_degrees);
-        let _ = writeln!(text, "$definebone '{}' '{parent}' {} {y:.6} {z:.6} {x:.6} 0 0 0 0 0 0", bone.name, numbers(place));
-    }
+    text += &smd::define_bones(bones);
     let of_game = bones.iter().filter(|bone| bone.name.starts_with("ValveBiped."));
     text.extend(of_game.map(|bone| format!("$bonemerge '{}'\n", bone.name)));
     text += "$attachment 'anim_attachment_RH' 'ValveBiped.Anim_Attachment_RH' 0 0 0 rotate -90 -90 0\n";
     text += "$attachment 'anim_attachment_LH' 'ValveBiped.Anim_Attachment_LH' 0 0 0 rotate -90 -90 0\n";
     text += &match kind {
-        Kind::Arms => meshes(body, "arms", &arms.pieces) + "$sequence 'idle' 'arms.smd' fps 1\n",
+        Kind::Arms => smd::meshes(body, "arms", &arms.pieces, String::new()) + "$sequence 'idle' 'arms.smd' fps 1\n",
         _ => {
-            meshes(body, "body", &body.pieces)
+            smd::meshes(body, "body", &body.pieces, controllers(body))
                 + &face(body)
-                + &body.jiggles.iter().map(|jiggle| swing(body, jiggle)).collect::<String>()
+                + &body.jiggles.iter().map(|jiggle| smd::swing(body, jiggle)).collect::<String>()
                 + &movement(kind, body, solids)
         }
     };
     text.extend(kind.animations().iter().map(|model| format!("$includemodel '{model}'\n")));
-    text.replace('\'', "\"")
-}
-
-fn meshes(body: &Body, model: &str, pieces: &[Piece]) -> String {
-    let mut text = String::new();
-    let mut controllers = controllers(body);
-    for piece in pieces {
-        let name = &piece.name;
-        let file = format!("{model}_{name}");
-        text += &match piece.kind {
-            PieceKind::Fixed => format!("$body '{name}' '{file}.smd'\n"),
-            PieceKind::Switched { visible: true } => format!("$bodygroup '{name}' {{\n\tstudio '{file}.smd'\n\tblank\n}}\n"),
-            PieceKind::Switched { visible: false } => format!("$bodygroup '{name}' {{\n\tblank\n\tstudio '{file}.smd'\n}}\n"),
-            PieceKind::Shaped => {
-                let shapes = shapes_of(body, piece);
-                let shapes: String =
-                    shapes.iter().zip(1..).map(|(shape, time)| format!("\t\tflex '{}' frame {time}\n", shape.name)).collect();
-                let shapes = format!("\tflexfile '{file}.vta' {{\n\t\tdefaultflex frame 0\n{shapes}\t}}\n");
-                // The sliders move all pieces, so only the first one lists them.
-                format!("$model '{name}' '{file}.smd' {{\n{shapes}{}}}\n", std::mem::take(&mut controllers))
-            }
-        };
-    }
-    text
+    smd::quoted(&text)
 }
 
 /// One slider per shape. The game opens `jaw_drop` when a player speaks, which here opens the avatar's mouth.
 fn controllers(body: &Body) -> String {
-    let pieces = body.pieces.iter().filter(|piece| piece.kind == PieceKind::Shaped);
-    let names: BTreeSet<&str> = pieces.flat_map(|piece| shapes_of(body, piece)).map(|shape| shape.name.as_str()).collect();
+    let names = smd::shape_names(body);
     let sliders = names.iter().copied().chain(names.contains("aa").then_some("jaw_drop"));
     let sliders: String = sliders.map(|name| format!("\tflexcontroller phoneme range 0 1 '{name}'\n")).collect();
     let rule = |name: &&str| if *name == "aa" { "\t%aa = aa + jaw_drop\n".into() } else { format!("\t%{name} = {name}\n") };
@@ -283,9 +135,9 @@ fn controllers(body: &Body) -> String {
 }
 
 fn face(body: &Body) -> String {
-    let head = body.bones[HEAD].world.inverse();
+    let head = body.bones[body.head].world.inverse();
     let [eyes, mouth] = [body.eyes, body.eyes - Vec3::Z * 2.6].map(|place| numbers(head.transform_point3(place)));
-    let (eye_height, pelvis_height) = (body.eyes.z, body.bones[PELVIS].world.w_axis.z);
+    let (eye_height, pelvis_height) = (body.eyes.z, body.bones[body.pelvis].world.w_axis.z);
     let top = body.vertices.iter().map(|vertex| vertex.position.z).fold(0.0, f32::max);
     format!(
         "$eyeposition 0 0 {eye_height:.3}
@@ -298,25 +150,6 @@ $attachment 'forward' 'ValveBiped.forward' 0 0 0 rotate 0 0 0
 $attachment 'anim_attachment_head' 'ValveBiped.Bip01_Head1' 0 0 0 rotate -90 -90 0
 $attachment 'lefthand' 'ValveBiped.Bip01_L_Hand' 0 0 0 rotate 0 0 0
 "
-    )
-}
-
-fn swing(body: &Body, jiggle: &Jiggle) -> String {
-    let Jiggle { bone, length, stiffness, damping, weight } = jiggle;
-    format!(
-        "$jigglebone '{}' {{
-	is_flexible {{
-		length {length:.3}
-		tip_mass {weight:.3}
-		pitch_stiffness {stiffness:.3}
-		pitch_damping {damping:.3}
-		yaw_stiffness {stiffness:.3}
-		yaw_damping {damping:.3}
-		angle_constraint 60
-	}}
-}}
-",
-        body.bones[*bone].name
     )
 }
 
@@ -345,7 +178,7 @@ $hboxset 'default'
         // The compiler shares out the whole mass by volume times bias.
         let bias = 100.0 * joint.mass / solid.volume();
         let _ = writeln!(joints, "\t$jointmassbias '{name}' {bias}\n\t$jointrotdamping '{name}' {}", joint.damping);
-        for (axis, [low, high]) in ["x", "y", "z"].iter().zip(joint.limits.as_chunks::<2>().0).filter(|_| *bone != PELVIS) {
+        for (axis, [low, high]) in ["x", "y", "z"].iter().zip(joint.limits.as_chunks::<2>().0).filter(|_| *bone != body.pelvis) {
             let _ = writeln!(joints, "\t$jointconstrain '{name}' {axis} limit {low} {high} 0");
         }
     }
