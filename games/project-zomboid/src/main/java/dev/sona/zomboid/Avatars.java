@@ -8,7 +8,10 @@ import static org.lwjgl.opengl.GL20.glGetUniformfv;
 import dev.sona.Library;
 import dev.sona.Library.Trigger;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -33,8 +36,8 @@ public final class Avatars {
 	private static final Matrix3f AXES = new Matrix3f().scaling(1, 1, -1);
 	/** The survivor's body is 0.98 units high, which stands for a person of 1.75 metres. */
 	private static final float METERS_PER_UNIT = 1.75F / 0.98F;
-	private static final long SECOND = 1_000_000_000;
-	/** Whoever was not drawn for this long left. */
+	static final long SECOND = 1_000_000_000;
+	/** Whoever was not drawn for this long gives back the memory of their avatar. */
 	private static final long FORGET_AFTER = 30 * SECOND;
 	/** Hunger and bleeding take less than this share of the health at a time, and are no hits. A guess. */
 	private static final float HIT = 0.01F;
@@ -45,6 +48,9 @@ public final class Avatars {
 	/** One for each frame the game prepares ahead. */
 	private static final Map<Object, Snapshot[]> DOLLS = Collections.synchronizedMap(new WeakHashMap<>());
 	private static final Map<Object, Wearer> WEARERS = new IdentityHashMap<>();
+	/** Players without a wearer, by id. Their characters are never posed and cost nothing. */
+	private static final Map<String, Integer> UNSEEN = new HashMap<>();
+	private static final Snapshot.Skeleton NO_BODY = new Snapshot.Skeleton(null, new Matrix4f[Library.BONES]);
 	private static final Map<Snapshot.Skeleton, Integer> RIGS = new IdentityHashMap<>();
 	private static Report before;
 	/** Whether the game ever called one of the hooks. */
@@ -154,14 +160,40 @@ public final class Avatars {
 		me.state(Trigger.SLEEPING, now.asleep);
 	}
 
-	static void forgetTheAbsent() {
+	/**
+	 * Keeps exactly one character for each of `players`, drawn or not. The engine names them to the relay, which tells two
+	 * players about each other only while both name the other.
+	 */
+	static void meet(Library library, Set<String> players) {
 		long now = System.nanoTime();
-		WEARERS.values().removeIf(wearer -> now - wearer.seenAt > FORGET_AFTER && wearer.close());
+		WEARERS.values().removeIf(wearer -> {
+			String player = wearer.snapshot.player;
+			return (now - wearer.seenAt > FORGET_AFTER || player != null && !players.contains(player)) && wearer.close();
+		});
+		Set<String> unseen = new HashSet<>(players);
+		WEARERS.values().forEach(wearer -> unseen.remove(wearer.snapshot.player));
+		List.copyOf(UNSEEN.keySet()).stream().filter(player -> !unseen.contains(player)).forEach(player -> see(library, player));
+		unseen.forEach(player -> UNSEEN.computeIfAbsent(player, key -> library.add(rig(library, NO_BODY), Library.PLAYER, key)));
+	}
+
+	private static void see(Library library, String player) {
+		Integer character = UNSEEN.remove(player);
+		if (character != null) {
+			library.remove(character);
+		}
+	}
+
+	private static int rig(Library library, Snapshot.Skeleton skeleton) {
+		return RIGS.computeIfAbsent(skeleton, key -> library.rig(AXES, METERS_PER_UNIT, false, key.rest()));
 	}
 
 	static void clear() {
 		WEARERS.values().forEach(Wearer::close);
 		WEARERS.clear();
+		if (Sona.library() != null) {
+			UNSEEN.values().forEach(Sona.library()::remove);
+		}
+		UNSEEN.clear();
 		WORLD.clear();
 		DOLLS.clear();
 		RIGS.clear();
@@ -194,8 +226,9 @@ public final class Avatars {
 		private Sona.Options measuredWith;
 
 		Wearer(Snapshot snapshot) {
-			this.rig = RIGS.computeIfAbsent(snapshot.skeleton, key -> this.library.rig(AXES, METERS_PER_UNIT, false, key.rest()));
+			this.rig = rig(this.library, snapshot.skeleton);
 			this.character = this.library.add(this.rig, snapshot.player == null ? Library.ME : Library.PLAYER, snapshot.player);
+			see(this.library, snapshot.player);
 		}
 
 		/** Moves the avatar, at most `rate` times per second. Returns false when there is none to show. */

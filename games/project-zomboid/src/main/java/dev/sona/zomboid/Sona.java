@@ -3,6 +3,7 @@ package dev.sona.zomboid;
 import dev.sona.Library;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import org.joml.Matrix4f;
 import org.json.JSONArray;
@@ -36,6 +37,7 @@ public final class Sona {
 	private static volatile boolean startWanted = true;
 	private static volatile JSONObject state = new JSONObject();
 	private static volatile Options options = new Options(new JSONObject());
+	private static long metAt;
 	private static int revision;
 	private static String online;
 	private static JSONObject shown;
@@ -75,6 +77,14 @@ public final class Sona {
 		Matrix4f ears = Snapshot.place(player).rotateY(VIEW);
 		String id = GameClient.client && SteamUtils.isSteamModeEnabled() ? Long.toString(SteamUser.GetSteamID()) : null;
 		RenderThread.queueInvokeOnRenderContext(() -> frame(report, ears, id));
+		if (System.nanoTime() - metAt > Avatars.SECOND) {
+			metAt = System.nanoTime();
+			Set<String> others = id == null ? Set.of() : Snapshot.others(player);
+			later(() -> {
+				Avatars.meet(library, others);
+				return true;
+			});
+		}
 	}
 
 	/** Runs right before the game draws its interface, which therefore covers the doll. */
@@ -160,7 +170,6 @@ public final class Sona {
 				library.join(id);
 			}
 			Avatars.report(report);
-			Avatars.forgetTheAbsent();
 			int news = library.tick() * 2 + (Avatars.hooked ? 1 : 0);
 			if (news != revision) {
 				revision = news;

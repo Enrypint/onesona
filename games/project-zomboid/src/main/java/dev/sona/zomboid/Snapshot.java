@@ -3,13 +3,17 @@ package dev.sona.zomboid;
 import dev.sona.Library;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
+import java.util.stream.Collectors;
 import org.joml.Matrix4f;
 import zombie.characters.IsoPlayer;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.model.SkinningData;
+import zombie.network.GameClient;
 
 /** Somebody's pose, copied on the game thread, which already moves on when the render thread draws it. */
 final class Snapshot {
@@ -32,6 +36,9 @@ final class Snapshot {
 	private static final float REACH = 1000;
 	private static float originX;
 	private static float originY;
+
+	/** The relay takes no more names. */
+	private static final int MOST_OTHERS = 256;
 
 	private static final Matrix4f NOTHING = new Matrix4f();
 	private static final Map<SkinningData, Skeleton> SKELETONS = new ConcurrentHashMap<>();
@@ -57,10 +64,23 @@ final class Snapshot {
 		this.root = place.rotateY(this.angle);
 	}
 
+	/** The ids of the players in range, seen or not. The game drops whoever the server has not mentioned for five seconds. */
+	static Set<String> others(IsoPlayer me) {
+		return GameClient.instance.getPlayers(Snapshot::isOther).stream()
+				.sorted(Comparator.comparingDouble(me::DistToSquared))
+				.limit(MOST_OTHERS)
+				.map(player -> Long.toString(player.getSteamID()))
+				.collect(Collectors.toSet());
+	}
+
+	private static boolean isOther(IsoPlayer player) {
+		return !player.isLocalPlayer() && player.getSteamID() != 0;
+	}
+
 	/** Returns null for everybody who cannot wear an avatar. Animals count as players here. */
 	static Snapshot take(IsoPlayer player, AnimationPlayer animation, Matrix4f place) {
 		boolean me = player == IsoPlayer.players[0];
-		if (!me && (player.isLocalPlayer() || player.getSteamID() == 0) || !animation.isReady()) {
+		if (!me && !isOther(player) || !animation.isReady()) {
 			return null;
 		}
 		return new Snapshot(me ? null : Long.toString(player.getSteamID()), animation, place);
