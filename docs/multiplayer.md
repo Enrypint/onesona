@@ -6,8 +6,8 @@ Players see each other's avatars when they meet in a game and use the same relay
 
 Set the relay's address in Sona's settings inside any game. All games share it. Leave it empty to stay offline.
 
-Both games have to show the other player. In Minecraft and Project Zomboid that begins when somebody comes into view, so a player
-whom you approach from behind looks normal until they have seen you.
+Both games have to show the other player. In Project Zomboid that begins when somebody comes into view, so a player whom you
+approach from behind looks normal until they have seen you.
 
 When the relay is away, the game goes on as if you were alone, and Sona looks for it again every few minutes.
 

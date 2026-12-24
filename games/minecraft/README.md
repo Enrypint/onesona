@@ -51,4 +51,5 @@ Your `.sona` files go into the folder behind the button "Open Avatars Folder". M
 - In first person, the arm only appears where Minecraft shows one: with an empty hand or a map.
 - Villagers and illagers have a different body and cannot wear avatars.
 - Shader packs are untested. Avatars use Minecraft's own entity materials, so most should work.
+- Spectators see normal skins, because Minecraft does not tell the others that somebody is watching.
 - A spyglass is held in front of the Minecraft head, which can be off for very small or tall avatars.

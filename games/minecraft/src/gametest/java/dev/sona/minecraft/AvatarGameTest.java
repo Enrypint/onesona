@@ -9,6 +9,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -16,6 +17,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.entity.Entity;
 
 /** Wears the first avatar of the avatars folder and takes a picture of everything that shows it. */
 public final class AvatarGameTest implements FabricClientGameTest {
@@ -42,6 +46,7 @@ public final class AvatarGameTest implements FabricClientGameTest {
 			this.player();
 			this.postcards();
 			this.mobs();
+			this.crowd();
 			this.prop();
 		}
 	}
@@ -156,6 +161,40 @@ public final class AvatarGameTest implements FabricClientGameTest {
 		this.run("attribute @p minecraft:scale base reset", "kill @e[type=minecraft:mannequin]", "time set 1000");
 		this.context.runOnClient(minecraft -> minecraft.options.fov().set(70));
 		this.context.waitTicks(80);
+	}
+
+	/** Players behind the camera are named too, and of a crowd the nearest. */
+	private void crowd() {
+		this.stand(0, 0, 0, 10);
+		List<RemotePlayer> crowd = this.context.computeOnClient(minecraft -> IntStream.range(0, Avatars.CROWD + 4).mapToObj(i -> {
+			RemotePlayer other = new RemotePlayer(minecraft.level, UUIDUtil.createOfflineProfile("Other" + i));
+			other.setId(1_000_000 + i);
+			other.setPos(minecraft.player.position().add(0, 0, -1 - i / 10.0));
+			return other;
+		}).toList());
+		this.context.runOnClient(minecraft -> minecraft.level.addEntity(crowd.getFirst()));
+		this.expectNamed(crowd, 0, 1);
+		this.context.runOnClient(minecraft -> crowd.stream().skip(1).forEach(minecraft.level::addEntity));
+		this.expectNamed(crowd, 0, Avatars.CROWD);
+		this.leave(crowd.subList(0, 10));
+		this.expectNamed(crowd, 10, crowd.size());
+		this.leave(crowd);
+		this.expectNamed(crowd, 0, 0);
+	}
+
+	private void leave(List<RemotePlayer> players) {
+		this.context.runOnClient(minecraft ->
+				players.forEach(player -> minecraft.level.removeEntity(player.getId(), Entity.RemovalReason.DISCARDED)));
+	}
+
+	/** Fails unless the engine knows exactly the players from `first` up to `end`. */
+	private void expectNamed(List<RemotePlayer> players, int first, int end) {
+		this.context.waitTicks(21);
+		List<Integer> named = this.context.computeOnClient(minecraft -> IntStream.range(0, players.size())
+				.filter(i -> Avatars.of(players.get(i)) instanceof Character character && character.id() != 0).boxed().toList());
+		if (!named.equals(IntStream.range(first, end).boxed().toList())) {
+			throw new AssertionError("Players %d to %d should be named, not %s".formatted(first, end - 1, named));
+		}
 	}
 
 	/** An avatar without a skeleton, such as a single prop, must not break the game. */
