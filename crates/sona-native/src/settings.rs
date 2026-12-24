@@ -52,7 +52,11 @@ impl Default for Settings {
 impl Settings {
     /// Missing or damaged settings fall back to the defaults.
     pub fn load(path: &Path) -> Self {
-        std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+        Self::read(path).unwrap_or_default()
+    }
+
+    pub fn read(path: &Path) -> Option<Self> {
+        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -66,5 +70,15 @@ impl Settings {
         let mut value = serde_json::to_value(self)?;
         merge(&mut value, patch);
         serde_json::from_value(value)
+    }
+
+    /// Changes the saved settings and returns them. Another program may have changed them since these were read.
+    pub fn change(&self, path: &Path, patch: &Value) -> Result<Self, String> {
+        let saved = Self::read(path).unwrap_or_else(|| self.clone());
+        let settings = saved.patched(patch).map_err(|error| error.to_string())?;
+        if settings != saved {
+            settings.save(path).map_err(|error| error.to_string())?;
+        }
+        Ok(settings)
     }
 }

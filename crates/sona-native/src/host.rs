@@ -5,6 +5,7 @@ use std::ffi::{CStr, CString};
 use std::path::PathBuf;
 use std::ptr::null;
 use std::sync::Arc;
+use std::time::Instant;
 
 use glam::Mat4;
 use serde_json::{Value, json};
@@ -15,7 +16,7 @@ use sona_net::{Client, Event, Status};
 
 use crate::audio::Audio;
 use crate::layout::Layout;
-use crate::library::{Library, Loaded, Lookup};
+use crate::library::{Library, Loaded, Lookup, RESCAN, Stamp, stamp};
 use crate::settings::{Height, Settings};
 use crate::view::{Frame, Image, Model, ModelView};
 use crate::wheel;
@@ -26,6 +27,9 @@ pub struct Host {
     home: PathBuf,
     game: String,
     settings: Settings,
+    /// The state of the settings file when it was last read, and when that was.
+    saved: Option<Stamp>,
+    looked: Instant,
     library: Library,
     audio: Audio,
     rigs: Vec<Arc<Rig>>,
@@ -66,6 +70,7 @@ struct Character {
     /// Bit set of the active state [`Trigger`]s.
     states: u32,
     stance: Stance,
+    speech: f32,
     /// Boxed, because games keep the address of the frame in it.
     dressed: Option<Box<Dressed>>,
 }
@@ -93,6 +98,8 @@ impl Host {
             game: game.to_owned(),
             home,
             settings,
+            saved: None,
+            looked: Instant::now(),
             audio: Audio::default(),
             rigs: Vec::new(),
             characters: HashMap::new(),
@@ -106,6 +113,7 @@ impl Host {
 
     /// Runs once per frame. Returns the revision of [`Host::state`].
     pub fn tick(&mut self) -> u32 {
+        self.follow_file();
         if self.library.poll() {
             self.revision += 1;
         }
@@ -150,11 +158,29 @@ impl Host {
     }
 
     pub fn change_settings(&mut self, patch: &Value) -> Result<(), String> {
-        let settings = self.settings.patched(patch).map_err(|error| error.to_string())?;
-        if settings == self.settings {
-            return Ok(());
+        let settings = self.settings.change(&self.home.join("settings.json"), patch)?;
+        self.adopt(settings);
+        Ok(())
+    }
+
+    /// Takes over what another game or the app has saved.
+    fn follow_file(&mut self) {
+        if self.looked.elapsed() < RESCAN {
+            return;
         }
-        settings.save(&self.home.join("settings.json")).map_err(|error| error.to_string())?;
+        self.looked = Instant::now();
+        let file = self.home.join("settings.json");
+        let saved = stamp(&file);
+        if saved != self.saved {
+            self.saved = saved;
+            Settings::read(&file).into_iter().for_each(|settings| self.adopt(settings));
+        }
+    }
+
+    fn adopt(&mut self, settings: Settings) {
+        if settings == self.settings {
+            return;
+        }
         let old = std::mem::replace(&mut self.settings, settings);
         if old.max_texture != self.settings.max_texture {
             self.library = Library::open(&self.home, &self.game, self.settings.max_texture);
@@ -166,7 +192,6 @@ impl Host {
             character.follow_settings(&self.settings);
         }
         self.revision += 1;
-        Ok(())
     }
 
     pub fn set_toggle(&mut self, name: &str, on: bool) {
@@ -189,7 +214,8 @@ impl Host {
 
     pub fn add_character(&mut self, rig: u32, wearer: Wearer) -> Option<u32> {
         let rig = self.rigs.get(rig as usize)?.clone();
-        let character = Character { wearer, rig, root: Mat4::IDENTITY, states: 0, stance: Stance::default(), dressed: None };
+        let character =
+            Character { wearer, rig, root: Mat4::IDENTITY, states: 0, stance: Stance::default(), speech: 0.0, dressed: None };
         self.last_character += 1;
         self.characters.insert(self.last_character, character);
         Some(self.last_character)
@@ -198,6 +224,12 @@ impl Host {
     pub fn set_stance(&mut self, id: u32, stance: Stance) {
         if let Some(character) = self.characters.get_mut(&id) {
             character.stance = stance;
+        }
+    }
+
+    pub fn set_speech(&mut self, id: u32, loudness: f32) {
+        if let Some(character) = self.characters.get_mut(&id) {
+            character.speech = loudness;
         }
     }
 
@@ -245,6 +277,7 @@ impl Host {
         }
         character.root = root;
         dressed.instance.stance = character.stance;
+        dressed.instance.speech = character.speech;
         dressed.instance.update(pose, root, dt);
         dressed.frame.refresh(&dressed.instance);
         Some(&dressed.frame)
@@ -496,6 +529,18 @@ mod tests {
         let mut host = Host::start(home.path().to_owned(), "minecraft").unwrap();
         let again = wait(&mut host, |host| state(host)["wearing"]["toggles"].get(0).cloned());
         assert_ne!(again["on"], toggle["on"]);
+    }
+
+    #[test]
+    fn games_and_the_app_change_the_same_settings() {
+        let home = tempfile::tempdir().unwrap();
+        let start = |game| Host::start(home.path().to_owned(), game).unwrap();
+        let (mut one, mut other) = (start("minecraft"), start("bonelab"));
+        one.change_settings(&json!({ "avatar": "dev.sona.pip" })).unwrap();
+        // The other game has not looked at the file yet.
+        other.change_settings(&json!({ "volume": 0.5 })).unwrap();
+        assert_eq!(state(&mut other)["settings"]["avatar"], "dev.sona.pip");
+        wait(&mut one, |host| (state(host)["settings"]["volume"] == 0.5).then_some(()));
     }
 
     #[test]

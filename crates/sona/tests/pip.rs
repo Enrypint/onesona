@@ -84,3 +84,16 @@ fn fits_a_hero_with_long_legs() {
     assert!((soles - ground).abs() < 0.01, "the soles are at {soles} and not at {ground}");
     assert!((ears - top - 0.6).abs() < 0.01, "only the legs grow, not the head");
 }
+
+#[test]
+fn nodes_that_hang_on_themselves_are_refused() {
+    for nodes in [json!([{ "children": [1] }, { "children": [1] }]), json!([{ "children": [1, 2] }, { "children": [2] }, {}])] {
+        let mut text = json!({ "asset": { "version": "2.0" }, "scenes": [{ "nodes": [0] }], "nodes": nodes }).to_string();
+        text.push_str(&" ".repeat(text.len().next_multiple_of(4) - text.len()));
+        let chunk = |kind: &[u8], data: &[u8]| [&(data.len() as u32).to_le_bytes(), kind, data].concat();
+        let chunks = [chunk(b"JSON", text.as_bytes()), chunk(b"BIN\0", &[0; 4])].concat();
+        let glb = [b"glTF".as_slice(), &2u32.to_le_bytes(), &(12 + chunks.len() as u32).to_le_bytes(), &chunks].concat();
+        let error = sona::import::import(&glb, 1).err().unwrap().to_string();
+        assert!(error.contains("more than one other node"), "{error}");
+    }
+}

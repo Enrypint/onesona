@@ -294,6 +294,23 @@ fn looks_change_parts_materials_and_shapes() {
 }
 
 #[test]
+fn the_mouth_follows_the_voice() {
+    let mut avatar = Arc::into_inner(avatar(Manifest::default())).unwrap();
+    avatar.model.shapes[0].name = "aa".into();
+    let rest = rest_pose(&avatar.model);
+    let mut instance = Instance::new(Arc::new(avatar), Arc::new(Rig::new(Basis::ENGINE, &rest)));
+    // The shape moves a vertex of the hips up by one metre.
+    let mut speak = |loudness: f32| {
+        instance.speech = loudness;
+        (0..60).for_each(|_| instance.update(Some(&filled(&rest)), Mat4::IDENTITY, 1.0 / 60.0));
+        vertex(&instance, Hips).y - 1.0
+    };
+    for (loudness, open) in [(0.0, 0.0), (0.5, 0.5), (3.0, 1.0), (0.0, 0.0)] {
+        assert!((speak(loudness) - open).abs() < 0.01, "at {loudness}");
+    }
+}
+
+#[test]
 fn tail_lags_behind_and_settles() {
     let avatar = avatar(Manifest::default());
     let rest = rest_pose(&avatar.model);

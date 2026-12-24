@@ -58,6 +58,8 @@ pub struct Instance {
     pub scale: f32,
     /// What the avatar does while it gets no pose.
     pub stance: Stance,
+    /// How loud the avatar speaks, from 0 to 1. It opens the mouth, whatever the face does otherwise.
+    pub speech: f32,
     gait: Gait,
     time: f32,
     toggles: Vec<bool>,
@@ -67,6 +69,7 @@ pub struct Instance {
     held: Change,
     weights: Vec<f32>,
     blink: Option<usize>,
+    mouth: Option<usize>,
     next_blink: f32,
     random: u32,
     globals: Vec<Mat4>,
@@ -87,6 +90,7 @@ impl Instance {
             retarget: Retarget::new(&rig, model),
             scale: 1.0,
             stance: Stance::default(),
+            speech: 0.0,
             gait: Gait::default(),
             time: 0.0,
             toggles: avatar.manifest.toggles.values().map(|toggle| toggle.on).collect(),
@@ -94,6 +98,7 @@ impl Instance {
             held: Change::default(),
             weights: vec![0.0; model.shapes.len()],
             blink: model.shapes.iter().position(|shape| shape.name == "blink"),
+            mouth: model.shapes.iter().position(|shape| shape.name == "aa"),
             next_blink: 2.0,
             random: 0x9E37_79B9,
             globals: Vec::new(),
@@ -141,6 +146,7 @@ impl Instance {
         }
         self.scale = old.scale;
         self.stance = old.stance;
+        self.speech = old.speech;
         self.gait = old.gait;
         self.time = old.time;
         self.next_blink = old.next_blink;
@@ -285,6 +291,9 @@ impl Instance {
             } else if shut > 0.0 && targets.iter().all(|weight| *weight == 0.0) {
                 targets[blink] = 1.0;
             }
+        }
+        if let Some(mouth) = self.mouth {
+            targets[mouth] = targets[mouth].max(self.speech.clamp(0.0, 1.0));
         }
         let ease = 1.0 - (-dt / EASE).exp();
         let mut changed = false;

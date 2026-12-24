@@ -29,7 +29,7 @@ pub fn import(bytes: &[u8], max_texture: u32) -> Result<Model> {
         shape_names: Vec::new(),
         vertices_of: Vec::new(),
     };
-    import.bones();
+    import.bones()?;
     import.humanoid();
     import.materials()?;
     import.meshes()?;
@@ -97,10 +97,10 @@ struct Import<'a> {
 
 impl Import<'_> {
     /// Every node becomes a bone.
-    fn bones(&mut self) {
+    fn bones(&mut self) -> Result<()> {
         // VRM 0.x avatars face -Z.
         let turn = if matches!(self.vrm, Vrm::V0(_)) { Quat::from_rotation_y(PI) } else { Quat::IDENTITY };
-        let Some(scene) = self.document.default_scene().or_else(|| self.document.scenes().next()) else { return };
+        let Some(scene) = self.document.default_scene().or_else(|| self.document.scenes().next()) else { return Ok(()) };
         let mut pending: Vec<_> = scene.nodes().map(|node| (node, None)).collect();
         while let Some((node, parent)) = pending.pop() {
             let (position, rotation, scale) = node.transform().decomposed();
@@ -110,11 +110,15 @@ impl Import<'_> {
                 local.rotation = turn * local.rotation;
             }
             let bone = self.model.bones.len();
-            self.bone_of[node.index()] = Some(bone);
+            // Following such a node would never end.
+            if self.bone_of[node.index()].replace(bone).is_some() {
+                return Err(Error::Model("a node of the model hangs on more than one other node"));
+            }
             self.model.bones.push(Bone { name: node.name().unwrap_or_default().into(), parent, local, rest: Mat4::IDENTITY });
             pending.extend(node.children().map(|child| (child, Some(bone))));
         }
         self.model.update_rest();
+        Ok(())
     }
 
     fn humanoid(&mut self) {

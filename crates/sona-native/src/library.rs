@@ -1,6 +1,7 @@
 //! The avatars on this computer. A worker thread watches the folder and loads packages, so games never wait.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,11 +9,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
-use sona::{Avatar, Package, Result};
+use sona::{Avatar, Error, Package, Result};
 
 static LOADS: AtomicU64 = AtomicU64::new(1);
 
-const RESCAN: Duration = Duration::from_secs(1);
+pub const RESCAN: Duration = Duration::from_secs(1);
 /// Packages of other players are kept this long after they were last downloaded.
 const KEEP_SHARED: Duration = Duration::from_secs(30 * 24 * 3600);
 
@@ -136,7 +137,7 @@ struct Worker {
 }
 
 /// Newest change and total size of a package; either one differs after a rebuild.
-type Stamp = (SystemTime, u64);
+pub type Stamp = (SystemTime, u64);
 
 impl Worker {
     fn run(mut self, inbox: Receiver<Request>) {
@@ -193,7 +194,7 @@ impl Worker {
     }
 
     fn describe(&self, path: &Path) -> Entry {
-        match read(path).and_then(|package| package.manifest(&self.game)) {
+        match safely(|| read(path)?.manifest(&self.game)) {
             Ok(manifest) => {
                 Entry { id: manifest.id, name: manifest.name, version: manifest.version, authors: manifest.authors, error: None }
             }
@@ -217,7 +218,7 @@ impl Worker {
     }
 
     fn prepare(&self, bytes: Vec<u8>) -> Result<Arc<Loaded>> {
-        let avatar = Avatar::load(&Package::unzip(&bytes)?, &self.game, self.max_texture)?;
+        let avatar = safely(|| Avatar::load(&Package::unzip(&bytes)?, &self.game, self.max_texture))?;
         let hash = blake3::hash(&bytes).to_hex().to_string();
         let number = LOADS.fetch_add(1, Ordering::Relaxed);
         Ok(Arc::new(Loaded { number, avatar: Arc::new(avatar), package: bytes.into(), hash }))
@@ -237,11 +238,16 @@ impl Worker {
     }
 }
 
+/// Avatars come from strangers. One that finds a bug in the engine must not keep all others from loading.
+fn safely<T>(load: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(load)).unwrap_or(Err(Error::Model("this avatar cannot be read")))
+}
+
 fn read(path: &Path) -> Result<Package> {
     if path.is_dir() { Package::read_folder(path) } else { Package::unzip(&std::fs::read(path)?) }
 }
 
-fn stamp(path: &Path) -> Option<Stamp> {
+pub fn stamp(path: &Path) -> Option<Stamp> {
     let metadata = path.metadata().ok()?;
     let own = (metadata.modified().ok()?, if metadata.is_file() { metadata.len() } else { 0 });
     let inside = metadata.is_dir().then(|| std::fs::read_dir(path)).and_then(std::io::Result::ok).into_iter().flatten().flatten();

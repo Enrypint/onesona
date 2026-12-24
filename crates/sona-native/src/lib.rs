@@ -170,6 +170,13 @@ pub extern "C" fn sona_stance(character: u32, speed: f32, airborne: bool) {
     with((), |host| host.set_stance(character, Stance { speed, airborne }));
 }
 
+/// Opens the mouth of a character as wide as they speak loud, from 0 to 1, until the next call. The relay does not carry this:
+/// a game that plays the voices knows how loud they are.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_speak(character: u32, loudness: f32) {
+    with((), |host| host.set_speech(character, loudness));
+}
+
 /// Finds the [`HumanBone`] that a bone of the game stands for by its name. Returns its index, or -1.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sona_guess_bone(name: *const c_char) -> i32 {
