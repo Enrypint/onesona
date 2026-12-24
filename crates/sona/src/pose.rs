@@ -1,6 +1,6 @@
 //! Carries a pose from a game's skeleton to the avatar's skeleton.
 
-use glam::{Mat3, Mat4, Quat, Vec3};
+use glam::{Mat3, Mat4, Quat, Vec3, Vec3Swizzles};
 
 use crate::gait::Gait;
 use crate::human::{HUMAN_BONES, HumanBone};
@@ -167,10 +167,14 @@ impl Retarget {
             Some(pose) => {
                 HumanBone::ALL.iter().for_each(|&bone| turns[bone as usize] = rig.turn(pose, bone));
                 fold_blocky_limbs(rig, &mut turns);
-                rig.rest[Hips as usize].zip(self.hips).map(|((_, rest), hips)| {
+                let hips = rig.rest[Hips as usize].zip(self.hips).map(|((_, rest), hips)| {
                     let place = rig.basis.import(pose[Hips as usize]).w_axis.truncate();
                     if rig.follow_joints { place } else { hips + (place - rest) * self.stride }
-                })
+                });
+                if [LeftUpperLeg, RightUpperLeg].iter().all(|&leg| rig.rest[leg as usize].is_none()) {
+                    self.walk_below(rig, model, gait, hips, &mut turns);
+                }
+                hips
             }
             None => {
                 let rest = |bone: HumanBone| model.human[bone].map(|i| turn_and_place(model.bones[i].rest));
@@ -223,6 +227,35 @@ impl Retarget {
             globals.push(global);
         }
         turns
+    }
+
+    /// Legs that the game's character does not have walk by themselves. Their knees bend as far as the body is low.
+    fn walk_below(&self, rig: &Rig, model: &Model, gait: &Gait, hips: Option<Vec3>, turns: &mut Turns) {
+        let rest = |bone: HumanBone| model.human[bone].map(|i| model.bones[i].rest.w_axis.truncate());
+        let (Some(hips), Some(own_hips), Some(body)) = (hips, rest(Hips), turns[Hips as usize]) else { return };
+        let size = if rig.follow_joints { self.size } else { 1.0 };
+        gait.legs(turns);
+        for leg in [[LeftUpperLeg, LeftLowerLeg, LeftFoot], [RightUpperLeg, RightLowerLeg, RightFoot]] {
+            let [Some(hip), Some(knee), Some(ankle)] = leg.map(rest) else { continue };
+            if (body * Vec3::Y).y < 0.5 {
+                // Who lies does not walk.
+                leg.iter().for_each(|&bone| turns[bone as usize] = Some(body));
+                continue;
+            }
+            // Seen from the side, since knees bend only forwards. A leg at rest can lean, and that counts, too.
+            let side = |from: Vec3, to: Vec3| (from.yz().distance(to.yz()), (to.z - from.z).atan2(from.y - to.y));
+            let ((thigh, thigh_leans), (shin, shin_leans)) = (side(hip, knee), side(knee, ankle));
+            let height = hips.y / size + hip.y - own_hips.y - ankle.y;
+            let reach = height.clamp((thigh - shin).abs() + 0.01, thigh + shin);
+            let angle =
+                |near: f32, far: f32| ((near * near + reach * reach - far * far) / (2.0 * near * reach)).clamp(-1.0, 1.0).acos();
+            let bends = [thigh_leans - angle(thigh, shin), shin_leans + angle(shin, thigh), 0.0];
+            let front = body * Vec3::Z;
+            let heading = Quat::from_rotation_y(front.x.atan2(front.z));
+            for (bone, bend) in leg.into_iter().zip(bends) {
+                turns[bone as usize] = turns[bone as usize].map(|step| heading * Quat::from_rotation_x(bend) * step);
+            }
+        }
     }
 
     /// Where a bone of the avatar is and how far it turned from the rig's rest pose, in engine space.

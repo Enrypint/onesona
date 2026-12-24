@@ -8,7 +8,7 @@ use glam::{Mat4, Vec3};
 use serde_json::{Value, json};
 use sona::HumanBone::*;
 use sona::check::check;
-use sona::{Avatar, Basis, HumanBone, Instance, Package, Rig};
+use sona::{Avatar, Basis, HumanBone, Instance, Package, Rig, Stance};
 
 fn pip() -> Package {
     Package::read_folder(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../avatars/pip")).unwrap()
@@ -83,6 +83,33 @@ fn fits_a_hero_with_long_legs() {
     let [soles, ears] = ends(instance.vertices().iter().map(|vertex| vertex.position[1]).collect());
     assert!((soles - ground).abs() < 0.01, "the soles are at {soles} and not at {ground}");
     assert!((ears - top - 0.6).abs() < 0.01, "only the legs grow, not the head");
+}
+
+#[test]
+fn missing_legs_walk_by_themselves() {
+    let avatar = Arc::new(Avatar::load(&pip(), "", 1).unwrap());
+    let own = |bone: HumanBone| avatar.model.human[bone].map(|i| avatar.model.bones[i].rest);
+    let rest = std::array::from_fn(|i| own(HumanBone::ALL[i]).filter(|_| [Hips, Chest, Head].contains(&HumanBone::ALL[i])));
+    // The left leg after one second, and how far its foot swung forwards in that time.
+    let walk = |hips: Mat4, speed: f32| {
+        let mut instance = Instance::new(avatar.clone(), Arc::new(Rig::new(Basis::ENGINE, &rest)));
+        instance.stance = Stance { speed, airborne: false };
+        let pose = rest.map(|bone| bone.map_or(Mat4::NAN, |bone| hips * bone));
+        (0..60).fold((Vec3::ZERO, Vec3::ZERO, 0.0f32), |(.., swing), _| {
+            instance.update(Some(&pose), Mat4::IDENTITY, 1.0 / 60.0);
+            let [hip, foot] = [LeftUpperLeg, LeftFoot].map(|bone| instance.bone(bone).unwrap().w_axis.truncate());
+            (hip, foot, swing.max((foot - hip).z))
+        })
+    };
+    let ankle = own(LeftFoot).unwrap().w_axis.y;
+    for low in [0.0, 0.05, 0.12] {
+        let (_, foot, _) = walk(Mat4::from_translation(Vec3::NEG_Y * low), 0.0);
+        assert!((foot.y - ankle).abs() < 0.01, "{low} lower, the foot is at {} and not at {ankle}", foot.y);
+    }
+    assert!(walk(Mat4::IDENTITY, 2.0).2 > walk(Mat4::IDENTITY, 0.0).2 + 0.05, "it takes steps");
+    let lying = Mat4::from_translation(Vec3::Y * 0.2) * Mat4::from_rotation_x(1.5);
+    let (hip, foot, _) = walk(lying, 2.0);
+    assert!((foot - hip).normalize().dot(lying.transform_vector3(Vec3::NEG_Y)) > 0.95, "lying down, the legs follow the body");
 }
 
 #[test]

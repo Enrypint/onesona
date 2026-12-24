@@ -37,9 +37,7 @@ impl Gait {
     /// Turns the bones away from the rest pose. `arms` are the directions of the left and the right arm at rest.
     /// Returns how far the hips move up, as a share of their height.
     pub fn pose(&self, arms: [Option<Vec3>; 2], turns: &mut Turns) -> f32 {
-        let ground = 1.0 - self.air;
-        let reach = (0.42 * self.speed.sqrt()).min(1.1) * ground;
-        let bend = (0.72 * self.speed.sqrt()).min(1.8) * ground;
+        let [reach, bend] = self.stride();
         let elbow = (0.2 + 0.36 * self.speed).min(1.6);
         let breath = (self.time * 1.7).sin() * 0.02;
 
@@ -47,16 +45,7 @@ impl Gait {
         turns[Chest as usize] = Some(Quat::from_rotation_x(bend * 0.12 + breath));
         turns[Head as usize] = Some(Quat::from_rotation_y((self.time * 0.4).sin() * 0.08));
 
-        let legs = [(LeftUpperLeg, LeftLowerLeg, LeftFoot, 0.0, 1.0), (RightUpperLeg, RightLowerLeg, RightFoot, PI, 0.4)];
-        for (upper, lower, foot, offset, tuck) in legs {
-            let phase = self.phase + offset;
-            let thigh = -reach * phase.sin() - self.air * 0.7 * tuck;
-            let knee = bend * phase.cos().max(0.0).powf(1.5) + self.air * 1.2 * tuck;
-            turns[upper as usize] = Some(Quat::from_rotation_x(thigh));
-            turns[lower as usize] = Some(Quat::from_rotation_x(thigh + knee));
-            turns[foot as usize] = Some(Quat::from_rotation_x((thigh + knee) * 0.5));
-        }
-
+        self.legs(turns);
         let hands = [(LeftUpperArm, LeftLowerArm, LeftHand, 1.0), (RightUpperArm, RightLowerArm, RightHand, -1.0)];
         for ((upper, lower, hand, side), rest) in hands.into_iter().zip(arms) {
             let Some(rest) = rest else { continue };
@@ -69,5 +58,25 @@ impl Gait {
             turns[hand as usize] = turns[lower as usize];
         }
         (2.0 * self.phase).cos() * 0.02 * reach - reach * 0.05
+    }
+
+    /// Turns the legs away from the rest pose.
+    pub fn legs(&self, turns: &mut Turns) {
+        let [reach, bend] = self.stride();
+        let legs = [(LeftUpperLeg, LeftLowerLeg, LeftFoot, 0.0, 1.0), (RightUpperLeg, RightLowerLeg, RightFoot, PI, 0.4)];
+        for (upper, lower, foot, offset, tuck) in legs {
+            let phase = self.phase + offset;
+            let thigh = -reach * phase.sin() - self.air * 0.7 * tuck;
+            let knee = bend * phase.cos().max(0.0).powf(1.5) + self.air * 1.2 * tuck;
+            turns[upper as usize] = Some(Quat::from_rotation_x(thigh));
+            turns[lower as usize] = Some(Quat::from_rotation_x(thigh + knee));
+            turns[foot as usize] = Some(Quat::from_rotation_x((thigh + knee) * 0.5));
+        }
+    }
+
+    /// How far thighs swing and knees bend.
+    fn stride(&self) -> [f32; 2] {
+        let ground = 1.0 - self.air;
+        [(0.42 * self.speed.sqrt()).min(1.1) * ground, (0.72 * self.speed.sqrt()).min(1.8) * ground]
     }
 }
