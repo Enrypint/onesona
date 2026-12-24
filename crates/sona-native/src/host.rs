@@ -21,7 +21,10 @@ use crate::settings::{Height, Settings};
 use crate::view::{Frame, Image, Model, ModelView};
 use crate::wheel;
 
-const SAMPLE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pip.sona"));
+const SAMPLES: [(&str, &[u8]); 2] = [
+    ("pip.sona", include_bytes!(concat!(env!("OUT_DIR"), "/pip.sona"))),
+    ("rusk.sona", include_bytes!(concat!(env!("OUT_DIR"), "/rusk.sona"))),
+];
 
 pub struct Host {
     home: PathBuf,
@@ -90,7 +93,9 @@ impl Host {
         let avatars = home.join("avatars");
         if !avatars.exists() {
             std::fs::create_dir_all(&avatars)?;
-            std::fs::write(avatars.join("pip.sona"), SAMPLE)?;
+            for (file, sample) in SAMPLES {
+                std::fs::write(avatars.join(file), sample)?;
+            }
         }
         let settings = Settings::load(&home.join("settings.json"));
         Ok(Self {
@@ -509,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn first_start_wears_the_sample_and_remembers_choices() {
+    fn first_start_has_the_samples_and_remembers_choices() {
         let home = tempfile::tempdir().unwrap();
         let mut host = Host::start(home.path().to_owned(), "minecraft").unwrap();
         let rest = std::array::from_fn(|i| (i == 0).then(|| Mat4::from_translation(Vec3::Y)));
@@ -517,8 +522,10 @@ mod tests {
         let me = host.add_character(rig, Wearer::Me).unwrap();
         assert!(host.pose(me, None, Mat4::IDENTITY, 0.016).is_none(), "nobody chose an avatar yet");
 
-        let id = wait(&mut host, |host| state(host)["avatars"][0]["id"].as_str().map(str::to_owned));
-        host.change_settings(&json!({ "avatar": id })).unwrap();
+        let avatars =
+            wait(&mut host, |host| Some(state(host)["avatars"].clone()).filter(|all| all.as_array().unwrap().len() == 2));
+        assert_eq!([&avatars[0]["id"], &avatars[1]["id"]], ["dev.sona.pip", "dev.sona.rusk"]);
+        host.change_settings(&json!({ "avatar": "dev.sona.rusk" })).unwrap();
         let pose = [Mat4::from_translation(Vec3::Y); HUMAN_BONES];
         let vertices = wait(&mut host, |host| Some(host.pose(me, Some(&pose), Mat4::IDENTITY, 0.016)?.vertex_count));
         assert!(vertices > 1000);

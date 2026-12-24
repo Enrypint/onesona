@@ -23,7 +23,7 @@ flowchart LR
 | `studio` | The editor. |
 | `games/<game>` | One mod per game. A `converter` folder in it turns avatars into the game's own model format. |
 | `games/unity`, `games/java` | Code that the Unity mods share, and code that the Java mods share. |
-| `avatars/pip` | The sample avatar, also used by the tests. |
+| `avatars` | The sample avatars Pip and Rusk, also used by the tests. |
 
 ## How a frame is made
 

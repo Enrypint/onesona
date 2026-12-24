@@ -168,7 +168,7 @@ public final class AvatarGameTest implements FabricClientGameTest {
 		} catch (IOException error) {
 			throw new UncheckedIOException(error);
 		}
-		this.context.waitFor(minecraft -> usable().size() == 2, PATIENCE);
+		this.context.waitFor(minecraft -> usable().size() == 3, PATIENCE);
 		this.context.runOnClient(minecraft -> Sona.set("test.prop", "avatar"));
 		this.context.waitFor(minecraft -> Sona.state().wearing().status().equals("ready"), PATIENCE);
 		this.run("item replace entity @p weapon.mainhand with minecraft:diamond_sword", "item replace entity @p armor.chest with minecraft:elytra");

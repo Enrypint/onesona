@@ -1,4 +1,4 @@
-//! Loads the sample avatar the way games do.
+//! Loads the sample avatars the way games do.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -10,29 +10,35 @@ use sona::HumanBone::*;
 use sona::check::check;
 use sona::{Avatar, Basis, HumanBone, Instance, Package, Rig, Stance};
 
+fn sample(name: &str) -> Package {
+    Package::read_folder(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../avatars").join(name)).unwrap()
+}
+
 fn pip() -> Package {
-    Package::read_folder(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../avatars/pip")).unwrap()
+    sample("pip")
 }
 
 #[test]
 fn loads_without_problems_after_a_zip() {
-    let package = pip();
-    let zip = package.zip().unwrap();
-    let unzipped = Package::unzip(&zip).unwrap();
-    assert_eq!(unzipped.files, package.files);
-    assert_eq!(unzipped.zip().unwrap(), zip, "the same files give the same package");
-    let avatar = Avatar::load(&unzipped, "", 512).unwrap();
-    assert_eq!(check(&avatar, ""), []);
-    assert!(avatar.model.images.iter().all(|image| image.width.max(image.height) <= 512));
+    for package in ["pip", "rusk"].map(sample) {
+        let zip = package.zip().unwrap();
+        let unzipped = Package::unzip(&zip).unwrap();
+        assert_eq!(unzipped.files, package.files);
+        assert_eq!(unzipped.zip().unwrap(), zip, "the same files give the same package");
+        let avatar = Avatar::load(&unzipped, "", 512).unwrap();
+        assert_eq!(check(&avatar, ""), []);
+        assert!(avatar.model.images.iter().all(|image| image.width.max(image.height) <= 512));
+    }
 }
 
 #[test]
 fn expressions_move_each_vertex_once() {
-    let avatar = Avatar::load(&pip(), "", 1).unwrap();
-    for name in ["blink", "aa", "happy", "angry", "surprised"] {
-        let shape = avatar.model.shapes.iter().find(|shape| shape.name == name).expect(name);
-        let vertices: HashSet<u32> = shape.deltas.iter().map(|delta| delta.vertex).collect();
-        assert_eq!(vertices.len(), shape.deltas.len(), "{name} is bound to several meshes, and each counts once");
+    for avatar in ["pip", "rusk"].map(|name| Avatar::load(&sample(name), "", 1).unwrap()) {
+        for name in ["blink", "aa", "happy", "angry", "surprised"] {
+            let shape = avatar.model.shapes.iter().find(|shape| shape.name == name).expect(name);
+            let vertices: HashSet<u32> = shape.deltas.iter().map(|delta| delta.vertex).collect();
+            assert_eq!(vertices.len(), shape.deltas.len(), "{name} is bound to several meshes, and each counts once");
+        }
     }
 }
 

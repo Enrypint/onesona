@@ -1,0 +1,28 @@
+{
+  "id": "dev.sona.rusk",
+  "name": "Rusk",
+  "version": "1.0.0",
+  "authors": ["Onesona contributors"],
+  "license": "CC0-1.0",
+  "model": "rusk.vrm",
+  "toggles": {
+    "Hoodie": { "on": true, "show": ["Hoodie", "Hood Down", "Chest Fur"], "hide": ["Tank Top"] },
+    "Hood": { "show": ["Hoodie", "Hood"], "hide": ["Tank Top", "Hood Down", "Mane", "Chest Fur"] },
+    "Bandana": { "show": ["Bandana"], "hide": ["Chest Fur"] },
+    "Bag": { "show": ["Bag"] },
+    "Night fur": { "materials": { "Fur": "Fur Night" } },
+    "White hoodie": { "materials": { "Hoodie": "Hoodie White" } },
+    "Smile": { "shapes": { "smile": 1 } }
+  },
+  "reactions": {
+    "Ouch": { "on": "damaged", "tier": "small", "seconds": 0.4, "play": ["sounds/ouch-1.ogg", "sounds/ouch-2.ogg"], "shapes": { "blink": 0.7, "aa": 0.4 } },
+    "Big ouch": { "on": "damaged", "tier": "big", "seconds": 0.8, "play": ["sounds/ouch-big.ogg"], "shapes": { "surprised": 0.7, "aa": 0.8 } },
+    "Faint": { "on": "dying", "seconds": 1.2, "play": ["sounds/faint.ogg"], "shapes": { "blink": 1, "aa": 0.4 } },
+    "Dead": { "on": "dead", "show": ["DeadEyes"], "hide": ["Eyes"], "shapes": { "aa": 0.25 } },
+    "Attack": { "on": "attacking", "seconds": 0.4, "play": ["sounds/attack.ogg"], "shapes": { "angry": 1 } },
+    "Victory": { "on": "killing", "seconds": 1.6, "play": ["sounds/victory.ogg"], "shapes": { "happy": 1 } },
+    "Weak": { "on": "lowHealth", "shapes": { "blink": 0.45 } },
+    "On fire": { "on": "burning", "shapes": { "surprised": 1, "aa": 0.5 } },
+    "Asleep": { "on": "sleeping", "shapes": { "blink": 1 } }
+  }
+}
