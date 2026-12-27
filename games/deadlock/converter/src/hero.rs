@@ -1,16 +1,20 @@
 //! What the converter knows about each hero, and which bones of the game are human ones.
 
+use std::collections::HashMap;
+use std::fs;
 use std::ops::Range;
+use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use include_dir::{Dir, include_dir};
 use indexmap::IndexMap;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sona::HumanBone;
 
 use crate::dmx::Dmx;
 use crate::kv3::{Document, Node};
+use crate::tools::Tools;
 
 static HEROES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../heroes");
 
@@ -33,8 +37,11 @@ pub enum Side {
     Right,
 }
 
+/// Heroes whose bodies are not human enough for an avatar.
+const NOT_HUMAN: [&str; 3] = ["krill", "ratking", "baba"];
+
 /// One file of the `heroes` folder. Everything else comes from the hero's model.
-#[derive(Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hero {
     /// The name to choose it by, which is the name of the file.
@@ -55,9 +62,42 @@ pub struct Hero {
     /// The avatar's shape for meshes that show another face, such as closed eyes.
     #[serde(default)]
     pub faces: IndexMap<String, String>,
+    /// Another one means that an update of the game changed the model.
+    #[serde(skip)]
+    pub checksum: Option<u32>,
+}
+
+/// What the game itself tells about a hero.
+#[derive(Serialize, Deserialize)]
+struct Found {
+    code: String,
+    name: String,
+    portrait: String,
+    model: String,
+    checksum: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    /// See [`Tools::version`].
+    version: u64,
+    heroes: Vec<Found>,
 }
 
 impl Hero {
+    /// The heroes as this copy of the game has them. An update can move a model, or bring somebody whom no file here knows.
+    /// Without the game or the viewer, they are those of the files.
+    pub fn here(tools: &Tools, folder: &Path) -> Result<Vec<Self>> {
+        let known = Self::all()?;
+        let Ok(found) = find_all(tools, folder) else { return Ok(known) };
+        let mut known: HashMap<String, Self> = known.into_iter().map(|hero| (hero.code.clone(), hero)).collect();
+        let heroes = found.into_iter().map(|Found { code, name, portrait, model, checksum }| {
+            let new = || Self { id: code.clone(), name, code: code.clone(), ..Self::default() };
+            Self { portrait, model, checksum, ..known.remove(&code).unwrap_or_else(new) }
+        });
+        Ok(heroes.collect())
+    }
+
     pub fn all() -> Result<Vec<Self>> {
         let read = |file: &include_dir::File| {
             let mut hero: Self = serde_json::from_slice(file.contents()).with_context(|| file.path().display().to_string())?;
@@ -67,9 +107,9 @@ impl Hero {
         HEROES.files().map(read).collect()
     }
 
-    pub fn find(name: &str) -> Result<Self> {
-        let is_it = |hero: &Self| [&hero.id, &hero.name].iter().any(|known| known.eq_ignore_ascii_case(name));
-        let hero = Self::all()?.into_iter().find(is_it);
+    pub fn find(heroes: Vec<Self>, name: &str) -> Result<Self> {
+        let is_it = |hero: &Self| [&hero.id, &hero.name, &hero.code].iter().any(|known| known.eq_ignore_ascii_case(name));
+        let hero = heroes.into_iter().find(is_it);
         hero.with_context(|| format!("no hero is called `{name}`; `sona-deadlock heroes` lists them"))
     }
 
@@ -82,6 +122,64 @@ impl Hero {
     pub fn compiled(&self) -> String {
         format!("{}_c", self.model)
     }
+}
+
+/// Asks the game who can be played. That takes a moment, so the answer is kept in `folder` until the game changes.
+fn find_all(tools: &Tools, folder: &Path) -> Result<Vec<Found>> {
+    let (file, version) = (folder.join("heroes.json"), tools.version()?);
+    let kept = fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok());
+    if let Some(kept) = kept.filter(|kept| kept.version == version) {
+        return Ok(kept.heroes);
+    }
+    let new = Kept { version, heroes: look(tools, folder)? };
+    fs::write(file, serde_json::to_vec(&new)?)?;
+    Ok(new.heroes)
+}
+
+fn look(tools: &Tools, folder: &Path) -> Result<Vec<Found>> {
+    const LIST: &str = "scripts/heroes.vdata";
+    tools.extract(&format!("{LIST}_c"), folder)?;
+    let list = folder.join(LIST);
+    let text = fs::read_to_string(&list).context("the game has no list of heroes")?;
+    let _ = fs::remove_file(&list);
+    let names = tools.names("english");
+    let mut heroes = read_list(&text, &names)?;
+    let known: Vec<String> = Hero::all()?.into_iter().map(|hero| hero.code).collect();
+    heroes.retain(|hero| known.contains(&hero.code) || is_human(tools, hero, folder));
+    ensure!(!heroes.is_empty(), "the game's list of heroes looks different now; look for a newer Sona");
+
+    let files: HashMap<String, u32> = crate::archive::files(&tools.archive()?)?.into_iter().collect();
+    heroes.iter_mut().for_each(|hero| hero.checksum = files.get(&format!("{}_c", hero.model)).copied());
+    Ok(heroes)
+}
+
+fn read_list(text: &str, names: &HashMap<String, String>) -> Result<Vec<Found>> {
+    let list = Node::parse(text)?;
+    let heroes = list.entries().iter().filter_map(|(key, hero)| {
+        let code = key.strip_prefix("hero_")?.to_owned();
+        // Stand-ins for tests have no type.
+        let is_played = hero.string("m_bDisabled") == "false"
+            && hero.string("m_bInDevelopment") == "false"
+            && hero.get("m_eHeroType").is_some();
+        if !is_played || NOT_HUMAN.contains(&code.as_str()) {
+            return None;
+        }
+        let portrait = hero.string("m_strIconHeroCard").rsplit('/').next()?.trim_end_matches(".psd").to_owned();
+        let model = hero.string("m_strModelName").trim_start_matches("resource_name:").to_owned();
+        let name = names.get(&code).unwrap_or(&code).clone();
+        Some(Found { code, name, portrait, model, checksum: None })
+    });
+    Ok(heroes.collect())
+}
+
+/// Whether somebody new has the bones that an avatar needs.
+fn is_human(tools: &Tools, hero: &Found, folder: &Path) -> bool {
+    use HumanBone::{Head, Hips, LeftFoot, LeftHand, RightFoot, RightHand};
+    let hero = Hero { id: hero.code.clone(), model: hero.model.clone(), ..Hero::default() };
+    let rest = crate::rest(tools, &hero, folder);
+    rest.is_ok_and(|rest| {
+        [Hips, Head, LeftHand, RightHand, LeftFoot, RightFoot].iter().all(|bone| rest[*bone as usize].is_some())
+    })
 }
 
 /// The human bone behind a name such as `arm_upper_L` or `finger_index_0_R`.
@@ -161,10 +259,7 @@ impl Model {
     /// `mesh` reads a mesh by its path.
     pub fn read(text: String, hero: &Hero, mesh: impl Fn(&str) -> Result<Dmx>) -> Result<Self> {
         let document = Document::parse(text)?;
-        let mut bones = Vec::new();
-        for node in document.root.of_class("Skeleton").flat_map(Node::children) {
-            add_bones(node, None, &mut bones)?;
-        }
+        let bones = skeleton(&document.root)?;
         ensure!(bones.iter().any(|bone| bone.name == "head"), "{} has no human skeleton", hero.name);
 
         let nodes = || document.root.of_class("RenderMeshFile").map(|node| (node.string("name"), node));
@@ -198,6 +293,15 @@ impl Model {
 /// Simpler versions of a mesh for a distance are named after it and follow what happens to it.
 fn base(mesh: &str) -> &str {
     mesh.split_once("_lod").map_or(mesh, |(base, _)| base)
+}
+
+/// The bones of a model, parents first.
+pub fn skeleton(root: &Node) -> Result<Vec<Bone>> {
+    let mut bones = Vec::new();
+    for node in root.of_class("Skeleton").flat_map(Node::children) {
+        add_bones(node, None, &mut bones)?;
+    }
+    Ok(bones)
 }
 
 fn add_bones(node: &Node, parent: Option<usize>, bones: &mut Vec<Bone>) -> Result<()> {
@@ -270,15 +374,32 @@ fn wearers<'a>(root: &'a Node, body: &[(&'a str, (bool, usize))]) -> Vec<&'a str
 
 #[cfg(test)]
 mod tests {
-    use super::{Hero, human_bone};
+    use super::{Hero, human_bone, read_list};
     use sona::HumanBone::*;
 
     #[test]
     fn every_hero_file_is_readable() {
         let heroes = Hero::all().unwrap();
         assert!(heroes.iter().all(|hero| hero.model.ends_with(".vmdl")));
-        assert_eq!(Hero::find("Mo & Krill").map(|hero| hero.id).ok(), None);
-        assert_eq!(Hero::find("the doorman").unwrap().id, "doorman");
+        assert_eq!(Hero::find(heroes.clone(), "Mo & Krill").map(|hero| hero.id).ok(), None);
+        assert_eq!(Hero::find(heroes, "the doorman").unwrap().id, "doorman");
+    }
+
+    #[test]
+    fn reads_who_can_be_played() {
+        let hero = |code: &str, disabled: bool, kind: &str| {
+            format!(
+                r#"hero_{code} = {{ m_bDisabled = {disabled} m_bInDevelopment = false m_strModelName = resource_name:"models/{code}.vmdl"
+                m_strIconHeroCard = panorama:"file://{{images}}/heroes/{code}_card.psd" {kind} }}"#
+            )
+        };
+        const KIND: &str = r#"m_eHeroType = "ECitadelHeroType_Mystic""#;
+        let heroes = [hero("haze", false, KIND), hero("krill", false, KIND), hero("dummy", false, ""), hero("old", true, KIND)];
+        let text = format!("<!-- kv3 -->\n{{ generic_data_type = \"CitadelHeroData_t\" {} }}", heroes.join("\n"));
+        let found = read_list(&text, &[("haze".to_owned(), "Haze".to_owned())].into()).unwrap();
+        let found: Vec<_> =
+            found.iter().map(|hero| [&hero.code, &hero.name, &hero.portrait, &hero.model].map(String::as_str)).collect();
+        assert_eq!(found, [["haze", "Haze", "haze_card", "models/haze.vmdl"]]);
     }
 
     #[test]

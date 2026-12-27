@@ -25,9 +25,10 @@ function Sona.Untrack( ent )
 	ent:ManipulateBonePosition( 0, vector_origin )
 end
 
--- The active looks of an entity. The server knows them, unless it does not have the avatar.
+-- The active looks of an entity. The server knows them, unless it does not have the avatar, or still the one before.
 function Sona.ActiveLooks( ent, id )
-	local active = tracked[ ent ] and tracked[ ent ].given or ent:GetNW2String( "sona_active" )
+	local isKnown = string.sub( ent:GetNW2String( "sona_build" ), 1, #id ) == id
+	local active = tracked[ ent ] and tracked[ ent ].given or isKnown and ent:GetNW2String( "sona_active" ) or ""
 	if active ~= "" then return active end
 	return Sona.Own and Sona.Own.id == id and Sona.Toggles() or Sona.ToggleDigits( Sona.Builds[ id ] )
 end
@@ -37,11 +38,14 @@ local function animate( ent, state, dt )
 	if active ~= state.active then
 		state.active = active
 		local _, _, shapes = Sona.Combine( Sona.Builds[ state.id ], active )
-		state.shapes = shapes
+		state.shapes, state.holdsEyes = shapes, false
+		for _, lid in ipairs( Sona.Builds[ state.id ].lids or {} ) do
+			if ( shapes[ lid ] or 0 ) ~= 0 then state.holdsEyes = true end
+		end
 		Sona.Dress( ent, state.id, active )
 	end
 	local blink = 0
-	if not state.isDead and next( state.shapes ) == nil then
+	if not state.isDead and not state.holdsEyes then
 		if CurTime() > state.blinkAt + BLINK then state.blinkAt = CurTime() + math.Rand( 1.5, 5.5 ) end
 		if CurTime() > state.blinkAt then blink = 1 end
 	end
@@ -55,9 +59,12 @@ local function animate( ent, state, dt )
 		if flex then ent:SetFlexWeight( flex, weight ) end
 	end
 	for name in pairs( Sona.Builds[ state.id ].shapes ) do
-		if name ~= "blink" then move( name, state.shapes[ name ] or 0 ) end
+		if name ~= "blink" and name ~= "aa" then move( name, state.shapes[ name ] or 0 ) end
 	end
 	move( "blink", state.shapes.blink or blink )
+	-- As loud as the game takes a voice for its own faces.
+	local voice = ent:IsPlayer() and ent:IsSpeaking() and math.min( ent:VoiceVolume() * 2, 1 ) or 0
+	move( "aa", math.max( state.shapes.aa or 0, voice ) )
 end
 
 local function stand( ent, state )

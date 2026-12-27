@@ -10,9 +10,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import org.joml.Matrix4f;
+import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.model.SkinningData;
+import zombie.iso.objects.IsoDeadBody;
 import zombie.network.GameClient;
 
 /** Somebody's pose, copied on the game thread, which already moves on when the render thread draws it. */
@@ -47,6 +49,9 @@ final class Snapshot {
 	record Skeleton(int[] bones, Matrix4f[] rest) {
 	}
 
+	/** The {@link #owner} at this computer. */
+	static final String ME = "";
+
 	/** The Steam id of another player, or null for the player at this computer. */
 	final String player;
 	final Skeleton skeleton;
@@ -55,9 +60,12 @@ final class Snapshot {
 	final Matrix4f root;
 	/** How far the body is turned. */
 	final float angle;
+	/** The dead body that this is, or null. */
+	final IsoDeadBody remains;
 
-	private Snapshot(String player, AnimationPlayer animation, Matrix4f place) {
+	private Snapshot(String player, AnimationPlayer animation, Matrix4f place, IsoDeadBody remains) {
 		this.player = player;
+		this.remains = remains;
 		this.skeleton = SKELETONS.computeIfAbsent(animation.getSkinningData(), data -> skeleton(animation));
 		this.bones = read(this.skeleton.bones, animation::getModelTransformAt);
 		this.angle = animation.getRenderedAngle();
@@ -77,24 +85,25 @@ final class Snapshot {
 		return !player.isLocalPlayer() && player.getSteamID() != 0;
 	}
 
-	/** Returns null for everybody who cannot wear an avatar. Animals count as players here. */
-	static Snapshot take(IsoPlayer player, AnimationPlayer animation, Matrix4f place) {
-		boolean me = player == IsoPlayer.players[0];
-		if (!me && !isOther(player) || !animation.isReady()) {
-			return null;
-		}
-		return new Snapshot(me ? null : Long.toString(player.getSteamID()), animation, place);
+	/** The Steam id of a player, {@link #ME}, or null for those who cannot wear an avatar. Animals count as players here. */
+	static String owner(IsoPlayer player) {
+		return player == IsoPlayer.players[0] ? ME : isOther(player) ? Long.toString(player.getSteamID()) : null;
+	}
+
+	/** Returns null when nobody owns the body. */
+	static Snapshot take(String owner, AnimationPlayer animation, Matrix4f place, IsoDeadBody remains) {
+		return owner == null || !animation.isReady() ? null : new Snapshot(owner.equals(ME) ? null : owner, animation, place, remains);
 	}
 
 	/** Places a body in the world. The game's x runs east and its y south, a body's x runs to its left. */
-	static Matrix4f place(IsoPlayer player) {
-		if (Math.hypot(player.getX() - originX, player.getY() - originY) > REACH) {
-			originX = player.getX();
-			originY = player.getY();
+	static Matrix4f place(IsoGameCharacter somebody) {
+		if (Math.hypot(somebody.getX() - originX, somebody.getY() - originY) > REACH) {
+			originX = somebody.getX();
+			originY = somebody.getY();
 		}
 		return new Matrix4f().translation(
-				(originX - player.getX()) / SQUARES_PER_UNIT, player.getZ() * UNITS_PER_STOREY,
-				(player.getY() - originY) / SQUARES_PER_UNIT);
+				(originX - somebody.getX()) / SQUARES_PER_UNIT, somebody.getZ() * UNITS_PER_STOREY,
+				(somebody.getY() - originY) / SQUARES_PER_UNIT);
 	}
 
 	/** Finds the human bone behind one of the game's bone names, or -1. */

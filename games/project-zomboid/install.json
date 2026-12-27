@@ -5,12 +5,17 @@
   "runs": ["ProjectZomboid64.exe"],
   "loaders": ["zombiebuddy"],
   "to": "{home}/Zomboid",
+  "options": {
+    "doll": false,
+    "dollCorner": "bottomLeft",
+    "dollSize": 25
+  },
   "open": {
-    "en": "Turn on Sona in the mod list and allow Sona.jar. Then open the character window, tab Sona. K opens the wheel.",
-    "ru": "Включите Sona в списке модов и разрешите загрузить Sona.jar. Потом откройте окно персонажа, вкладку Sona. Колесо открывает K."
+    "en": "Turn on Sona in the mod list and allow Sona.jar. In the game, F7: the avatars. K: the toggle wheel.",
+    "ru": "Включите Sona в списке модов и разрешите Sona.jar. В игре F7: аватары. K: колесо переключателей."
   },
   "note": {
-    "en": "For Build 42.23. Java mods can do everything that you can do on this computer.",
-    "ru": "Для сборки 42.23. Моды на Java могут на этом компьютере всё, что можете вы."
+    "en": "For Build 42.23.",
+    "ru": "Для сборки 42.23."
   }
 }

@@ -6,11 +6,7 @@
   "builds": true,
   "made": ["hl2/custom/sona_*.vpk"],
   "open": {
-    "en": "Build an avatar under Avatars: as Gordon's hands, or as somebody you meet, such as Alyx.",
-    "ru": "Соберите аватара в разделе «Аватары»: как руки Гордона или как того, кого вы встретите, например Аликс."
-  },
-  "note": {
-    "en": "Needs Garry's Mod or the free Source SDK Base 2013 Singleplayer from Steam: Library, Tools.",
-    "ru": "Нужна игра Garry's Mod или бесплатная программа Source SDK Base 2013 Singleplayer из Steam: «Библиотека», «Инструменты»."
+    "en": "Only you see the avatar.",
+    "ru": "Аватар видите только вы."
   }
 }

@@ -227,14 +227,19 @@ function NoticeKill()
 	React(KILLING, 1.0);
 }
 
+function Say(Sound Voice)
+{
+	if (Voice != None)
+		Body.PlaySound(Voice, SLOT_Talk, Menu.Volume,, Body.TransientSoundRadius);
+}
+
 function React(int What, float Value)
 {
 	local Sound Voice;
 
 	if (Outfit != None)
 		Voice = Outfit.React(What, Value);
-	if (Voice != None)
-		Body.PlaySound(Voice, SLOT_Talk, Menu.Volume,, Body.TransientSoundRadius);
+	Say(Voice);
 }
 
 function Hold(out SonaArms Limb, P2Weapon Weapon)

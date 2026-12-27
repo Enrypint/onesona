@@ -8,27 +8,34 @@ local function phrase( key )
 	return language.GetPhrase( "sona." .. key )
 end
 
--- Up to two first letters, for avatars that were never converted and so have no picture.
+-- Up to two first letters, for avatars that are not converted yet and so have no picture.
 local function initials( name )
 	local letters = ""
 	for word in string.gmatch( name, "%S+" ) do letters = letters .. utf8.sub( word, 1, 1 ) end
 	return string.upper( utf8.sub( letters, 1, 2 ) )
 end
 
+local BADGES = { working = "icon16/hourglass.png", waiting = "icon16/hourglass.png", failed = "icon16/exclamation.png" }
+
 function Sona.AddIcon( parent, avatar, size )
-	local latest = Sona.Latest[ avatar.id ]
+	local latest, icon = Sona.Latest[ avatar.id ], nil
 	if latest and Sona.Mount( latest.id ) then
-		local icon = vgui.Create( "SpawnIcon", parent )
-		icon:SetSize( size, size )
+		icon = vgui.Create( "SpawnIcon", parent )
 		icon:SetModel( Sona.Model( latest.id, "body" ) )
-		icon:SetTooltip( avatar.name )
-		return icon
+	else
+		icon = vgui.Create( "DButton", parent )
+		icon:SetFont( "DermaLarge" )
+		icon:SetText( initials( avatar.name ) )
 	end
-	local icon = vgui.Create( "DButton", parent )
 	icon:SetSize( size, size )
-	icon:SetFont( "DermaLarge" )
-	icon:SetText( initials( avatar.name ) )
 	icon:SetTooltip( avatar.name )
+	local badge = BADGES[ Sona.Status( avatar ) ]
+	if badge then
+		local image = vgui.Create( "DImage", icon )
+		image:SetImage( badge )
+		image:SetSize( 16, 16 )
+		image:SetPos( size - 20, 4 )
+	end
 	return icon
 end
 
@@ -52,7 +59,11 @@ local function addRow( list, avatar, worn )
 	name:DockMargin( avatar.id == "" and PAD or ROW + PAD * 2, 0, PAD, 0 )
 	name:SetDark( true )
 	name:SetWrap( true )
-	name:SetText( avatar.name .. "\n" .. ( avatar.error or table.concat( avatar.authors or {}, ", " ) ) )
+	local status = avatar.id ~= "" and Sona.Status( avatar )
+	local below = avatar.error or Sona.Failures[ avatar.id ]
+		or ( status == "working" or status == "waiting" ) and phrase( status )
+		or table.concat( avatar.authors or {}, ", " )
+	name:SetText( avatar.name .. "\n" .. below )
 end
 
 local function fillList( list )
@@ -99,6 +110,18 @@ function Sona.AddPreview( parent )
 	return preview
 end
 
+-- What others see of the worn avatar.
+local function sharing()
+	local avatar = Sona.Find( Sona.Own.avatar )
+	if avatar and avatar.isPrivate then return "#sona.private" end
+	if Sona.State.relay == "" and Sona.State.settings.online then return "#sona.friends_only" end
+	if Sona.Relay() == "" then return "#sona.no_relay" end
+	local state, reason = Sona.Sharing()
+	if state == "failed" then return string.format( phrase( "share_failed" ), reason ) end
+	return state == "done" and "#sona.shared" or state == "working" and "#sona.sharing" or ""
+end
+
+-- The conversion that is running, or else how the worn avatar is doing.
 local function addProgress( parent )
 	local panel = vgui.Create( "DPanel", parent )
 	panel:Dock( BOTTOM )
@@ -116,25 +139,15 @@ local function addProgress( parent )
 	bar:Dock( FILL )
 	bar:DockMargin( 0, 2, 0, 0 )
 	panel.Refresh = function()
-		local progress = Sona.Job and Sona.Job.progress or {}
-		local isWorking = progress.state == "working"
+		local isWorking = Sona.IsBusy()
 		bar:SetVisible( isWorking )
 		cancel:SetVisible( isWorking )
-		if isWorking and progress.step then
-			label:SetText( string.format( phrase( "step" ), progress.number, progress.steps, phrase( "step." .. progress.step ) ) )
-			bar:SetFraction( ( progress.number - 0.5 ) / progress.steps )
-		elseif progress.state == "failed" then
-			label:SetText( progress.error )
-		elseif progress.state == "cancelled" then
-			label:SetText( "#sona.cancelled" )
-		elseif progress.shareError then
-			label:SetText( string.format( phrase( "share_failed" ), progress.shareError ) )
-		elseif Sona.State.settings.avatar ~= "" and Sona.Relay() == "" then
-			label:SetText( "#sona.no_relay" )
-		elseif progress.state == "done" then
-			label:SetText( Sona.Relay() ~= "" and "#sona.shared" or "" )
-		else
-			label:SetText( "" )
+		label:SetText( Sona.Failures[ Sona.State.settings.avatar ] or Sona.Own and sharing() or "" )
+		local text, done = nil, 0
+		if isWorking then text, done = Sona.Progress() end
+		if text then
+			label:SetText( text )
+			bar:SetFraction( done )
 		end
 		label:SetTooltip( label:GetText() )
 	end
@@ -206,7 +219,7 @@ local function fillOptions( list )
 	doll.OnSelect = function( _, _, _, choice )
 		Sona.Set( { games = { garrysmod = { doll = choice ~= nil, dollCorner = choice } } } )
 	end
-	addSlider( list, "#sona.doll.size", 15, 45, 0, percent, function( now )
+	addSlider( list, "#sona.doll.size", 15, 80, 0, percent, function( now )
 		Sona.Set( { games = { garrysmod = { dollSize = now } } } )
 	end )
 
@@ -217,6 +230,12 @@ local function fillOptions( list )
 	others:SetChecked( settings.showOthers )
 	others.OnChange = function( _, on ) Sona.Set( { showOthers = on } ) end
 	list:AddItem( others )
+	local online = vgui.Create( "DCheckBoxLabel", list )
+	online:SetText( "#sona.relay" )
+	online:SetDark( true )
+	online:SetChecked( settings.online )
+	online.OnChange = function( _, on ) Sona.Set( { online = on } ) end
+	list:AddItem( online )
 
 	local label = vgui.Create( "DLabel", list )
 	label:SetText( "#sona.wheel_key" )
@@ -225,10 +244,6 @@ local function fillOptions( list )
 	key:SetConVar( "sona_wheel_key" )
 	list:AddItem( label, key )
 
-	local relay = list:TextEntry( "#sona.relay" )
-	relay:SetValue( settings.relay )
-	relay.OnEnter = function( _, address ) Sona.Set( { relay = string.Trim( address ) } ) end
-	list:Help( LocalPlayer():IsListenServerHost() and "#sona.relay.help" or "#sona.relay.server" )
 end
 
 local function addForm( sheet, title, icon, fill )
@@ -259,6 +274,14 @@ function Sona.FillWindow( window )
 	first:SetPaintBackground( false )
 	sheet:AddSheet( "#sona.avatar", first, "icon16/user.png" )
 	local progress = addProgress( first )
+	if GAMEMODE.IsSandboxDerived then
+		local view = vgui.Create( "DCheckBoxLabel", first )
+		view:Dock( BOTTOM )
+		view:DockMargin( PAD, PAD, PAD, PAD )
+		view:SetText( "#sona.third_person" )
+		view:SetDark( true )
+		view:SetConVar( "sona_thirdperson" )
+	end
 	local preview = Sona.AddPreview( first )
 	preview:Dock( FILL )
 	preview.LayoutEntity = function( self, ent )
@@ -269,11 +292,16 @@ function Sona.FillWindow( window )
 	local options = addForm( sheet, "#sona.options", "icon16/wrench.png", fillOptions )
 	options()
 
+	Sona.Window = window
 	local seen
 	local function refresh()
 		progress.Refresh()
+		local statuses = {}
+		for i, avatar in ipairs( Sona.State.avatars ) do statuses[ i ] = Sona.Status( avatar ) end
 		-- Rebuilding a list under the mouse would swallow clicks, so that happens only when it says something new.
-		local now = util.TableToJSON( { Sona.State.avatars, Sona.State.settings.avatar, Sona.Own and Sona.Own.id } )
+		local now = util.TableToJSON( {
+			Sona.State.avatars, Sona.State.settings.avatar, Sona.Own and Sona.Own.id or "", Sona.Latest, statuses,
+		} )
 		if now ~= seen then
 			seen = now
 			fillList( list )

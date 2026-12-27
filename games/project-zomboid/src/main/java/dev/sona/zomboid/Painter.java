@@ -10,6 +10,7 @@ import static org.lwjgl.opengl.GL20.*;
 
 import dev.sona.Library;
 import dev.sona.Library.Alpha;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
@@ -19,8 +20,11 @@ import org.joml.Vector4f;
 import zombie.core.Core;
 import zombie.core.ShaderHelper;
 import zombie.core.rendering.ShaderPropertyBlock;
+import zombie.core.skinnedmodel.advancedanimation.AnimatedModel;
 import zombie.core.skinnedmodel.model.ModelSlotRenderData;
+import zombie.core.textures.ColorInfo;
 import zombie.core.textures.Texture;
+import zombie.iso.IsoGridSquare.ResultLight;
 
 /** Draws avatars with OpenGL 2.1, which is all that the game asks for on macOS. */
 final class Painter {
@@ -118,6 +122,15 @@ final class Painter {
 
 	/** What shines on a body, in the body's own space. */
 	record Light(float[] around, float[] directions, float[] colors) {
+		private static final ModelSlotRenderData LYING = ModelSlotRenderData.alloc();
+		private static final Field AMBIENT = Corpses.field(AnimatedModel.class, "ambient");
+		private static final Field LAMPS = Corpses.field(AnimatedModel.class, "lights");
+		private static final Field ORIGIN_X = Corpses.field(AnimatedModel.class, "lightsOriginX");
+		private static final Field ORIGIN_Y = Corpses.field(AnimatedModel.class, "lightsOriginY");
+		private static final Field ORIGIN_Z = Corpses.field(AnimatedModel.class, "lightsOriginZ");
+		private static final Field OUTSIDE = Corpses.field(AnimatedModel.class, "outside");
+		private static final Field ROOM = Corpses.field(AnimatedModel.class, "room");
+
 		static Light in(ModelSlotRenderData slot) {
 			return new Light(
 					new float[] {slot.ambientR, slot.ambientG, slot.ambientB},
@@ -136,6 +149,41 @@ final class Painter {
 				colors[i * 3] = colors[i * 3 + 1] = colors[i * 3 + 2] = 1.7F / 4F;
 			}
 			return new Light(new float[] {1, 1, 1}, directions, colors);
+		}
+
+		/** The light on a doll that lies in the world, or null when it cannot be read. The game's own numbers are in DrawCharSingular. */
+		static Light of(AnimatedModel doll, zombie.core.skinnedmodel.model.Model model, float angle) {
+			try {
+				ColorInfo ambient = (ColorInfo) AMBIENT.get(doll);
+				ResultLight[] lamps = (ResultLight[]) LAMPS.get(doll);
+				LYING.x = ORIGIN_X.getFloat(doll);
+				LYING.y = ORIGIN_Y.getFloat(doll);
+				LYING.z = ORIGIN_Z.getFloat(doll);
+				boolean outside = OUTSIDE.getBoolean(doll);
+				LYING.animPlayerAngle = angle;
+				LYING.ambientR = ambient.r;
+				LYING.ambientG = ambient.g;
+				LYING.ambientB = ambient.b;
+				for (int i = 0; i < LIGHTS; i++) {
+					ResultLight lamp = lamps[i];
+					LYING.effectLights[i].clear();
+					if (lamp.radius > 0) {
+						LYING.effectLights[i].set(
+								lamp.x + 0.5F, lamp.y + 0.5F, lamp.z + 0.5F, lamp.r * 0.7F, lamp.g * 0.7F, lamp.b * 0.7F, lamp.radius);
+					}
+				}
+				// The sky puts a lamp on either side, and a room only one.
+				for (int i = outside ? 3 : ROOM.getBoolean(doll) ? 4 : 5; i < LIGHTS; i++) {
+					int side = i == 3 ? -2 : 2;
+					float share = 1.7F / 4;
+					LYING.effectLights[i].set(
+							LYING.x + side, LYING.y + side, LYING.z + 1, ambient.r * share, ambient.g * share, ambient.b * share, 5000);
+				}
+				model.setLightsInst(LYING, LIGHTS);
+				return in(LYING);
+			} catch (IllegalAccessException | RuntimeException changed) {
+				return null;
+			}
 		}
 
 		private static float[] list(ShaderPropertyBlock properties, String name) {

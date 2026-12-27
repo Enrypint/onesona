@@ -71,6 +71,7 @@ local function checkBuild( id, place )
 end
 
 hook.Add( "InitPostEntity", "Sona.Check", function()
+	for _, name in ipairs( file.Find( "sona/built/*.gma", "DATA" ) ) do Sona.Mount( string.StripExtension( name ) ) end
 	timer.Simple( 2, function()
 		local ground = util.TraceLine( { start = Vector( 0, 0, 0 ), endpos = Vector( 0, 0, -20000 ) } ).HitPos
 		local count = 0

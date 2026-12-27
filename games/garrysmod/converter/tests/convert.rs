@@ -2,15 +2,21 @@
 #![cfg(windows)]
 
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use glam::{EulerRot, Mat4, Quat, Vec3};
-use gmcl_sona_win64::job::{Job, Options, Plan, build_id, write_assets, write_sources};
+use gmcl_sona_win64::job::{Job, Options, Plan, file, tidy, write_assets, write_sources};
+use gmcl_sona_win64::share::pack;
 use gmcl_sona_win64::{addon, skeleton};
+use lzma_rust2::LzmaReader;
 use serde_json::Value;
 use sona::{Avatar, HumanBone, Package};
 use sona_native::library::Loaded;
+
+const PIP: &str = "dev.sona.pip";
 
 fn sample() -> Loaded {
     let package = Package::read_folder(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../avatars/pip").as_ref()).unwrap();
@@ -28,9 +34,9 @@ struct Converted {
 fn convert(options: Options) -> Converted {
     let loaded = sample();
     let folder = tempfile::tempdir().unwrap();
-    let id = build_id(&loaded, &options, 512);
-    let (body, kinds) = write_sources(&loaded, &options, &id, folder.path()).unwrap();
     let plan = Plan { game: folder.path().into(), options, max_texture: 512 };
+    let id = plan.build_id(PIP, &loaded.hash);
+    let (body, kinds) = write_sources(&loaded, &plan.options, &id, folder.path()).unwrap();
     let files = write_assets(&loaded, &plan, &id, &body, &kinds, 0).into_iter().collect();
     Converted { folder, files, id }
 }
@@ -314,6 +320,50 @@ fn the_archive_lists_what_it_holds() {
 }
 
 #[test]
+fn the_archive_travels_packed() {
+    let archive = vec![7; 100_000];
+    let packed = pack(&archive).unwrap();
+    assert!(packed.len() < 1000);
+    // The game reads the size from here before it unpacks anything.
+    assert_eq!(packed[5..13], 100_000u64.to_le_bytes());
+    let mut unpacked = Vec::new();
+    LzmaReader::new_mem_limit(&packed[..], u32::MAX, None).unwrap().read_to_end(&mut unpacked).unwrap();
+    assert_eq!(unpacked, archive);
+}
+
+#[test]
+fn only_builds_that_are_needed_stay() {
+    let game = tempfile::tempdir().unwrap();
+    let plan = |max_texture| Plan { game: game.path().into(), options: Options::default(), max_texture };
+    let build = |avatar: &str, max_texture| plan(max_texture).build_id(avatar, "package");
+    let place = |build: &str| file(game.path(), build);
+    std::fs::create_dir_all(place("-").parent().unwrap()).unwrap();
+    // Pip is ready, Robin's build is only wanted yet, and nobody has Wren any more.
+    let builds =
+        [(PIP, 512), (PIP, 1024), ("robin", 512), ("robin", 1024), ("wren", 512)].map(|(avatar, size)| build(avatar, size));
+    for (hours, build) in (1..).zip(&builds) {
+        for extension in ["gma", "lzma"] {
+            let file = std::fs::File::create(place(build).with_extension(extension)).unwrap();
+            file.set_modified(SystemTime::now() - Duration::from_secs(hours * 3600)).unwrap();
+        }
+    }
+    tidy(game.path(), &[(PIP.into(), build(PIP, 1024)), ("robin".into(), build("robin", 2048))]);
+    let stays = |extension| builds.each_ref().map(|build| place(build).with_extension(extension).is_file());
+    assert_eq!(stays("gma"), [false, true, true, false, false]);
+    assert_eq!(stays("lzma"), stays("gma"));
+}
+
+#[test]
+fn a_conversion_waits_for_the_right_version() {
+    let plan = Plan { game: "nowhere".into(), options: Options::default(), max_texture: 512 };
+    let mut job = Job::new(PIP, &plan.build_id(PIP, "the next version"), plan);
+    job.start(sample().into());
+    assert!(job.is_waiting());
+    job.cancel();
+    assert!(!job.is_waiting() && job.progress().contains("cancelled"));
+}
+
+#[test]
 fn the_description_names_real_groups_and_materials() {
     let converted = convert(Options::default());
     let description: Value =
@@ -344,9 +394,11 @@ fn the_description_names_real_groups_and_materials() {
 #[ignore = "needs Garry's Mod or its dedicated server"]
 fn the_real_compiler_accepts_the_avatar() {
     let game = PathBuf::from(std::env::var_os("SONA_GARRYSMOD").expect("SONA_GARRYSMOD is set"));
-    let options = Options::default();
-    let mut job = Job::new("dev.sona.pip", "", &options);
-    job.start(sample().into(), Plan { game, options, max_texture: 1024 });
+    let plan = Plan { game, options: Options::default(), max_texture: 1024 };
+    let loaded = sample();
+    let build = plan.build_id(PIP, &loaded.hash);
+    let mut job = Job::new(PIP, &build, plan);
+    job.start(loaded.into());
     loop {
         let progress: Value = serde_json::from_str(&job.progress()).unwrap();
         match progress["state"].as_str().unwrap() {

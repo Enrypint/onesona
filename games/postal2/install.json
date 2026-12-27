@@ -11,11 +11,11 @@
   "made": ["Animations/Sona_*.ukx", "Animations/SonaIndex*.ukx", "System/SonaIndex.int", "*/System/SonaIndex.int"],
   "leaves": ["System/Sona.ini", "*/System/Sona.ini"],
   "open": {
-    "en": "New Game, Workshop, Mods: add Sona avatars to the list. In the game, F7 opens the menu and holding B the wheel.",
-    "ru": "New Game, Workshop, Mods: добавьте в список «Аватары Sona» (Sona avatars). В игре F7 открывает меню, а B, если удерживать, — колесо."
+    "en": "New Game, Workshop, Mods: add Sona avatars. F7: the avatars. Hold B: the toggle wheel.",
+    "ru": "New Game, Workshop, Mods: добавьте Sona avatars. F7: аватары. Удерживать B: колесо переключателей."
   },
   "note": {
-    "en": "The game counts as modified, so there are no achievements.",
-    "ru": "Игра считается изменённой, поэтому достижений нет."
+    "en": "No achievements with mods.",
+    "ru": "С модами нет достижений."
   }
 }

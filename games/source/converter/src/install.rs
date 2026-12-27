@@ -21,20 +21,29 @@ pub struct Installed {
     pub rivals: Vec<PathBuf>,
 }
 
+fn names(archive: &Path) -> Result<Vec<String>> {
+    Archive::open(archive).map(|archive| archive.names().map(str::to_owned).collect())
+}
+
+fn replaces(names: &[String], character: &Character) -> bool {
+    character.bodies.iter().chain(&character.arms).chain(&character.weapons).any(|model| match model.strip_suffix('*') {
+        Some(start) => names.iter().any(|name| name.starts_with(&format!("models/{start}")) && name.ends_with(".mdl")),
+        None => names.contains(&format!("models/{model}.mdl")),
+    })
+}
+
 impl Game {
+    /// Whom an archive replaces.
+    pub fn character_of(&self, archive: &Path) -> Result<Character> {
+        let names = names(archive).with_context(|| format!("cannot read {}", archive.display()))?;
+        let character = self.characters()?.into_iter().find(|character| replaces(&names, character));
+        character.with_context(|| format!("this file replaces nobody in {}", self.name))
+    }
+
     /// Puts an archive that [`Game::build`] wrote into the game.
     pub fn install(&self, tools: &Tools, file: &Path) -> Result<Installed> {
         ensure!(!self.is_running(), "{} is running; close it and try again", self.name);
-        let names = |path: &Path| Archive::open(path).map(|archive| archive.names().map(str::to_owned).collect::<Vec<_>>());
-        let new = names(file).with_context(|| format!("cannot read {}", file.display()))?;
-        let replaces = |names: &[String], character: &Character| {
-            character.bodies.iter().chain(&character.arms).chain(&character.weapons).any(|model| match model.strip_suffix('*') {
-                Some(start) => names.iter().any(|name| name.starts_with(&format!("models/{start}")) && name.ends_with(".mdl")),
-                None => names.contains(&format!("models/{model}.mdl")),
-            })
-        };
-        let character = self.characters()?.into_iter().find(|character| replaces(&new, character));
-        let character = character.with_context(|| format!("this file replaces nobody in {}", self.name))?;
+        let character = self.character_of(file)?;
 
         let shelf = tools.game(self)?.join(self.shelf);
         fs::create_dir_all(&shelf)?;
@@ -98,6 +107,7 @@ mod tests {
         updates: &[],
         compilers: &[],
         compiler_help: "",
+        compiler_app: None,
         max_bones: 127,
         shelf: "game/addons",
         names: Names::Free,

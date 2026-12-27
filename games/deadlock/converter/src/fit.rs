@@ -5,9 +5,11 @@ use std::sync::Arc;
 
 use glam::{Mat3, Mat4, Quat, Vec3};
 use sona::HumanBone::{self, *};
+use sona::instance::HEADS;
 use sona::pose::Pose;
 use sona::{Avatar, Basis, HUMAN_BONES, Instance, Rig};
 
+use crate::Options;
 use crate::hero::{Bone, human_bone};
 
 const METERS_PER_INCH: f32 = 0.0254;
@@ -90,8 +92,18 @@ impl Owner {
     }
 }
 
-pub fn stand(avatar: &Arc<Avatar>, hero: &[Bone]) -> Fitted {
-    let model = &avatar.model;
+/// How Deadlock measures space.
+fn basis() -> Basis {
+    Basis { axes: Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y), meters_per_unit: METERS_PER_INCH }
+}
+
+/// The hero's rest pose as the engine measures it, for a preview without a build.
+pub fn rest(hero: &[Bone]) -> [Option<Mat4>; HUMAN_BONES] {
+    human_rest(hero).1.map(|bone| bone.map(|bone| basis().import(bone)))
+}
+
+/// The hero's bones that stand for human ones, and where an avatar has to follow them.
+fn human_rest(hero: &[Bone]) -> ([Option<usize>; HUMAN_BONES], [Option<Mat4>; HUMAN_BONES]) {
     let mut rest = [None; HUMAN_BONES];
     let mut game_bones = [None; HUMAN_BONES];
     for (i, bone) in hero.iter().enumerate() {
@@ -102,13 +114,20 @@ pub fn stand(avatar: &Arc<Avatar>, hero: &[Bone]) -> Fitted {
             rest[human as usize] = (!is_free).then_some(bone.world);
         }
     }
-    let basis = Basis { axes: Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y), meters_per_unit: METERS_PER_INCH };
+    (game_bones, rest)
+}
+
+pub fn stand(avatar: &Arc<Avatar>, hero: &[Bone], options: &Options) -> Fitted {
+    let model = &avatar.model;
+    let (game_bones, rest) = human_rest(hero);
+    let basis = basis();
     let mut rig = Rig::new(basis, &rest);
     rig.follow_joints = true;
     let rig = Arc::new(rig);
     // No time passes, so springs stay at rest.
     let stand = |pose: &Pose| -> Vec<Mat4> {
         let mut instance = Instance::new(avatar.clone(), rig.clone());
+        instance.head = options.head.clamp(HEADS[0], HEADS[1]);
         instance.update(Some(pose), Mat4::IDENTITY, 0.0);
         instance.bones().iter().map(|bone| basis.exporter() * *bone).collect()
     };
@@ -119,7 +138,7 @@ pub fn stand(avatar: &Arc<Avatar>, hero: &[Bone]) -> Fitted {
     let palette = places.iter().zip(&model.bones).map(|(place, bone)| *place * bone.rest.inverse()).collect();
 
     let mut fitted = Fitted { bones: hero.to_vec(), swings: Vec::new(), palette, owners: Vec::new() };
-    fitted.add_swings(avatar, &places, &game_bones);
+    fitted.add_swings(avatar, &places, &game_bones, options.swing);
     fitted
 }
 
@@ -166,7 +185,8 @@ fn turn_segments(avatar: &Avatar, rest: &[Option<Mat4>; HUMAN_BONES], places: &[
 }
 
 impl Fitted {
-    fn add_swings(&mut self, avatar: &Avatar, places: &[Mat4], game_bones: &[Option<usize>; HUMAN_BONES]) {
+    /// Without `swing`, what hangs from a bone moves along with it.
+    fn add_swings(&mut self, avatar: &Avatar, places: &[Mat4], game_bones: &[Option<usize>; HUMAN_BONES], swing: bool) {
         let model = &avatar.model;
         let mut segments: HashMap<usize, Owner> = HashMap::new();
         for &bone in HumanBone::ALL {
@@ -177,8 +197,9 @@ impl Fitted {
         }
         // Spring joints become bones, and all other bones belong to the nearest one above them.
         let mut joints: HashMap<usize, (usize, usize)> = HashMap::new();
-        for (i, spring) in model.springs.iter().enumerate() {
-            joints.extend(spring.joints.iter().enumerate().map(|(k, joint)| (joint.bone, (i, k))));
+        for (i, spring) in model.springs.iter().enumerate().filter(|_| swing) {
+            let swinging = spring.joints.iter().enumerate().filter(|(_, joint)| joint.tail != Vec3::ZERO);
+            joints.extend(swinging.map(|(k, joint)| (joint.bone, (i, k))));
         }
         let pelvis = game_bones[Hips as usize].unwrap_or(0);
         let mut swings = vec![Vec::new(); model.springs.len()];
@@ -189,14 +210,15 @@ impl Fitted {
                 (Some(segment), _) => segment,
                 (None, Some(&(spring, joint))) => {
                     let settings = &model.springs[spring].joints[joint];
+                    let (pull, drag, gravity) = settings.pushes();
                     let length = bone.rest.transform_vector3(settings.tail).length();
-                    // An avatar's spring moves the end of a joint by fixed distances 60 times a second.
+                    // The game counts gravity as itself, and the engine by how far it moves the end of a joint 60 times a second.
                     let end = SwingJoint {
                         bone: 0,
                         parent: None,
-                        pull: Some((settings.stiffness * STEP / length.max(0.01)).clamp(0.05, 0.95)),
-                        drag: settings.drag,
-                        gravity: (-settings.gravity.y / (9.8 * STEP)).clamp(0.0, 1.5),
+                        pull: Some(pull.clamp(0.05, 0.95)),
+                        drag,
+                        gravity: (-gravity.y * length / (9.8 * STEP * STEP)).clamp(0.0, 1.5),
                         reach: 0.0,
                     };
                     let tail = places[i].transform_vector3(settings.tail);

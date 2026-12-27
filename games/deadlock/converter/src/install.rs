@@ -1,171 +1,158 @@
-//! Puts a finished file into the game's addons folder, next to other mods and never over them. Only what Sona itself put there
-//! for the same hero is replaced.
+//! Puts finished files into a folder of Sona's own. The game searches it before the folder that other mods share, so an avatar
+//! wins over every skin of its hero, and no file of another mod has to move.
 
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 
+use crate::archive::files;
 use crate::hero::Hero;
 use crate::tools::{Tools, is_game_running};
 
-/// Every archive of Sona has this folder, and no other mod does.
-const OWN: &str = "/materials/sona/";
+/// Sona's folder, next to the `addons` of other mods. `gameinfo.gi` has to name it.
+const OWN: &str = "onesona";
+/// What `gameinfo.gi` has to say about it.
+const LINE: [&str; 2] = ["game", "citadel/onesona"];
+/// Every archive of Sona has this folder. The file in it is called like the hero in the game's files.
+pub const MARK: &str = "sona";
 
-/// What the player should know after an installation.
-pub struct Installed {
+/// An archive that Sona made.
+pub struct Build {
     pub file: PathBuf,
-    pub hero: Hero,
-    /// Other files for the same hero. The game takes the one with the lowest number.
-    pub rivals: Vec<PathBuf>,
-    /// Whether the game is set up to look into the addons folder at all.
-    pub is_searched: bool,
+    /// Whether it is in Sona's folder. Somebody put the others among other mods.
+    pub is_placed: bool,
+    /// The hero's name in the game's files.
+    pub hero: String,
 }
 
-impl Installed {
-    pub fn wins(&self, rival: &Path) -> bool {
-        *self.file < *rival
-    }
-}
-
-pub fn install(tools: &Tools, file: &Path) -> Result<Installed> {
+/// Puts an archive into the game, in the place of the older one for the same hero.
+pub fn install(tools: &Tools, file: &Path) -> Result<PathBuf> {
     ensure!(!is_game_running(), "Deadlock is running; close it and try again");
     put(tools, file)
 }
 
-fn put(tools: &Tools, file: &Path) -> Result<Installed> {
-    let models = names(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let hero = Hero::all()?.into_iter().find(|hero| models.contains(&hero.compiled()));
-    let hero = hero.context("this file has no model of a hero that Sona knows")?;
-    let citadel = tools.citadel()?;
-    let addons = citadel.join("addons");
-    fs::create_dir_all(&addons)?;
-
-    let (mut own, mut rivals) = (None, Vec::new());
-    for other in fs::read_dir(&addons)?.flatten().map(|entry| entry.path()) {
-        let is_archive = other.to_string_lossy().ends_with("_dir.vpk");
-        let Some(names) = is_archive.then(|| names(&other).ok()).flatten() else { continue };
-        if names.contains(&hero.compiled()) {
-            let is_own = own.is_none() && names.iter().any(|name| name.contains(OWN));
-            if is_own { own = Some(other) } else { rivals.push(other) }
-        }
-    }
-    rivals.sort();
-    let settings = fs::read_to_string(citadel.join("gameinfo.gi"))?;
-    let is_searched = settings.lines().any(|line| {
-        let words: Vec<&str> = line.split_whitespace().map(|word| word.trim_matches('"')).collect();
-        words.first().is_some_and(|word| word.eq_ignore_ascii_case("game")) && words.get(1) == Some(&"citadel/addons")
-    });
-
-    let bytes = fs::read(file)?;
-    if let Some(place) = own {
-        let new = place.with_extension("tmp");
-        fs::write(&new, &bytes).with_context(|| format!("cannot write to {}", addons.display()))?;
-        fs::rename(&new, &place)?;
-        return Ok(Installed { file: place, hero, rivals, is_searched });
-    }
-    for number in 1..100 {
-        let place = addons.join(format!("pak{number:02}_dir.vpk"));
-        // `create_new` never replaces a file, even one that appeared this moment.
-        match fs::File::create_new(&place) {
-            Ok(mut new) => {
-                new.write_all(&bytes).with_context(|| format!("cannot write {}", place.display()))?;
-                return Ok(Installed { file: place, hero, rivals, is_searched });
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error).with_context(|| format!("cannot write to {}", addons.display())),
-        }
-    }
-    bail!("all 99 places in {} are taken; remove a mod first", addons.display())
+fn put(tools: &Tools, file: &Path) -> Result<PathBuf> {
+    let hero = hero_of(file)?.context("this file has no avatar for a hero")?;
+    let folder = tools.citadel()?.join(OWN);
+    fs::create_dir_all(&folder).with_context(|| format!("cannot write to {}", folder.display()))?;
+    let known = builds(tools)?.into_iter().find(|build| build.is_placed && build.hero == hero);
+    let free = || (1..100).map(|number| folder.join(format!("pak{number:02}_dir.vpk"))).find(|place| !place.exists());
+    let Some(place) = known.map(|build| build.file).or_else(free) else {
+        bail!("all 99 places in {} are taken", folder.display());
+    };
+    let draft = place.with_extension("tmp");
+    fs::copy(file, &draft)
+        .and_then(|_| fs::rename(&draft, &place))
+        .with_context(|| format!("cannot write {}", place.display()))?;
+    Ok(place)
 }
 
-/// The files in an archive, from the directory at its start.
-pub fn names(archive: &Path) -> Result<Vec<String>> {
-    const SIGNATURE: u32 = 0x55AA_1234;
-    let mut file = fs::File::open(archive)?;
-    let mut number = || -> Result<u32> {
-        let mut bytes = [0; 4];
-        file.read_exact(&mut bytes)?;
-        Ok(u32::from_le_bytes(bytes))
-    };
-    ensure!(number()? == SIGNATURE, "this is not a .vpk file");
-    let (version, size) = (number()?, number()?);
-    // Version 2 has the sizes of four more sections here.
-    for _ in 0..if version == 2 { 4 } else { 0 } {
-        number()?;
-    }
-    let mut directory = Vec::new();
-    file.take(size.into()).read_to_end(&mut directory)?;
+/// Whether the game is told to look into Sona's folder.
+pub fn is_searched(tools: &Tools) -> Result<bool> {
+    let text = fs::read(tools.citadel()?.join("gameinfo.gi")).unwrap_or_default();
+    let words =
+        |line: &str| line.split_whitespace().take(2).map(|word| word.trim_matches('"').to_lowercase()).collect::<Vec<_>>();
+    Ok(String::from_utf8_lossy(&text).lines().any(|line| words(line) == LINE))
+}
 
-    let mut rest = directory.as_slice();
-    let mut text = |skip: usize| -> Result<String> {
-        let from = rest.get(skip..).context("the archive is cut off")?;
-        let length = from.iter().position(|byte| *byte == 0).context("the archive is cut off")?;
-        rest = &from[length + 1..];
-        Ok(String::from_utf8_lossy(&from[..length]).into_owned())
-    };
-    // Names are sorted by extension, then by folder. An empty one ends each level.
-    let mut names = Vec::new();
-    let mut extension = text(0)?;
-    while !extension.is_empty() {
-        let mut folder = text(0)?;
-        while !folder.is_empty() {
-            let mut name = text(0)?;
-            while !name.is_empty() {
-                names.push(format!("{folder}/{name}.{extension}"));
-                // After a name come 18 bytes about its content.
-                name = text(18)?;
-            }
-            folder = text(0)?;
-        }
-        extension = text(0)?;
+/// Takes the avatars of these heroes out of the game. Answers whether others are left.
+pub fn take_out(tools: &Tools, heroes: &[String]) -> Result<bool> {
+    let (gone, left): (Vec<_>, Vec<_>) =
+        builds(tools)?.into_iter().filter(|build| build.is_placed).partition(|build| heroes.contains(&build.hero));
+    for Build { file, .. } in gone {
+        fs::remove_file(&file).with_context(|| format!("cannot delete {}", file.display()))?;
     }
-    Ok(names)
+    if left.is_empty() {
+        let _ = fs::remove_dir(tools.citadel()?.join(OWN));
+    }
+    Ok(!left.is_empty())
+}
+
+/// Every archive in the game that Sona made. The content tells, so a file that got another name, another number or another folder
+/// is found, too.
+pub fn builds(tools: &Tools) -> Result<Vec<Build>> {
+    let citadel = tools.citadel()?;
+    let own = citadel.join(OWN);
+    let mut builds = Vec::new();
+    let folders = fs::read_dir(&citadel)?.flatten().map(|entry| entry.path());
+    // Mod managers and players keep some in `addons2` or `disabled_addons`.
+    let is_shelf =
+        |folder: &PathBuf| *folder == own || folder.file_name().is_some_and(|name| name.to_string_lossy().contains("addons"));
+    let mut folders: Vec<PathBuf> = folders.filter(is_shelf).collect();
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let file = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(file);
+            } else if let Ok(Some(hero)) = hero_of(&file) {
+                builds.push(Build { is_placed: folder == own && file.extension().is_some_and(|end| end == "vpk"), file, hero });
+            }
+        }
+    }
+    builds.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(builds)
+}
+
+/// The name in the game's files of the hero in an archive of Sona's. Other archives have none.
+pub fn hero_of(archive: &Path) -> Result<Option<String>> {
+    let files = files(archive).with_context(|| format!("cannot read {}", archive.display()))?;
+    let marked =
+        files.iter().find_map(|(name, _)| Some(name.strip_prefix(MARK)?.strip_prefix('/')?.strip_suffix(".txt")?.to_owned()));
+    if marked.is_some() || !files.iter().any(|(name, _)| name.contains("/materials/sona/")) {
+        return Ok(marked);
+    }
+    // The first builds had no mark.
+    let hero = Hero::all()?.into_iter().find(|hero| files.iter().any(|(name, _)| *name == hero.compiled()));
+    Ok(hero.map(|hero| hero.code))
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
 
-    use super::{names, put};
+    use super::{builds, put, take_out};
+    use crate::archive::tests::archive;
     use crate::tools::Tools;
 
-    const HERO: [&str; 3] = ["vmdl_c", "models/heroes_wip/familiar", "familiar_wip"];
-    const MATERIAL: [&str; 3] = ["vmat_c", "models/heroes_wip/familiar/materials/sona", "0"];
-
-    /// An archive with these files: extension, folder and name.
-    fn archive(files: &[[&str; 3]]) -> Vec<u8> {
-        let mut directory = Vec::new();
-        for [extension, folder, name] in files {
-            directory.extend(format!("{extension}\0{folder}\0{name}\0").bytes());
-            directory.extend([0; 18 + 2]);
-        }
-        directory.push(0);
-        [&0x55AA_1234u32.to_le_bytes()[..], &[2, 0, 0, 0], &(directory.len() as u32).to_le_bytes(), &[0; 16], &directory].concat()
-    }
+    const MODEL: [&str; 3] = ["vmdl_c", "models/heroes_wip/familiar", "familiar_wip"];
 
     #[test]
-    fn replaces_only_its_own_files() {
+    fn knows_its_own_files_and_leaves_others_alone() {
         let folder = tempfile::tempdir().unwrap();
-        let addons = folder.path().join("game/citadel/addons");
-        fs::create_dir_all(&addons).unwrap();
-        fs::write(addons.with_file_name("gameinfo.gi"), "SearchPaths\n{\n\tGame\tcitadel/addons\n}").unwrap();
-        let others = [("pak01_dir.vpk", archive(&[["vmdl_c", "models", "another"]])), ("pak14_dir.vpk", archive(&[HERO]))];
-        others.iter().for_each(|(name, content)| fs::write(addons.join(name), content).unwrap());
+        let citadel = folder.path().join("game/citadel");
+        let addons = citadel.join("addons");
+        fs::create_dir_all(addons.join("old")).unwrap();
+        fs::write(citadel.join("pak01_dir.vpk"), "").unwrap();
+        let skin = archive(&[MODEL]);
+        fs::write(addons.join("pak01_dir.vpk"), &skin).unwrap();
+        fs::write(addons.join("notes.txt"), "mine").unwrap();
         let tools = Tools { game: Some(folder.path().into()), ..Tools::default() };
+        assert!(builds(&tools).unwrap().is_empty());
 
+        // Every hero has one place, and a new build takes that of the old one.
         let new = folder.path().join("new.vpk");
-        for build in [&b"first"[..], b"second"] {
-            fs::write(&new, [&archive(&[HERO, MATERIAL]), build].concat()).unwrap();
-            assert_eq!(names(&new).unwrap()[0], "models/heroes_wip/familiar/familiar_wip.vmdl_c");
-            let installed = put(&tools, &new).unwrap();
-            assert_eq!(installed.file, addons.join("pak02_dir.vpk"));
-            assert_eq!(installed.rivals, [addons.join("pak14_dir.vpk")]);
-            assert!(installed.is_searched);
-            assert_eq!(fs::read(installed.file).unwrap(), fs::read(&new).unwrap());
+        for (hero, name, place) in [("familiar", "a", 1), ("haze", "b", 2), ("familiar", "c", 1)] {
+            fs::write(&new, archive(&[MODEL, ["txt", "sona", hero], ["txt", "other", name]])).unwrap();
+            let file = put(&tools, &new).unwrap();
+            assert_eq!(file, citadel.join(format!("onesona/pak{place:02}_dir.vpk")));
+            assert_eq!(fs::read(file).unwrap(), fs::read(&new).unwrap());
         }
-        assert_eq!(fs::read_dir(&addons).unwrap().count(), 3);
-        others.iter().for_each(|(name, content)| assert_eq!(&fs::read(addons.join(name)).unwrap(), content));
+        fs::write(&new, &skin).unwrap();
+        assert!(put(&tools, &new).is_err());
+
+        // Renamed, switched off by hand, and from before there was a mark.
+        fs::write(addons.join("pak77_dir.vpk_"), archive(&[["txt", "sona", "viper"]])).unwrap();
+        fs::write(addons.join("old/ears.vpk"), archive(&[MODEL, ["vmat_c", "models/heroes_wip/familiar/materials/sona", "0"]]))
+            .unwrap();
+        let found: Vec<_> = builds(&tools).unwrap().into_iter().map(|build| (build.hero, build.is_placed)).collect();
+        let found: Vec<_> = found.iter().map(|(hero, is_placed)| (hero.as_str(), *is_placed)).collect();
+        assert_eq!(found, [("familiar", false), ("viper", false), ("familiar", true), ("haze", true)]);
+
+        assert!(take_out(&tools, &["familiar".into()]).unwrap());
+        assert!(!take_out(&tools, &["haze".into()]).unwrap());
+        assert!(!citadel.join("onesona").exists());
+        assert_eq!(fs::read(addons.join("pak01_dir.vpk")).unwrap(), skin);
+        assert_eq!(builds(&tools).unwrap().len(), 2);
     }
 }

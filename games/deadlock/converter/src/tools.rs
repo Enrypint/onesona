@@ -1,5 +1,6 @@
 //! The programs a build needs: the player's own game, Source 2 Viewer and the compiler of CSDK 13.
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,10 +11,17 @@ use serde::{Deserialize, Serialize};
 
 const APP: u32 = 1422450;
 const FILE: &str = "deadlock.json";
+const ARCHIVE: &str = "pak01_dir.vpk";
 const VIEWER: &str = "Source2Viewer-CLI.exe";
 const VIEWER_LINK: &str = "https://github.com/ValveResourceFormat/ValveResourceFormat/releases";
 const COMPILER: &str = "game/bin/win64/resourcecompiler.exe";
 const COMPILER_LINK: &str = "https://deadlockmodding.pages.dev/modding-tools/csdk-13";
+
+/// The folder that has `file`: this one, or one inside it, because unpacking often adds a folder.
+pub fn find(file: &str, folder: &Path) -> Option<PathBuf> {
+    let inner = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    std::iter::once(folder.to_owned()).chain(inner).find(|folder| folder.join(file).is_file())
+}
 
 /// Where the tools are. Remembered after they were named once.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -44,7 +52,7 @@ impl Tools {
         Self { game: place(named.game, self.game), viewer: place(named.viewer, self.viewer), csdk: place(named.csdk, self.csdk) }
     }
 
-    /// The folder with `gameinfo.gi`.
+    /// The folder with `gameinfo.gi` and the game's own archives.
     pub fn citadel(&self) -> Result<PathBuf> {
         let folder = match &self.game {
             Some(folder) => folder.clone(),
@@ -55,8 +63,31 @@ impl Tools {
             }
         };
         let citadel = folder.join("game/citadel");
-        ensure!(citadel.join("gameinfo.gi").is_file(), "{} is not the folder of Deadlock; name it with --game", folder.display());
+        ensure!(citadel.join(ARCHIVE).is_file(), "{} is not the folder of Deadlock; name it with --game", folder.display());
         Ok(citadel)
+    }
+
+    pub fn archive(&self) -> Result<PathBuf> {
+        Ok(self.citadel()?.join(ARCHIVE))
+    }
+
+    /// The heroes' names in a language of the game, by their names in its files.
+    pub fn names(&self, language: &str) -> HashMap<String, String> {
+        let file = format!("resource/localization/citadel_gc_hero_names/citadel_gc_hero_names_{language}.txt");
+        let text = self.citadel().and_then(|citadel| Ok(fs::read_to_string(citadel.join(file))?)).unwrap_or_default();
+        let name = |line: &str| {
+            let mut quoted = line.split('"').skip(1).step_by(2);
+            let code = quoted.next()?.strip_prefix("hero_")?.strip_suffix(":n")?;
+            // `#|f|#` before a name tells its gender.
+            Some((code.to_owned(), quoted.next()?.rsplit("|#").next()?.to_owned()))
+        };
+        text.lines().filter_map(name).collect()
+    }
+
+    /// Changes with every update of the game.
+    pub fn version(&self) -> Result<u64> {
+        let changed = fs::metadata(self.archive()?)?.modified()?;
+        Ok(changed.duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs()))
     }
 
     pub fn viewer(&self) -> Result<PathBuf> {
@@ -70,10 +101,18 @@ impl Tools {
         csdk.with_context(|| format!("CSDK 13 is needed: download it from {COMPILER_LINK} and name its folder once with --csdk"))
     }
 
+    /// Whether the viewer can pack archives. Old versions only take them apart.
+    pub fn can_pack(&self) -> Result<bool> {
+        let viewer = self.viewer()?;
+        let output = quiet(&viewer).arg("--help").stdin(Stdio::null()).output();
+        let output = output.with_context(|| format!("cannot start {}", viewer.display()))?;
+        Ok(String::from_utf8_lossy(&output.stdout).contains("--vpk_create"))
+    }
+
     /// Fails early when something is missing.
     pub fn check(&self) -> Result<()> {
         self.citadel()?;
-        self.viewer()?;
+        ensure!(self.can_pack()?, "this Source 2 Viewer is too old: download a newer one from {VIEWER_LINK}");
         self.csdk().map(|_| ())
     }
 
@@ -93,8 +132,7 @@ impl Tools {
 
     /// Takes files of the game apart. `paths` can list several, with commas.
     pub fn extract(&self, paths: &str, folder: &Path) -> Result<()> {
-        let citadel = self.citadel()?;
-        let archive = citadel.join("pak01_dir.vpk");
+        let (citadel, archive) = (self.citadel()?, self.archive()?);
         let game = ["-i", &archive.to_string_lossy(), "--game", &citadel.to_string_lossy()].map(str::to_owned);
         let options = ["-f", paths, "-o", &folder.to_string_lossy(), "-d", "-q"].map(str::to_owned);
         let arguments: Vec<&str> = game.iter().chain(&options).map(String::as_str).collect();
@@ -160,4 +198,24 @@ fn quiet(program: impl AsRef<OsStr>) -> Command {
 pub fn is_game_running() -> bool {
     let tasks = quiet("tasklist").args(["/fi", "imagename eq deadlock.exe", "/fo", "csv", "/nh"]).output();
     tasks.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).to_lowercase().contains("deadlock.exe"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_a_tool_one_folder_deeper() {
+        let home = std::env::temp_dir().join(format!("sona-deadlock-tools-{}", std::process::id()));
+        let csdk = home.join("csdk13/Reduced_CSDK_13");
+        let compiler = csdk.join(COMPILER);
+        fs::create_dir_all(compiler.parent().unwrap()).unwrap();
+        fs::write(&compiler, "").unwrap();
+
+        assert_eq!(find(COMPILER, &csdk), Some(csdk.clone()));
+        assert_eq!(find(COMPILER, &home.join("csdk13")), Some(csdk));
+        assert_eq!(find(COMPILER, &home), None);
+        assert_eq!(find(VIEWER, &home.join("csdk13")), None);
+        fs::remove_dir_all(home).unwrap();
+    }
 }

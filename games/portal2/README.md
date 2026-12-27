@@ -23,7 +23,7 @@ bones. `characters.json` can name them: `"bones": { "leftUpperArm": "name of the
 ## Before you start
 
 You need Valve's model compiler. It is free for owners of the game: in Steam, open **Library**, choose **Tools** in the list above your
-games, and install **Portal 2 Authoring Tools - Beta**.
+games, and install **Portal 2 Authoring Tools - Beta**. Onesona has a button for it.
 
 ## Use
 

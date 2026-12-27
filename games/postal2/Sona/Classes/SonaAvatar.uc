@@ -19,6 +19,7 @@ var array<int> PartOptional;           // Hidden until a look shows it.
 
 var array<string> Toggles;             // Looks are numbered through toggles first, then reactions.
 var array<int> ToggleOn;
+var array<string> Reactions;
 var array<int> ReactionOn;             // What SonaWearer reports.
 var array<int> ReactionTier;           // 0 for any hit, 1 small, 2 big.
 var array<float> ReactionSeconds;

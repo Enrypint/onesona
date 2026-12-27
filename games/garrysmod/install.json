@@ -4,12 +4,17 @@
   "has": ["garrysmod/gameinfo.txt", "garrysmod/lua"],
   "runs": ["gmod.exe", "gmod_win64.exe"],
   "made": ["garrysmod/data/sona"],
+  "options": {
+    "doll": true,
+    "dollCorner": "topLeft",
+    "dollSize": 25
+  },
   "open": {
-    "en": "Hold C and open Sona. Hold J for the wheel.",
-    "ru": "Удерживайте C и откройте окно Sona. Удерживайте J, чтобы открыть колесо."
+    "en": "Hold C, then Sona: the avatars. Hold J: the toggle wheel.",
+    "ru": "Удерживать C, затем Sona: аватары. Удерживать J: колесо переключателей."
   },
   "note": {
-    "en": "Works in the 64-bit game. An avatar takes up to a minute the first time you wear it.",
-    "ru": "Нужна 64-битная версия игры. Когда надеваете аватара впервые, это длится до минуты."
+    "en": "Needs the 64-bit version. The first time, an avatar takes up to a minute.",
+    "ru": "Нужна 64-битная версия. Первый раз аватар готовится до минуты."
   }
 }

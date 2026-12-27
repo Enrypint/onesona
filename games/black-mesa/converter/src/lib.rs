@@ -16,6 +16,7 @@ pub const GAME: Game = Game {
     updates: &[],
     compilers: &[(APP, "bin/studiomdl.exe")],
     compiler_help: "It belongs to the game. Let Steam check the game's files: Properties, Installed Files, Verify integrity.",
+    compiler_app: None,
     max_bones: 127,
     shelf: "bms/custom",
     names: Names::Free,

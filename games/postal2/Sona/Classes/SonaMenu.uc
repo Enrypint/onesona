@@ -10,6 +10,14 @@ const NEWS_AHEAD = 10;                 // The converter may have run several tim
 const ROWS = 12;                       // Rows of the menu's lists.
 const FIRST_F_KEY = 112;
 const WHEEL_REACH = 40.0;              // How far the mouse moves before the wheel picks something.
+const WHEEL_EDGE = 160.0;              // It can go back as quickly as it came.
+const WHEEL_PLACES = 10;               // As many names as can be read in a circle.
+const TAP = 0.25;                      // Who lets go of the key sooner wants the wheel to stay.
+const PLACE_TOGGLE = 0;
+const PLACE_REACTION = 1;
+const PLACE_REACTIONS = 2;             // Leads to the reactions.
+const PLACE_BACK = 3;
+const PLACE_MORE = 4;
 const DOLL_HEIGHT = 25.0;              // Dolls are small and near, so that no wall and no fog gets in between.
 const DOLL_FOV = 30.0;                 // A narrow view keeps them straight in the corners.
 const DOLL_TURN = 0.7;                 // How far they turn to the side, in radians.
@@ -33,6 +41,14 @@ var array<int> bMissing;
 
 var SonaWearer Me;                     // The player's character.
 var bool bOpen, bWheel, bClicked;
+var bool bWheelKey, bWheelStays;       // The key is down, and the wheel stays without it.
+var bool bWheelUsed;                   // The player clicked, so letting go of the key only closes the wheel.
+var bool bReactions;                   // The wheel shows them instead of the toggles.
+var int WheelPage, WheelPages;
+var float WheelSince;
+var array<int> PlaceKind, PlaceNumber; // What is on the wheel, clockwise from the top.
+var array<string> PlaceTitle;
+var array<int> PlaceOn;
 var int Binding;                       // Which key the next press sets: 1 menu, 2 wheel.
 var int FirstRow;
 var float WheelX, WheelY, SinceNews, Turned;
@@ -45,6 +61,7 @@ var Font MenuFont;
 var Texture CellTexture, FillTexture;
 var Sound OpenSound, ClickSound;
 var localized string TitleText, DudeText, TogglesText, HeightText, OwnText, GameText, VolumeText, BystandersText;
+var localized string ReactionsText, BackText, MoreText, TurnOnText, TurnOffText, PlayText, OpenText, ClickText, RightText;
 var localized string OnText, OffText, MenuKeyText, WheelKeyText, PressText, NoneText, DollText, SizeText, CornerText[5];
 
 static function SonaMenu Of(PlayerController Player)
@@ -247,27 +264,175 @@ function bool KeyEvent(out EInputKey Key, out EInputAction Action, float Delta)
 		Open();
 		return bOpen;
 	}
-	if (Key == WheelKey && Action == IST_Press && Mine() != None && Mine().ToggleOn.Length > 0)
+	if (Key == WheelKey)
 	{
-		bWheel = true;
-		WheelX = 0.0;
-		WheelY = 0.0;
+		if (Action == IST_Release)
+		{
+			bWheelKey = false;
+			ReleaseWheel();
+		}
+		else if (Action == IST_Press && !bWheelKey)
+		{
+			bWheelKey = true;
+			if (bWheel)
+				bWheel = false;
+			else
+				OpenWheel();
+		}
+		return Mine() != None;
 	}
-	if (!bWheel)
-		return false;
-	if (Key == WheelKey && Action == IST_Release)
-	{
-		bWheel = false;
-		if (Mine() != None && WheelChoice() >= 0)
-			SwitchToggle(Mine(), WheelChoice());
-	}
-	else if (Action == IST_Axis && Key == IK_MouseX)
-		WheelX += Delta;
+	return bWheel && WheelKeyEvent(Key, Action, Delta);
+}
+
+// Nothing of this reaches the game, so a click does not shoot.
+function bool WheelKeyEvent(EInputKey Key, EInputAction Action, float Delta)
+{
+	if (Action == IST_Axis && Key == IK_MouseX)
+		WheelX = FClamp(WheelX + Delta, -WHEEL_EDGE, WHEEL_EDGE);
 	else if (Action == IST_Axis && Key == IK_MouseY)
-		WheelY += Delta;
+		WheelY = FClamp(WheelY + Delta, -WHEEL_EDGE, WHEEL_EDGE);
+	else if (Key == IK_LeftMouse)
+	{
+		if (Action == IST_Press)
+			PressWheel();
+	}
+	else if (Key == IK_RightMouse)
+	{
+		if (Action == IST_Press && !LeaveReactions())
+			bWheel = false;
+	}
+	else if (Key == IK_MouseWheelUp || Key == IK_MouseWheelDown)
+	{
+		if (Action == IST_Press && Key == IK_MouseWheelUp)
+			WheelPage += WheelPages - 1;
+		else if (Action == IST_Press)
+			WheelPage++;
+	}
+	else if (Key == IK_Escape)
+	{
+		if (Action == IST_Press)
+			bWheel = false;
+	}
 	else
-		return Key == WheelKey;
+		return false;
 	return true;
+}
+
+//-----------------------------------------------------------------------------
+// The wheel
+
+function OpenWheel()
+{
+	bReactions = false;
+	WheelPage = 0;
+	FillWheel();
+	if (PlaceKind.Length == 0)
+		return;
+	bWheel = true;
+	bWheelStays = false;
+	bWheelUsed = false;
+	WheelSince = PlayerOwner.Level.TimeSeconds;
+	WheelX = 0.0;
+	WheelY = 0.0;
+}
+
+function AddPlace(int Kind, int Number, string Title, optional bool bOn)
+{
+	local int i;
+
+	i = PlaceKind.Length;
+	PlaceKind[i] = Kind;
+	PlaceNumber[i] = Number;
+	PlaceTitle[i] = Title;
+	PlaceOn[i] = int(bOn);
+}
+
+function FillWheel()
+{
+	local int i, Count, Room;
+	local SonaOutfit Outfit;
+
+	PlaceKind.Length = 0;
+	Outfit = Mine();
+	if (Outfit == None)
+		return;
+	Room = WHEEL_PLACES - int(bReactions);
+	Count = Outfit.Avatar.Reactions.Length;
+	if (!bReactions)
+		Count = Outfit.ToggleOn.Length + Min(Count, 1);
+	if (Count > Room)
+		Room--;
+	WheelPages = Max((Count + Room - 1) / Room, 1);
+	WheelPage = WheelPage % WheelPages;
+	if (bReactions)
+		AddPlace(PLACE_BACK, 0, BackText);
+	for (i = WheelPage * Room; i < Min((WheelPage + 1) * Room, Count); i++)
+	{
+		if (bReactions)
+			AddPlace(PLACE_REACTION, i, Outfit.Avatar.Reactions[i], Outfit.Lasts(i) && Outfit.ReactionLeft[i] > 0.0);
+		else if (i < Outfit.ToggleOn.Length)
+			AddPlace(PLACE_TOGGLE, i, Outfit.Avatar.Toggles[i], Outfit.ToggleOn[i] != 0);
+		else
+			AddPlace(PLACE_REACTIONS, 0, ReactionsText @ ">");
+	}
+	if (WheelPages > 1)
+		AddPlace(PLACE_MORE, 0, MoreText);
+}
+
+function bool LeaveReactions()
+{
+	if (!bReactions)
+		return false;
+	bReactions = false;
+	WheelPage = 0;
+	WheelX = 0.0;
+	WheelY = 0.0;
+	return true;
+}
+
+// Does what the wheel points at. Returns whether that leads to other places.
+function bool PressWheel()
+{
+	local int Choice;
+
+	bWheelUsed = true;
+	Choice = WheelChoice();
+	if (Choice < 0)
+		return false;
+	switch (PlaceKind[Choice])
+	{
+		case PLACE_TOGGLE:
+			SwitchToggle(Mine(), PlaceNumber[Choice]);
+			return false;
+		case PLACE_REACTION:
+			Me.Say(Mine().Play(PlaceNumber[Choice]));
+			return false;
+		case PLACE_REACTIONS:
+			bReactions = true;
+			WheelPage = 0;
+			WheelX = 0.0;
+			WheelY = 0.0;
+			break;
+		case PLACE_BACK:
+			LeaveReactions();
+			break;
+		case PLACE_MORE:
+			WheelPage++;
+			break;
+	}
+	GetSoundActor().PlaySound(ClickSound);
+	return true;
+}
+
+function ReleaseWheel()
+{
+	if (!bWheel || bWheelStays)
+		return;
+	bWheelStays = !bWheelUsed && WheelChoice() < 0 && PlayerOwner.Level.TimeSeconds - WheelSince < TAP;
+	// Who lets go on a way to somewhere else wants to go there.
+	if (!bWheelStays && !bWheelUsed)
+		bWheelStays = PressWheel();
+	bWheel = bWheelStays;
 }
 
 function bool MenuKeyEvent(EInputKey Key, EInputAction Action)
@@ -292,18 +457,19 @@ function bool MenuKeyEvent(EInputKey Key, EInputAction Action)
 	return true;
 }
 
-// The toggle that the mouse was moved to, starting at the top and going clockwise.
+// The place that the mouse was moved to, starting at the top and going clockwise.
 function int WheelChoice()
 {
 	local int Count;
 	local vector Pointer;
 	local rotator Angle;
 
+	FillWheel();
 	Pointer.X = WheelY;
 	Pointer.Y = WheelX;
-	if (Mine() == None || VSize(Pointer) < WHEEL_REACH)
+	Count = PlaceKind.Length;
+	if (Count == 0 || VSize(Pointer) < WHEEL_REACH)
 		return -1;
-	Count = Mine().ToggleOn.Length;
 	Angle = rotator(Pointer);
 	return int((Angle.Yaw & 65535) / 65536.0 * Count + 0.5) % Count;
 }
@@ -382,20 +548,44 @@ function PostRender(Canvas C)
 
 function DrawWheel(Canvas C)
 {
-	local int i, Count;
+	local int i, Count, Choice;
 	local float Angle;
-	local SonaOutfit Outfit;
+	local string Title;
 
-	Outfit = Mine();
-	if (Outfit == None)
-		return;
-	Count = Outfit.ToggleOn.Length;
+	Choice = WheelChoice();
+	Count = PlaceKind.Length;
 	for (i = 0; i < Count; i++)
 	{
 		Angle = 2.0 * PI * i / Count;
-		Cell(C, 412.0 + 300.0 * Sin(Angle), 364.0 - 240.0 * Cos(Angle), 200.0, Outfit.Avatar.Toggles[i],
-			Outfit.ToggleOn[i] != 0, i == WheelChoice());
+		Cell(C, 412.0 + 300.0 * Sin(Angle), 364.0 - 240.0 * Cos(Angle), 200.0, PlaceTitle[i], PlaceOn[i] != 0, i == Choice);
 	}
+	if (bReactions)
+		Title = ReactionsText;
+	if (WheelPages > 1)
+		Title = Title @ (WheelPage + 1) @ "/" @ WheelPages;
+	Write(C, 312.0, 84.0, 400.0, 14.0, Title);
+	if (Choice >= 0)
+		Write(C, 312.0, 652.0, 400.0, 14.0, WheelEffect(Choice));
+	if (bReactions)
+		Write(C, 312.0, 680.0, 400.0, 11.0, RightText);
+	else if (!bWheelStays && !bWheelUsed)
+		Write(C, 312.0, 680.0, 400.0, 11.0, ClickText);
+}
+
+// What a click does.
+function string WheelEffect(int Choice)
+{
+	switch (PlaceKind[Choice])
+	{
+		case PLACE_REACTIONS: return OpenText;
+		case PLACE_BACK: return BackText;
+		case PLACE_MORE: return MoreText;
+	}
+	if (PlaceOn[Choice] != 0)
+		return TurnOffText;
+	if (PlaceKind[Choice] == PLACE_REACTION)
+		return PlayText;
+	return TurnOnText;
 }
 
 function DrawMenu(Canvas C)
@@ -638,6 +828,15 @@ defaultproperties
 	GameText="Dude's"
 	VolumeText="Voice"
 	BystandersText="Bystanders wear avatars"
+	ReactionsText="Reactions"
+	BackText="Back"
+	MoreText="More"
+	TurnOnText="Turn on"
+	TurnOffText="Turn off"
+	PlayText="Play"
+	OpenText="Open"
+	ClickText="A click keeps the wheel open"
+	RightText="Right click: back"
 	OnText="on"
 	OffText="off"
 	MenuKeyText="This menu"

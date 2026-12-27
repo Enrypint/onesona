@@ -1,4 +1,4 @@
-//! Converts one avatar on a thread of its own, step by step, and offers the result to other players.
+//! Converts one avatar on a thread of its own, step by step.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -25,7 +25,7 @@ use crate::{addon, compiler, looks, skeleton};
 /// The engine keeps one of its 256 bones for itself.
 const MAX_BONES: usize = 255;
 /// Part of every build's id. Raise it when the converter changes what it writes.
-const REVISION: u32 = 1;
+const REVISION: u32 = 2;
 /// Room for paths and sizes in the archive.
 const ARCHIVE_HEADER: usize = 64 << 10;
 
@@ -51,12 +51,30 @@ impl Default for Options {
 }
 
 /// Everything about a build but the avatar.
-#[derive(Clone)]
 pub struct Plan {
     /// The folder with `bin` and `garrysmod`.
     pub game: PathBuf,
     pub options: Options,
     pub max_texture: u32,
+}
+
+impl Plan {
+    /// Names a build after everything that goes into it: the avatar's id, the hash of its package, and the plan.
+    pub fn build_id(&self, avatar: &str, package: &str) -> String {
+        let options = serde_json::to_string(&self.options).expect("options serialise");
+        let content = blake3::hash(format!("{package} {options} {} {REVISION}", self.max_texture).as_bytes()).to_hex();
+        format!("{}{}", family(avatar), &content[..10])
+    }
+}
+
+/// The letters that all builds of one avatar begin with.
+pub fn family(avatar: &str) -> String {
+    blake3::hash(avatar.as_bytes()).to_hex()[..6].to_owned()
+}
+
+/// Where a build is kept.
+pub fn file(game: &Path, build: &str) -> PathBuf {
+    game.join("garrysmod/data/sona/built").join(build).with_extension("gma")
 }
 
 /// Why a conversion ended early.
@@ -75,8 +93,8 @@ impl<E: std::fmt::Display> From<E> for Stop {
 /// A conversion that the player watches. It begins with [`Job::start`], once the avatar is loaded.
 pub struct Job {
     pub avatar: String,
-    relay: String,
-    pub is_waiting: bool,
+    build: String,
+    plan: Option<Plan>,
     watch: Arc<Watch>,
 }
 
@@ -89,7 +107,8 @@ pub struct Watch {
 }
 
 impl Job {
-    pub fn new(avatar: &str, relay: &str, options: &Options) -> Self {
+    pub fn new(avatar: &str, build: &str, plan: Plan) -> Self {
+        let options = &plan.options;
         let steps = [
             ("read", true),
             ("fit", true),
@@ -99,12 +118,16 @@ impl Job {
             (Kind::Foe.name(), options.npcs),
             ("textures", true),
             ("pack", true),
-            ("share", !relay.is_empty()),
         ];
         let steps = steps.into_iter().filter(|(_, is_needed)| *is_needed).map(|(step, _)| step).collect();
         let watch = Arc::new(Watch { steps, progress: Mutex::default(), cancelled: AtomicBool::new(false) });
         watch.show("read");
-        Self { avatar: avatar.to_owned(), relay: relay.to_owned(), is_waiting: true, watch }
+        Self { avatar: avatar.to_owned(), build: build.to_owned(), plan: Some(plan), watch }
+    }
+
+    /// Whether it still needs the avatar.
+    pub fn is_waiting(&self) -> bool {
+        self.plan.is_some()
     }
 
     /// JSON with a `state`: working, done, failed or cancelled.
@@ -113,25 +136,27 @@ impl Job {
     }
 
     pub fn fail(&mut self, error: &str) {
-        self.is_waiting = false;
+        self.plan = None;
         self.watch.set(json!({ "state": "failed", "error": error }));
     }
 
     pub fn cancel(&mut self) {
         self.watch.cancelled.store(true, Ordering::Relaxed);
-        if std::mem::take(&mut self.is_waiting) {
+        if self.plan.take().is_some() {
             self.watch.set(json!({ "state": "cancelled" }));
         }
     }
 
-    pub fn start(&mut self, loaded: Arc<Loaded>, plan: Plan) {
-        self.is_waiting = false;
-        let (watch, relay) = (self.watch.clone(), self.relay.clone());
+    /// Does nothing when the avatar is still the one from before its file changed.
+    pub fn start(&mut self, loaded: Arc<Loaded>) {
+        let is_right = |plan: &mut Plan| plan.build_id(&self.avatar, &loaded.hash) == self.build;
+        let Some(plan) = self.plan.take_if(is_right) else { return };
+        let (watch, build) = (self.watch.clone(), self.build.clone());
         let work = move || {
             // The game must survive a bug in here.
-            let result = catch_unwind(AssertUnwindSafe(|| run(&loaded, &plan, &relay, &watch)));
+            let result = catch_unwind(AssertUnwindSafe(|| run(&loaded, &plan, &build, &watch)));
             watch.set(match result.unwrap_or_else(|_| Err("The converter crashed on this avatar.".into())) {
-                Ok(done) => done,
+                Ok(()) => json!({ "state": "done" }),
                 Err(Stop::Cancelled) => json!({ "state": "cancelled" }),
                 Err(Stop::Failed(error)) => json!({ "state": "failed", "error": error }),
             });
@@ -168,39 +193,41 @@ impl Watch {
     }
 }
 
-/// Names a build after everything that goes into it. Builds of one avatar share the first six letters.
-pub fn build_id(loaded: &Loaded, options: &Options, max_texture: u32) -> String {
-    let avatar = blake3::hash(loaded.avatar.manifest.id.as_bytes()).to_hex();
-    let options = serde_json::to_string(options).expect("options serialise");
-    let content = blake3::hash(format!("{} {options} {max_texture} {REVISION}", loaded.hash).as_bytes()).to_hex();
-    format!("{}{}", &avatar[..6], &content[..10])
+fn run(loaded: &Loaded, plan: &Plan, build: &str, watch: &Watch) -> Result<(), Stop> {
+    // All conversions work in the same folder. One from before the map changed may still be there.
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    watch.check()?;
+    let archive = convert(loaded, plan, build, watch)?;
+    let file = file(&plan.game, build);
+    fs::create_dir_all(file.parent().expect("builds have a folder"))?;
+    let draft = file.with_extension("tmp");
+    fs::write(&draft, &archive)?;
+    fs::rename(draft, &file)?;
+    Ok(())
 }
 
-fn run(loaded: &Loaded, plan: &Plan, relay: &str, watch: &Watch) -> Result<Value, Stop> {
-    let id = build_id(loaded, &plan.options, plan.max_texture);
-    let builds = plan.game.join("garrysmod/data/sona/built");
-    let file = builds.join(&id).with_extension("gma");
-    if !file.is_file() {
-        let archive = convert(loaded, plan, &id, watch)?;
-        fs::create_dir_all(&builds)?;
-        // Older builds of this avatar. The game keeps those it has mounted open until it closes.
-        for old in fs::read_dir(&builds)?.flatten().filter(|old| old.file_name().to_string_lossy().starts_with(&id[..6])) {
-            let _ = fs::remove_file(old.path());
-        }
-        let draft = file.with_extension("tmp");
-        fs::write(&draft, &archive)?;
-        fs::rename(draft, &file)?;
-    }
-    let archive = fs::read(&file)?;
-    let mut done = json!({ "state": "done", "build": id, "size": archive.len() });
-    if !relay.is_empty() {
-        watch.enter("share")?;
-        match sona_net::upload(relay, &archive) {
-            Ok(hash) => done["hash"] = hash.into(),
-            Err(error) => done["shareError"] = error.into(),
+/// Deletes builds that no avatar needs now. `wanted` has every avatar's id and the build that it should have. While that is
+/// missing, the newest of the avatar's other builds stays, because it is worn until then. So do builds that the game has open.
+pub fn tidy(game: &Path, wanted: &[(String, String)]) {
+    let folder = file(game, "-").with_file_name("");
+    let builds = fs::read_dir(folder).into_iter().flatten().flatten().map(|build| build.path());
+    let mut builds: Vec<PathBuf> = builds.filter(|build| build.extension().is_some_and(|extension| extension == "gma")).collect();
+    builds.sort_by_key(|build| build.metadata().and_then(|build| build.modified()).ok());
+    let kept: Vec<PathBuf> = wanted
+        .iter()
+        .filter_map(|(avatar, build)| {
+            let build = file(game, build);
+            let is_related =
+                |other: &&PathBuf| other.file_name().is_some_and(|name| name.to_string_lossy().starts_with(&family(avatar)));
+            if build.is_file() { Some(build) } else { builds.iter().rfind(is_related).cloned() }
+        })
+        .collect();
+    for old in builds.iter().filter(|build| !kept.contains(build)) {
+        if fs::remove_file(old).is_ok() {
+            let _ = fs::remove_file(old.with_extension("lzma"));
         }
     }
-    Ok(done)
 }
 
 /// Writes the sources of all models, compiles them and packs everything into one archive.

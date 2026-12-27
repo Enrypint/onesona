@@ -2,8 +2,8 @@
 
 Wear any Sona avatar as your player model, with its own hands in first person, and spawn it as a ragdoll or an NPC.
 
-The game only accepts its own model format, so Sona converts the avatar while you play. That takes from a few seconds to a
-minute and happens once per avatar and set of options.
+The game only accepts its own model format, so Sona converts your avatars in the background while you play: first the one you
+wear, then all others. Each takes from a few seconds to a minute, once per set of options.
 
 ## Install
 
@@ -16,19 +16,28 @@ A server needs only `garrysmod/addons/sona`. `garrysmod/lua/bin/gmcl_sona_win64.
 
 ## Use
 
-- Hold C and open **Sona**, or type `sona` in the console. Choose an avatar to wear it.
-- Hold J for the toggle wheel, point at a toggle and let go. The key can be changed in the options, and the mouse wheel turns
-  the page when there are more than ten.
+- Hold C and open **Sona**, or type `sona` in the console. Choose an avatar to wear it. While it is being converted, you can close
+  the window: the game tells you when it is ready. An hourglass marks avatars that still have to be converted.
+- Hold J for the toggle wheel, point at a toggle and let go. A click switches it and keeps the wheel open for more, and a short
+  press of J keeps it open without holding. **Reactions** plays what your avatar does when it is hit or dies. The key can be
+  changed in the options.
+- **Third person** in the window, or `sona_thirdperson 1` in the console, shows you from behind. Only in Sandbox and gamemodes made
+  from it.
+- Your avatar's mouth moves when you use the game's voice chat.
 - A doll in the top left corner of the screen shows your avatar doing what you do. The options have its corner and size.
-- The **Sona** tab of the spawn menu has a ragdoll and two NPCs of every avatar.
+- The **Sona** tab of the spawn menu has all avatars as ragdolls, as friendly and as hostile NPCs.
 
-When an avatar changes in the avatars folder, it is converted again and you keep wearing it.
+When an avatar or an option changes, you wear the version from before until the new one is ready.
 
 ## Playing with others
 
-Others get the finished model from a [relay](../../docs/multiplayer.md). In a game you host, set its address in the options. On a
-dedicated server its owner sets `sona_relay "https://relay.example.com"` in `server.cfg`. The game refuses addresses inside a
-private network unless the server runs with `-allowlocalhttp`.
+Others get the finished model from a [relay](../../docs/multiplayer.md), usually onesona.app. Only avatars that you wear or spawn
+go there. The game's host picks the relay for everyone: in a game of your own it is the one from Sona's settings, and the owner
+of a dedicated server can set `sona_relay "https://relay.example.com"` in `server.cfg`, or `""` for none. The game refuses
+addresses inside a private network unless the server runs with `-allowlocalhttp`.
+
+Your avatar goes there once another player is on the server. Private avatars never do, and with the choice "friends with a code"
+none does, because a server shows a model to everybody or to nobody.
 
 Without a relay, others see the default model on you, and error signs instead of your NPCs and ragdolls.
 
@@ -41,7 +50,9 @@ Without a relay, others see the default model on you, and error signs instead of
 
 Models, textures and springs are written by [`games/source`](../source), which other games share.
 
-A build goes to `garrysmod/data/sona/built`. If the compiler fails, its sources and logs stay in `garrysmod/data/sona/work`.
+A build goes to `garrysmod/data/sona/built`, and next to it a packed copy for the relay. When you enter a game, Sona deletes the
+builds that no avatar needs with the current options. If the compiler fails, its sources and logs stay in
+`garrysmod/data/sona/work`.
 
 ## Build
 

@@ -101,6 +101,29 @@ function Sound React(int What, float Value)
 	return Voice;
 }
 
+function bool Lasts(int Reaction)
+{
+	return Avatar.ReactionOn[Reaction] >= FIRST_STATE;
+}
+
+// Plays one reaction for the player, or starts and ends it if it lasts. Returns the sound to play.
+function Sound Play(int Reaction)
+{
+	local bool bEnds;
+
+	bEnds = Lasts(Reaction) && ReactionLeft[Reaction] > 0.0;
+	if (bEnds)
+		ReactionLeft[Reaction] = 0.0;
+	else if (Lasts(Reaction))
+		ReactionLeft[Reaction] = FOREVER;
+	else
+		ReactionLeft[Reaction] = Avatar.ReactionSeconds[Reaction];
+	Rebuild();
+	if (bEnds)
+		return None;
+	return FindSound(Reaction + ToggleOn.Length, None);
+}
+
 // One of the look's sounds at random, or Other if it has none.
 function Sound FindSound(int Look, Sound Other)
 {

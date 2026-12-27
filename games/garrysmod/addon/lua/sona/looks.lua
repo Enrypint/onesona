@@ -5,6 +5,8 @@
 -- Puts toggles and reactions in one list. Parts and materials count from zero in the description, as in the converter.
 function Sona.Prepare( build )
 	build.looks, build.shapes = {}, {}
+	-- An older build is worn until the new one is ready.
+	for _, toggle in ipairs( build.toggles ) do toggle.group = toggle.group or "" end
 	for _, source in ipairs( { build.toggles, build.reactions } ) do
 		for _, entry in ipairs( source ) do
 			table.insert( build.looks, entry.look )

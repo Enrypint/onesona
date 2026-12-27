@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(300);
 
-/// A program that works in the background. Windows would open a black window for it when a program without one starts it.
+/// A program that works in the background and leaves the processor to a game that needs it. Windows would open a black window
+/// for it when a program without one starts it.
 pub fn quiet(program: impl AsRef<OsStr>) -> Command {
     #[allow(unused_mut, reason = "other systems have nothing to change")]
     let mut command = Command::new(program);
@@ -18,7 +19,8 @@ pub fn quiet(program: impl AsRef<OsStr>) -> Command {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        command.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     }
     command
 }

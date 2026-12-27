@@ -26,7 +26,9 @@ pub fn write(package: &mut Writer, model: &Model) -> (Vec<Ref>, Ref) {
 }
 
 fn write_material(package: &mut Writer, model: &Model, number: usize, material: &Material) -> Ref {
-    let base = tinted(model, material.texture, material.color);
+    // The game has no mirrors for skins, so metal is only plain.
+    let texture = material.texture.filter(|_| material.shading != Shading::Metal);
+    let base = tinted(model, texture, material.color);
     let see_through = material.alpha != Alpha::Opaque;
     let diffuse = write_texture(package, &format!("Color{number}"), base, see_through);
     let mut values = vec![("Diffuse", Value::Object(diffuse)), ("TwoSided", Value::Bool(material.double_sided))];

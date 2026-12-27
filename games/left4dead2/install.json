@@ -6,11 +6,7 @@
   "builds": true,
   "made": ["left4dead2/addons/sona_*.vpk"],
   "open": {
-    "en": "Build an avatar for a survivor under Avatars, then play that survivor.",
-    "ru": "Соберите аватара для выжившего в разделе «Аватары» и играйте этим выжившим."
-  },
-  "note": {
-    "en": "Only you see the avatar, and Versus servers turn such mods off. Needs the free Left 4 Dead 2 Authoring Tools from Steam: Library, Tools.",
-    "ru": "Аватара видите только вы, а серверы «Сражения» такие моды отключают. Нужна бесплатная программа Left 4 Dead 2 Authoring Tools из Steam: «Библиотека», «Инструменты»."
+    "en": "Only you see the avatar. Versus servers turn such mods off.",
+    "ru": "Аватар видите только вы. На серверах «Сражения» такие моды отключены."
   }
 }

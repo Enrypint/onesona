@@ -23,11 +23,13 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import zombie.characters.IsoPlayer;
+import zombie.characters.IsoZombie;
 import zombie.core.SpriteRenderer;
 import zombie.core.skinnedmodel.advancedanimation.AnimatedModel;
 import zombie.core.skinnedmodel.advancedanimation.AnimatedModel.AnimatedModelInstanceRenderData;
 import zombie.core.skinnedmodel.model.ModelInstance;
 import zombie.core.skinnedmodel.model.ModelSlotRenderData;
+import zombie.iso.objects.IsoDeadBody;
 import zombie.scripting.objects.ModelAttachment;
 
 /** Puts avatars in the place of players, and tells the engine what happens to the one at this computer. */
@@ -53,6 +55,11 @@ public final class Avatars {
 	private static final Snapshot.Skeleton NO_BODY = new Snapshot.Skeleton(null, new Matrix4f[Library.BONES]);
 	private static final Map<Snapshot.Skeleton, Integer> RIGS = new IdentityHashMap<>();
 	private static Report before;
+	/** Owners whose avatars are there, see {@link Snapshot#owner}. */
+	private static final Set<String> DRESSED = ConcurrentHashMap.newKeySet();
+	/** How long hair and tails of the dead fall before the picture is taken, in seconds and steps. */
+	private static final float FALL = 3;
+	private static final int FALL_STEPS = 60;
 	/** Whether the game ever called one of the hooks. */
 	static volatile boolean hooked;
 
@@ -71,8 +78,10 @@ public final class Avatars {
 	/** Remembers the pose of somebody who is about to be drawn, or that the game shall draw them itself. */
 	static void capture(ModelSlotRenderData slot, boolean wanted) {
 		Sona.attempt(() -> {
-			Snapshot snapshot = wanted && slot.character instanceof IsoPlayer player
-					? Snapshot.take(player, slot.modelSlot.model.animPlayer, Snapshot.place(player)) : null;
+			String owner = !wanted ? null : slot.character instanceof IsoPlayer player ? Snapshot.owner(player)
+					: slot.character instanceof IsoZombie zombie ? Corpses.noted(zombie) : null;
+			Snapshot snapshot = owner == null ? null
+					: Snapshot.take(owner, slot.modelSlot.model.animPlayer, Snapshot.place(slot.character), null);
 			if (snapshot == null) {
 				WORLD.remove(slot);
 			} else {
@@ -85,8 +94,12 @@ public final class Avatars {
 	public static void captureDoll(Object data, int state) {
 		Sona.attempt(() -> {
 			AnimatedModel doll = (AnimatedModel) data;
-			if (doll.getCharacter() instanceof IsoPlayer player) {
-				Snapshot snapshot = Sona.options().dolls() ? Snapshot.take(player, doll.getAnimationPlayer(), new Matrix4f()) : null;
+			IsoDeadBody remains = doll.getGrappleable() instanceof IsoDeadBody body ? body : null;
+			String owner = remains != null ? Sona.options().world() ? Corpses.owner(remains) : null
+					: doll.getCharacter() instanceof IsoPlayer player && Sona.options().dolls() ? Snapshot.owner(player) : null;
+			Snapshot snapshot = owner == null ? null : Snapshot.take(owner, doll.getAnimationPlayer(), new Matrix4f(), remains);
+			// The game uses the same doll for one body after another.
+			if (snapshot != null || DOLLS.containsKey(doll)) {
 				DOLLS.computeIfAbsent(doll, key -> new Snapshot[3])[state] = snapshot;
 			}
 			return true;
@@ -106,14 +119,27 @@ public final class Avatars {
 		});
 	}
 
-	public static boolean drawDoll(Object doll, Object data) {
+	public static boolean drawDoll(Object model, Object data) {
 		return Sona.attempt(() -> {
+			AnimatedModel doll = (AnimatedModel) model;
 			Snapshot[] snapshots = DOLLS.get(doll);
 			Snapshot snapshot = snapshots == null ? null : snapshots[SpriteRenderer.instance.getRenderStateIndex()];
 			AnimatedModelInstanceRenderData part = (AnimatedModelInstanceRenderData) data;
-			return draw(doll, snapshot, Sona.options().dollRate(), part,
-					wearer -> wearer.paint(part.modelInstance.targetDepth, 1, Painter.Light.ofWindow(snapshot.angle), null));
+			IsoDeadBody remains = snapshot == null ? null : snapshot.remains;
+			boolean drawn = draw(remains == null ? doll : remains, snapshot, Sona.options().dollRate(), part, wearer -> {
+				Painter.Light light = remains == null ? null : Painter.Light.of(doll, part.modelInstance.model, snapshot.angle);
+				wearer.paint(part.modelInstance.targetDepth, 1, light == null ? Painter.Light.ofWindow(snapshot.angle) : light, null);
+			});
+			if (remains != null && part.parent == null) {
+				Corpses.painted(remains, snapshot.player == null ? Snapshot.ME : snapshot.player, drawn);
+			}
+			return drawn;
 		});
+	}
+
+	/** Whether somebody's avatar is there. */
+	static boolean isDressed(String owner) {
+		return DRESSED.contains(owner);
 	}
 
 	/** How tall the avatar of the player at this computer stands, with ears and hat, in the game's units. */
@@ -196,6 +222,7 @@ public final class Avatars {
 		UNSEEN.clear();
 		WORLD.clear();
 		DOLLS.clear();
+		DRESSED.clear();
 		RIGS.clear();
 		before = null;
 	}
@@ -208,7 +235,7 @@ public final class Avatars {
 		return new Vector4f(color);
 	}
 
-	/** One character in the engine: a player in the world, or a player's doll in a window. */
+	/** One character in the engine: a player in the world, dead or alive, or a player's doll in a window. */
 	private static final class Wearer {
 		private final Library library = Sona.library();
 		private final int rig;
@@ -229,6 +256,7 @@ public final class Avatars {
 			this.rig = rig(this.library, snapshot.skeleton);
 			this.character = this.library.add(this.rig, snapshot.player == null ? Library.ME : Library.PLAYER, snapshot.player);
 			see(this.library, snapshot.player);
+			this.state(Trigger.DEAD, snapshot.remains != null);
 		}
 
 		/** Moves the avatar, at most `rate` times per second. Returns false when there is none to show. */
@@ -240,17 +268,24 @@ public final class Avatars {
 			this.carried.clear();
 			long now = System.nanoTime();
 			this.seenAt = now;
+			boolean alive = snapshot.remains == null;
 			// A quarter less than the interval, because frames never come exactly on time.
-			if (this.draws != null && now - this.posedAt < SECOND * 3 / 4 / rate) {
+			if (alive && this.draws != null && now - this.posedAt < SECOND * 3 / 4 / rate) {
 				return true;
 			}
 			float seconds = Math.min((float) (now - this.posedAt) / SECOND, 0.25F);
 			this.posedAt = now;
 			Library.Frame frame = this.library.pose(this.character, snapshot.bones, snapshot.root, seconds);
+			for (int i = 0; !alive && frame != null && i < FALL_STEPS; i++) {
+				frame = this.library.pose(this.character, snapshot.bones, snapshot.root, FALL / FALL_STEPS);
+			}
+			String owner = snapshot.player == null ? Snapshot.ME : snapshot.player;
 			if (frame == null) {
+				DRESSED.remove(owner);
 				this.draws = null;
 				return false;
 			}
+			DRESSED.add(owner);
 			this.draws = IntStream.range(0, frame.drawCount()).mapToObj(frame::draw).toArray(Library.Draw[]::new);
 			Painter.fill(this.buffer, frame.vertices());
 			if (this.model == null || this.model.number != frame.model()) {

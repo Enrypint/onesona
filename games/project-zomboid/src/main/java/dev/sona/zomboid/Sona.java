@@ -46,6 +46,15 @@ public final class Sona {
 	private Sona() {
 	}
 
+	/**
+	 * Gives the functions below to Lua. ZombieBuddy does that when the game starts, but not for a mod that is turned on later.
+	 */
+	static void expose() {
+		if (LuaManager.exposer != null && LuaManager.env != null) {
+			LuaManager.exposer.exposeGlobalFunctions(new Sona());
+		}
+	}
+
 	/** The options that only this game has. They live in the engine's settings under `games.project-zomboid`. */
 	record Options(boolean world, boolean dolls, int worldRate, int dollRate, boolean doll, String dollCorner, int dollSize) {
 		Options(JSONObject saved) {
@@ -77,6 +86,10 @@ public final class Sona {
 		Matrix4f ears = Snapshot.place(player).rotateY(VIEW);
 		String id = GameClient.client && SteamUtils.isSteamModeEnabled() ? Long.toString(SteamUser.GetSteamID()) : null;
 		RenderThread.queueInvokeOnRenderContext(() -> frame(report, ears, id));
+		attempt(() -> {
+			Corpses.repaint();
+			return true;
+		});
 		if (System.nanoTime() - metAt > Avatars.SECOND) {
 			metAt = System.nanoTime();
 			Set<String> others = id == null ? Set.of() : Snapshot.others(player);
@@ -130,6 +143,15 @@ public final class Sona {
 	public static void toggle(String name, boolean on) {
 		later(() -> {
 			library.toggle(name, on);
+			return true;
+		});
+	}
+
+	/** Plays a reaction of the avatar, or starts and ends it if it lasts. */
+	@LuaMethod(name = "sonaPlay", global = true)
+	public static void play(String name) {
+		later(() -> {
+			library.play(name);
 			return true;
 		});
 	}

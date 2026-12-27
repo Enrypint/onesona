@@ -197,8 +197,7 @@ fn skeleton(avatar: &Avatar, fitted: &Fitted, max_bones: usize) -> (Vec<Bone>, V
                 // Jiggle bones swing around their own Z.
                 let turn = Mat4::from_quat(Quat::from_rotation_arc(Vec3::Z, tail.normalize()));
                 let world = moved(turn, place.w_axis.truncate());
-                let inches_per_meter = fitted.palette[i].determinant().cbrt();
-                jiggles.push(Jiggle::new(bones.len(), joint, tail.length(), inches_per_meter));
+                jiggles.push(Jiggle::new(bones.len(), joint, tail.length()));
                 bones.push(Bone { name: format!("sona_{}", bones.len() - fitted.bones.len()), parent: Some(above), world });
                 bones.len() - 1
             }
@@ -209,17 +208,18 @@ fn skeleton(avatar: &Avatar, fitted: &Fitted, max_bones: usize) -> (Vec<Bone>, V
 }
 
 impl Jiggle {
-    /// The engine moves a joint's end by fixed distances 60 times a second. The game speeds it up all the time.
-    fn new(bone: usize, joint: &Joint, length: f32, inches_per_meter: f32) -> Self {
+    /// The engine moves a joint's end 60 times a second. The game speeds it up all the time.
+    fn new(bone: usize, joint: &Joint, length: f32) -> Self {
         /// Beyond these the game's simulation blows up at 20 frames per second, where it stops anyway.
         const MAX_STIFFNESS: f32 = 1500.0;
         const MAX_DAMPING: f32 = 35.0;
+        let (stiffness, drag, gravity) = joint.pushes();
         Self {
             bone,
             length,
-            stiffness: (60.0 * joint.stiffness * inches_per_meter / length).min(MAX_STIFFNESS),
-            damping: (60.0 * joint.drag).min(MAX_DAMPING),
-            weight: (-60.0 * joint.gravity.y * inches_per_meter).max(0.0),
+            stiffness: (3600.0 * stiffness).min(MAX_STIFFNESS),
+            damping: (60.0 * drag).min(MAX_DAMPING),
+            weight: (-3600.0 * gravity.y * length).max(0.0),
         }
     }
 }

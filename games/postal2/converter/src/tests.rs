@@ -251,6 +251,25 @@ fn the_sample_avatar_fits_the_real_game() {
     }
 }
 
+/// GitHub has no compiler for the scripts, so the finished package is in the repository. It carries the text of what it was made of.
+#[test]
+fn the_package_was_made_of_these_scripts() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../Sona");
+    let package = fs::read(folder.join("Sona.u")).unwrap();
+    let package = String::from_utf8_lossy(&package).replace("\r\n", "\n");
+    let scripts: Vec<_> = fs::read_dir(folder.join("Classes")).unwrap().map(|entry| entry.unwrap().path()).collect();
+    assert!(!scripts.is_empty());
+    for script in scripts {
+        let text = fs::read_to_string(&script).unwrap().replace("\r\n", "\n");
+        // The compiler drops the default values, so `build.ps1` puts them into a comment first.
+        let kept = match text.split_once("\ndefaultproperties") {
+            Some((code, defaults)) => format!("{code}\n/*{defaults}*/"),
+            None => text.trim_end().to_owned(),
+        };
+        assert!(package.contains(&kept), "{} has changed since Sona.u was made: run build.ps1", script.display());
+    }
+}
+
 /// Every variable that the converter writes has to exist in the class that the game loads.
 #[test]
 fn variables_match_the_scripts() {

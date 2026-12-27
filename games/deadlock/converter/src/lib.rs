@@ -1,5 +1,6 @@
 //! Puts a Sona avatar on a Deadlock hero. The result is one `.vpk` for the game's addons folder.
 
+mod archive;
 mod dmx;
 mod fit;
 pub mod hero;
@@ -15,8 +16,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
+use glam::Mat4;
+use serde::{Deserialize, Serialize};
 use sona::manifest::Manifest;
-use sona::{Avatar, HumanBone, Package};
+use sona::{Avatar, HUMAN_BONES, HumanBone, Package};
 
 use dmx::Dmx;
 use hero::{Hero, Model, Role};
@@ -25,7 +28,24 @@ use tools::Tools;
 
 /// What this game is called in an avatar's `games` folder.
 const GAME: &str = "deadlock";
-const MAX_TEXTURE: u32 = 2048;
+
+/// What the player decides about a build besides the clothes.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Options {
+    /// Size of the avatar's head with everything on it. The rest is as large as the hero.
+    pub head: f32,
+    /// Whether ears, tails and cloth swing.
+    pub swing: bool,
+    /// Larger textures are scaled down.
+    pub max_texture: u32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { head: 1.0, swing: true, max_texture: 2048 }
+    }
+}
 
 /// The steps of a build, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +63,7 @@ impl Step {
         match self {
             Self::Extract => "taking the hero out of the game",
             Self::Fit => "putting the avatar on the hero's bones",
-            Self::Compile => "compiling, which takes a minute or two",
+            Self::Compile => "compiling, which can take a few minutes",
             Self::Pack => "packing",
         }
     }
@@ -58,10 +78,37 @@ pub fn read(path: &Path) -> Result<Package> {
     package.with_context(|| format!("cannot read the avatar {}", path.display()))
 }
 
-/// Takes the game's own pictures of all heroes into `folder`, where [`Hero::picture`] finds them.
-pub fn take_portraits(tools: &Tools, folder: &Path) -> Result<()> {
-    let paths: Vec<String> = Hero::all()?.iter().map(|hero| format!("{}.vtex_c", hero.picture())).collect();
+/// Takes the game's own pictures of the heroes into `folder`, where [`Hero::picture`] finds them.
+pub fn take_portraits(tools: &Tools, heroes: &[Hero], folder: &Path) -> Result<()> {
+    let paths: Vec<String> = heroes.iter().map(|hero| format!("{}.vtex_c", hero.picture())).collect();
     tools.extract(&paths.join(","), folder)
+}
+
+/// Where the hero's human bones rest, as the engine measures it. Taking a hero out of the game takes a while, so the answer is
+/// kept in `folder` until the hero changes.
+pub fn rest(tools: &Tools, hero: &Hero, folder: &Path) -> Result<[Option<Mat4>; HUMAN_BONES]> {
+    let kept = folder.join(format!("{}.json", hero.id));
+    let version = hero.checksum.map_or_else(|| tools.version(), |checksum| Ok(checksum.into()))?;
+    let known = fs::read(&kept).ok().and_then(|bytes| serde_json::from_slice::<Rest>(&bytes).ok());
+    if let Some(known) = known.filter(|known| known.version == version && known.bones.len() == HUMAN_BONES) {
+        return Ok(std::array::from_fn(|i| known.bones[i].map(|bone| Mat4::from_cols_array(&bone))));
+    }
+    let content = folder.join(&hero.id);
+    tools.extract(&hero.compiled(), &content)?;
+    let source = content.join(&hero.model);
+    let text = fs::read_to_string(&source).with_context(|| format!("the game has no {}", hero.model))?;
+    let rest = fit::rest(&hero::skeleton(&kv3::Document::parse(text)?.root)?);
+    let _ = fs::remove_dir_all(content);
+    let bones = rest.iter().map(|bone| bone.map(|bone| bone.to_cols_array())).collect();
+    fs::write(kept, serde_json::to_vec(&Rest { version, bones })?)?;
+    Ok(rest)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Rest {
+    /// The checksum of the hero's model, or else [`Tools::version`].
+    version: u64,
+    bones: Vec<Option<[f32; 16]>>,
 }
 
 /// Builds the avatar on the hero into `output`. `toggles` names the ones that are on; None takes the avatar's own choice.
@@ -70,10 +117,11 @@ pub fn build(
     package: &Package,
     hero: &Hero,
     toggles: Option<&[String]>,
+    options: &Options,
     output: &Path,
     progress: &mut dyn FnMut(Step),
 ) -> Result<()> {
-    let avatar = Arc::new(Avatar::load(package, GAME, MAX_TEXTURE)?);
+    let avatar = Arc::new(Avatar::load(package, GAME, options.max_texture)?);
     let toggles = choose(&avatar.manifest, toggles)?;
     tools.check()?;
 
@@ -87,7 +135,7 @@ pub fn build(
     let _ = fs::remove_dir_all(source.with_file_name("clips"));
 
     progress(Step::Fit);
-    dress(&avatar, &toggles, hero, &content)?;
+    dress(&avatar, &toggles, options, hero, &content)?;
 
     progress(Step::Compile);
     tools.compile(&source, &content.join("compiler.log"))?;
@@ -100,9 +148,11 @@ pub fn build(
     // Neither do copies of plain textures that the game has under the same names.
     let _ = fs::remove_dir_all(compiled.join("materials"));
     ensure!(compiled.join(hero.compiled()).is_file(), "the compiler wrote no model; its report is in {}", content.display());
+    let mark = compiled.join(install::MARK);
+    fs::create_dir_all(&mark)?;
+    fs::write(mark.join(format!("{}.txt", hero.code)), "An avatar by Onesona")?;
     tools.pack(&compiled, output)?;
-    let names = install::names(output)?;
-    ensure!(names.contains(&hero.compiled()), "the archive lacks the hero's model");
+    ensure!(install::hero_of(output)?.is_some_and(|code| code == hero.code), "the archive lacks its mark");
     // Pieces of the game do not lie around longer than needed.
     let _ = fs::remove_dir_all(content);
     let _ = fs::remove_dir_all(compiled);
@@ -119,14 +169,14 @@ fn choose(manifest: &Manifest, named: Option<&[String]>) -> Result<Vec<bool>> {
 }
 
 /// Replaces the hero's body in the extracted sources.
-fn dress(avatar: &Arc<Avatar>, toggles: &[bool], hero: &Hero, content: &Path) -> Result<()> {
+fn dress(avatar: &Arc<Avatar>, toggles: &[bool], options: &Options, hero: &Hero, content: &Path) -> Result<()> {
     let source = content.join(&hero.model);
     let mesh = |path: &str| {
         let bytes = fs::read(content.join(path)).with_context(|| format!("cannot read {path}"))?;
         Dmx::read(&bytes).with_context(|| format!("cannot read {path}"))
     };
     let model = Model::read(fs::read_to_string(&source)?, hero, mesh)?;
-    let fitted = fit::stand(avatar, &model.bones);
+    let fitted = fit::stand(avatar, &model.bones, options);
     let outfit = Outfit::new(avatar, toggles);
     ensure!(!outfit.slots.is_empty(), "nothing of the avatar is visible with these toggles");
 

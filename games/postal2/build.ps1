@@ -1,4 +1,4 @@
-# Compiles Sona.u with the compiler of the game, UCC.exe, and says how it went.
+# Compiles Sona/Sona.u again with the compiler of the game, UCC.exe. Necessary after every change of a script.
 #
 #   powershell -ExecutionPolicy Bypass -File build.ps1 -Game "C:\...\POSTAL2Complete"
 #
@@ -16,6 +16,12 @@ New-Item $folder -ItemType Directory | Out-Null
 Copy-Item "$Game\System" $folder -Recurse
 Copy-Item "$PSScriptRoot\Sona" $folder -Recurse
 Copy-Item "$PSScriptRoot\Sona\Sona.*" $system
+# Sona.u keeps the text of a script up to the word defaultproperties. In a comment before it the values stay, too, and a test can compare
+# everything.
+foreach ($script in Get-ChildItem "$folder\Sona\Classes\*.uc") {
+    $text = [IO.File]::ReadAllText($script.FullName) -replace '(?s)(?<=\n)defaultproperties(.*)', "/*`$1*/`n`$0"
+    [IO.File]::WriteAllText($script.FullName, $text)
+}
 # The compiler skips packages that exist.
 if (Test-Path "$system\Sona.u") { Remove-Item "$system\Sona.u" -Force }
 
@@ -44,7 +50,8 @@ if (!(Test-Path "$system\Sona.u")) {
     exit 1
 }
 $output | Where-Object { $_ -match 'warning|error' } | Write-Host
-Write-Host "`nSona.u is ready: $system\Sona.u" -ForegroundColor Green
+Copy-Item "$system\Sona.u" "$PSScriptRoot\Sona"
+Write-Host "`nSona.u is ready: $PSScriptRoot\Sona\Sona.u" -ForegroundColor Green
 
 if ((Read-Host 'Copy it into the game now? Windows will ask for permission. [y/N]') -ne 'y') { exit }
 # Expansions and big mods start from System folders of their own. They find Sona.u, but not its texts and settings.

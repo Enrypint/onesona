@@ -24,10 +24,7 @@ pub struct Document {
 
 impl Document {
     pub fn parse(text: String) -> Result<Self> {
-        let start = text.find("-->").context("this is not a KeyValues3 text")? + 3;
-        let mut parser = Parser { text: &text, at: start };
-        let whole = parser.value().with_context(|| format!("line {}", text[..parser.at].lines().count()))?;
-        let Value::Object(entries) = whole.value else { bail!("this is not a model") };
+        let Value::Object(entries) = Node::parse(&text)?.value else { bail!("this is not a model") };
         let (_, root) = entries.into_iter().find(|(name, _)| name == "rootNode").context("this is not a model")?;
         Ok(Self { text, root })
     }
@@ -47,9 +44,18 @@ impl Document {
 }
 
 impl Node {
+    pub fn parse(text: &str) -> Result<Self> {
+        let start = text.find("-->").context("this is not a KeyValues3 text")? + 3;
+        let mut parser = Parser { text, at: start };
+        parser.value().with_context(|| format!("line {}", text[..parser.at].lines().count()))
+    }
+
+    pub fn entries(&self) -> &[(String, Node)] {
+        if let Value::Object(entries) = &self.value { entries } else { &[] }
+    }
+
     pub fn get(&self, key: &str) -> Option<&Node> {
-        let Value::Object(entries) = &self.value else { return None };
-        entries.iter().find(|(name, _)| name == key).map(|(_, node)| node)
+        self.entries().iter().find(|(name, _)| name == key).map(|(_, node)| node)
     }
 
     pub fn text(&self) -> Option<&str> {

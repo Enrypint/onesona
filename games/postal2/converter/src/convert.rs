@@ -135,6 +135,7 @@ pub fn convert(package: &Package, game: &Game, settings: &Settings) -> Result<Co
         ("PartOptional", Value::Ints(&avatar.optional.iter().map(|optional| *optional as i32).collect::<Vec<_>>())),
         ("Toggles", Value::Texts(&manifest.toggles.keys().cloned().collect::<Vec<_>>())),
         ("ToggleOn", Value::Ints(&toggle_on.collect::<Vec<_>>())),
+        ("Reactions", Value::Texts(&manifest.reactions.keys().cloned().collect::<Vec<_>>())),
         ("ReactionOn", Value::Ints(&reactions().map(|reaction| reaction.on as i32).collect::<Vec<_>>())),
         ("ReactionTier", Value::Ints(&reactions().map(|reaction| tier(reaction.tier)).collect::<Vec<_>>())),
         ("ReactionSeconds", Value::Floats(&reactions().map(|reaction| reaction.seconds).collect::<Vec<_>>())),

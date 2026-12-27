@@ -1,12 +1,13 @@
 //! `sona-deadlock`: puts Sona avatars on Deadlock heroes.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use sona_deadlock::hero::Hero;
 use sona_deadlock::tools::Tools;
-use sona_deadlock::{Step, build, install, read};
+use sona_deadlock::{Options, Step, build, install, read};
 
 /// Puts Sona avatars on Deadlock heroes.
 #[derive(Parser)]
@@ -45,11 +46,20 @@ enum Command {
         /// Names of the toggles that are on, with commas; all others are off [default: as the avatar says]
         #[arg(long, value_delimiter = ',')]
         toggles: Option<Vec<String>>,
+        /// Size of the avatar's head, compared to the rest
+        #[arg(long, default_value_t = 1.0)]
+        head: f32,
+        /// Keeps ears, tails and cloth still
+        #[arg(long)]
+        still: bool,
+        /// Scales larger textures down to this many pixels
+        #[arg(long, default_value_t = Options::default().max_texture)]
+        textures: u32,
         /// Where to write the archive [default: <avatar>_<hero>_dir.vpk]
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Copies a .vpk into the first free place of the game's addons folder
+    /// Copies a .vpk into the game, in the place of the older one for the same hero
     Install { file: PathBuf },
 }
 
@@ -61,10 +71,18 @@ fn main() -> Result<()> {
     if tools != known {
         tools.save(&home)?;
     }
+    let kept = home.join("deadlock");
+    fs::create_dir_all(&kept)?;
+    let heroes = || Hero::here(&tools, &kept);
     match command {
-        Command::Heroes => list(),
-        Command::Build { avatar, hero, toggles, output } => {
-            let hero = Hero::find(&hero)?;
+        Command::Heroes => {
+            for hero in heroes()? {
+                println!("{:<16}{}", hero.id, hero.name);
+            }
+            Ok(())
+        }
+        Command::Build { avatar, hero, toggles, head, still, textures, output } => {
+            let hero = Hero::find(heroes()?, &hero)?;
             let package = read(&avatar)?;
             let output = output.unwrap_or_else(|| {
                 let name = avatar.file_stem().unwrap_or_default().to_string_lossy();
@@ -72,7 +90,8 @@ fn main() -> Result<()> {
             });
             let toggles = toggles.map(|names| names.iter().map(|name| name.trim().to_owned()).collect::<Vec<_>>());
             let mut progress = |step: Step| println!("{}/{} {}", step as usize + 1, Step::ALL.len(), step.describe());
-            build(&tools, &package, &hero, toggles.as_deref(), &output, &mut progress)?;
+            let options = Options { head, swing: !still, max_texture: textures };
+            build(&tools, &package, &hero, toggles.as_deref(), &options, &output, &mut progress)?;
             println!("Wrote {}. Install it with `sona-deadlock install {0}`.", output.display());
             Ok(())
         }
@@ -80,22 +99,10 @@ fn main() -> Result<()> {
     }
 }
 
-fn list() -> Result<()> {
-    for hero in Hero::all()? {
-        println!("{:<16}{}", hero.id, hero.name);
-    }
-    Ok(())
-}
-
 fn put(tools: &Tools, file: &Path) -> Result<()> {
-    let installed = install::install(tools, file)?;
-    println!("Installed as {}", installed.file.display());
-    for rival in &installed.rivals {
-        let loser = if installed.wins(rival) { "yours wins" } else { "that one wins, so yours will not show" };
-        println!("{} also replaces {}: {loser}. Keep only one of them.", rival.display(), installed.hero.name);
-    }
-    if !installed.is_searched {
-        println!("The game does not look into its addons folder yet. The README says which line to add to gameinfo.gi.");
+    println!("Installed as {}", install::install(tools, file)?.display());
+    if !install::is_searched(tools)? {
+        println!("The game does not look there yet. The README says which lines to add to gameinfo.gi.");
     }
     Ok(())
 }

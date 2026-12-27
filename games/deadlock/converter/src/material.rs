@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::Result;
 use image::RgbImage;
 use sona::Avatar;
-use sona::model::{Alpha, Image};
+use sona::model::{Alpha, Image, Shading};
 
 use crate::mesh::{Outfit, STATES};
 
@@ -34,7 +34,9 @@ pub fn write(avatar: &Avatar, outfit: &Outfit, folder: &Path, path: &str) -> Res
             let tint = |value: u8, factor: f32| (f32::from(value) * factor).clamp(0.0, 255.0) as u8;
             let [r, g, b, _] = material.color;
             let tinted = |pixel: [u8; 4]| [tint(pixel[0], r), tint(pixel[1], g), tint(pixel[2], b)];
-            save(format!("{index}_color.png"), picture(image(material.texture), tinted))
+            // Metal has no picture. What it mirrors is up to the game.
+            let texture = material.texture.filter(|_| material.shading != Shading::Metal);
+            save(format!("{index}_color.png"), picture(image(texture), tinted))
         };
 
         let mut vmat = Vmat::default();
@@ -42,7 +44,8 @@ pub fn write(avatar: &Avatar, outfit: &Outfit, folder: &Path, path: &str) -> Res
             vmat.set(flag, "1");
         }
         vmat.set("TextureColor1", &color(first)?);
-        vmat.set("TextureRoughness1", "[0.900000 0.900000 0.900000 0.000000]");
+        let roughness = if material.shading == Shading::Metal { 0.2 } else { 0.9 };
+        vmat.set("TextureRoughness1", &format!("[{roughness:.6} {roughness:.6} {roughness:.6} 0.000000]"));
         if material.normal_texture.is_some() {
             let normals = picture(image(material.normal_texture), |[x, y, z, _]| [x, y, z]);
             vmat.set("TextureNormal1", &save(format!("{i}_normal.png"), normals)?);

@@ -16,6 +16,7 @@ pub const GAME: Game = Game {
     updates: &["portal2_dlc2", "portal2_dlc1"],
     compilers: &[(APP, "bin/studiomdl.exe")],
     compiler_help: "It is free for owners of the game: in Steam, open Library, choose Tools in the list above your games, and install \"Portal 2 Authoring Tools - Beta\".",
+    compiler_app: Some(629),
     max_bones: 127,
     // The game loads its additions by number and has two of its own.
     shelf: "portal2_dlc3",

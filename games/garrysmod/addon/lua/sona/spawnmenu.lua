@@ -1,59 +1,55 @@
--- A tab in the spawn menu with a ragdoll, a friend and a foe for every avatar.
+-- A tab in the spawn menu with all avatars as ragdolls, as friends and as foes.
 
-local SIZE = 96
+local SIZE = 128
+local SHADE = Color( 0, 0, 0, 180 )
 
-local function spawn( avatar, kind )
-	surface.PlaySound( "ui/buttonclickrelease.wav" )
-	Sona.Convert( avatar.id, function( build )
-		net.Start( "sona_spawn" )
-		net.WriteString( kind )
-		net.WriteString( build.ticket )
-		net.WriteString( Sona.ToggleDigits( Sona.Builds[ build.id ], Sona.State.settings.toggles[ avatar.id ] ) )
-		net.SendToServer()
-	end )
+local function addIcon( container, avatar, kind )
+	local icon = Sona.AddIcon( container, avatar, SIZE )
+	icon.DoClick = function()
+		surface.PlaySound( "ui/buttonclickrelease.wav" )
+		Sona.Spawn( avatar.id, kind )
+	end
+	local name = vgui.Create( "DLabel", icon )
+	name:Dock( BOTTOM )
+	name:SetTall( 22 )
+	name:SetContentAlignment( 5 )
+	name:SetBright( true )
+	name:SetText( avatar.name )
+	name.Paint = function( _, w, h )
+		surface.SetDrawColor( SHADE )
+		surface.DrawRect( 0, 0, w, h )
+	end
+	container:Add( icon )
 end
 
-local function addAvatar( list, avatar )
-	local category = list:Add( "DCollapsibleCategory" )
-	category:Dock( TOP )
-	category:SetLabel( avatar.name )
-	local row = vgui.Create( "DIconLayout", category )
-	row:SetSpaceX( 4 )
-	row:SetBorder( 4 )
-	category:SetContents( row )
-	local kinds = { { "ragdoll", "icon16/user_gray.png" } }
-	if Sona.State.options.npcs then
-		table.insert( kinds, { "friend", "icon16/user_green.png" } )
-		table.insert( kinds, { "foe", "icon16/user_red.png" } )
-	end
-	for _, kind in ipairs( kinds ) do
-		local cell = row:Add( "Panel" )
-		cell:SetSize( SIZE, SIZE + 24 )
-		local icon = Sona.AddIcon( cell, avatar, SIZE )
-		icon.DoClick = function() spawn( avatar, kind[ 1 ] ) end
-		local label = vgui.Create( "DButton", cell )
-		label:SetPos( 0, SIZE )
-		label:SetSize( SIZE, 24 )
-		label:SetText( "#sona.spawn." .. kind[ 1 ] )
-		label:SetIcon( kind[ 2 ] )
-		label.DoClick = icon.DoClick
+local function fill( container, state )
+	container:Clear()
+	for _, kind in ipairs( state.options.npcs and { "ragdoll", "friend", "foe" } or { "ragdoll" } ) do
+		local header = vgui.Create( "ContentHeader", container )
+		header:SetText( language.GetPhrase( "sona.spawn." .. kind .. "s" ) )
+		container:Add( header )
+		for _, avatar in ipairs( state.avatars ) do
+			if not avatar.error then addIcon( container, avatar, kind ) end
+		end
 	end
 end
 
 spawnmenu.AddCreationTab( "Sona", function()
-	local list = vgui.Create( "DScrollPanel" )
+	local container = vgui.Create( "ContentContainer" )
+	container:SetTriggerSpawnlistChange( false )
+	container.IconList:SetReadOnly( true )
 	local seen
 	local function refresh()
 		local state = Sona.State
-		local now = util.TableToJSON( { state and state.avatars, state and state.options.npcs, Sona.Latest } )
+		if not state then return end
+		local statuses = {}
+		for i, avatar in ipairs( state.avatars ) do statuses[ i ] = Sona.Status( avatar ) end
+		local now = util.TableToJSON( { state.avatars, state.options.npcs, statuses, Sona.Latest } )
 		if now == seen then return end
 		seen = now
-		list:Clear()
-		for _, avatar in ipairs( state and state.avatars or {} ) do
-			if not avatar.error then addAvatar( list, avatar ) end
-		end
+		fill( container, state )
 	end
 	refresh()
-	hook.Add( "SonaChanged", list, refresh )
-	return list
+	hook.Add( "SonaChanged", container, refresh )
+	return container
 end, "icon16/user_orange.png", 60 )

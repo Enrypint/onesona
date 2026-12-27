@@ -23,6 +23,7 @@ Voices and names stay the character's. All of them can be installed side by side
 
 You need Valve's model compiler. The program uses the one of Garry's Mod if you have that game. Otherwise it is free: in Steam, open
 **Library**, choose **Tools** in the list above your games, and install **Source SDK Base 2013 Singleplayer**.
+Onesona has a button for it.
 
 ## Use
 

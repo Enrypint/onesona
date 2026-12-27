@@ -49,7 +49,7 @@ hook.Add( "HUDPaint", "Sona.Doll", function()
 	if not Sona.State or not ply.SonaShown or not drawHud:GetBool() then return end
 	local corner, percent = Sona.DollOptions()
 	if not corner or not ply:Alive() or ply:InVehicle() then return end
-	if ply:ShouldDrawLocalPlayer() or GetViewEntity() ~= ply or IsValid( g_SpawnMenu ) and g_SpawnMenu:IsVisible() then return end
+	if Sona.InThirdPerson() or ply:ShouldDrawLocalPlayer() or GetViewEntity() ~= ply or IsValid( g_SpawnMenu ) and g_SpawnMenu:IsVisible() then return end
 
 	local size, isRight = math.Round( ScrH() * percent / 100 ), corner == "topRight" or corner == "bottomRight"
 	local y = 0

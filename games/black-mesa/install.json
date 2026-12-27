@@ -6,11 +6,7 @@
   "builds": true,
   "made": ["bms/custom/sona_*.vpk"],
   "open": {
-    "en": "Build an avatar under Avatars. You see its hands on the weapons.",
-    "ru": "Соберите аватара в разделе «Аватары». Вы увидите его руки на оружии."
-  },
-  "note": {
-    "en": "The game never shows Gordon himself.",
-    "ru": "Самого Гордона игра не показывает."
+    "en": "The avatar’s hands hold the weapons. The game never shows Gordon’s body.",
+    "ru": "Руки аватара держат оружие. Тело Гордона игра не показывает."
   }
 }

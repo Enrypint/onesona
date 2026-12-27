@@ -36,14 +36,16 @@ pub fn describe(avatar: &Avatar, body: &Body, has_hands: bool, has_npcs: bool) -
             "shapes": Value::Object(shapes.collect()),
         })
     };
-    let toggles = manifest
-        .toggles
-        .iter()
-        .zip(&avatar.toggles)
-        .map(|((name, toggle), change)| json!({ "name": name, "on": toggle.on, "look": look(change) }));
-    let reactions = manifest.reactions.values().zip(&avatar.reactions).map(|(reaction, change)| {
+    let toggles = manifest.toggles.iter().zip(&avatar.toggles).map(
+        |((name, toggle), change)| json!({ "name": name, "on": toggle.on, "group": toggle.look.group, "look": look(change) }),
+    );
+    // Nobody blinks while something else moves the eyelids.
+    let is_lid = avatar.model.lids();
+    let lids: Vec<&String> = body.shapes.iter().filter(|shape| is_lid[shape.source]).map(|shape| &shape.name).collect();
+    let reactions = manifest.reactions.iter().zip(&avatar.reactions).map(|((name, reaction), change)| {
         let sounds: Vec<String> = reaction.play.iter().map(|path| sound_name(path)).collect();
         json!({
+            "name": name,
             "on": reaction.on,
             "tier": reaction.tier,
             "seconds": reaction.seconds,
@@ -60,6 +62,7 @@ pub fn describe(avatar: &Avatar, body: &Body, has_hands: bool, has_npcs: bool) -
         "parts": switches.collect::<Vec<_>>(),
         "hidden": (0..avatar.optional.len()).filter(|&part| avatar.optional[part]).collect::<Vec<_>>(),
         "slots": slots,
+        "lids": lids,
         "toggles": toggles.collect::<Vec<_>>(),
         "reactions": reactions.collect::<Vec<_>>(),
     })

@@ -10,5 +10,6 @@ public final class Main {
 			// Listing the methods makes Java finish the class. ZombieBuddy overlooks classes that are only half loaded.
 			Class.forName(target, false, Main.class.getClassLoader()).getDeclaredMethods();
 		}
+		Sona.expose();
 	}
 }

@@ -1,7 +1,7 @@
 # Sona for Deadlock
 
-Take your own character and choose which hero to put it on. A small program builds one `.vpk` from your avatar and your copy of
-the game. The game loads it from its addons folder like any other skin. Nothing is injected into the game.
+Take your own characters and choose which heroes to put them on. A small program builds one `.vpk` for each hero from your avatar
+and your copy of the game. The game loads them like any other skin. Nothing is injected into the game.
 
 It has been played with Pip in the place of Haze. All other heroes are built the same way.
 
@@ -19,21 +19,30 @@ It has been played with Pip in the place of Haze. All other heroes are built the
 
 ## Before you start
 
+Onesona gets both of these before the first build. Without it, download and unpack them yourself:
+
 - [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat/releases), the command line version `cli-windows-x64`.
   It takes the hero out of your copy of the game.
-- [CSDK 13](https://deadlockmodding.pages.dev/modding-tools/csdk-13), about 5 GB. The community put it together, and it contains
-  Valve's compiler.
+- [CSDK 13](https://deadlockmodding.pages.dev/modding-tools/csdk-13), 1.7 GB, or 6 GB unpacked. The community put it together,
+  and it contains Valve's compiler.
 
 Sona contains nothing from either, and nothing from the game.
 
 ## Use
 
-In [Onesona](../../app), press **Install** for Deadlock once. Then open **Avatars**:
+In [Onesona](../../app), open **Games** and choose Deadlock. Then:
 
-1. The first time, name the folders of the two programs.
-2. Choose an avatar on the left, and its clothes on the right.
-3. Choose the hero under **Deadlock**.
-4. Press the button below. It builds for one to five minutes and puts the avatar into the game, which has to be closed for that.
+1. Pick a hero by the picture. Hold Ctrl, or tick the box in the corner, to pick several.
+2. Choose the avatar. Beside the heroes you see how it will look: with the clothes, the head and the physics that it has under
+   **Avatars**.
+3. Press **Add to the game**. A build takes from ten seconds to a few minutes. You can already pick the next heroes and another
+   avatar: builds wait in a queue. If the game is open, they go into it as soon as you close it.
+
+**Restore the character** takes an avatar out again, and the switch **Avatars in the game** hides all of them without deleting
+anything. When you edit an avatar, or an update of the game changes a hero, the page offers to build those again.
+
+The first time, the button downloads the two programs, 1.8 GB. You can stop and go on later. Onesona keeps only what a build needs,
+about 2 GB, and removing Sona from Deadlock deletes it. If you have them already, press **Choose the folder**.
 
 In Russian, the heroes have the names of the Russian game.
 
@@ -48,29 +57,36 @@ sona-deadlock install robin_rem_dir.vpk
 The folders are remembered, so name them once. `--toggles "Red jacket,Goggles"` switches exactly these on; without it the
 avatar decides.
 
-Installing copies the file to the first free number in `Deadlock/game/citadel/addons` while the game is closed. Your older build
-for the same hero is replaced, other mods never are. If another mod is for the same hero, you are told so: the lowest number wins,
-so keep only one of them.
+Avatars have a folder of their own, `Deadlock/game/citadel/onesona`. The game searches it first, so an avatar wins over every skin of
+its hero in `addons`, and the skin is back when you take the avatar out. Files of other mods are never touched.
 
-The game reads that folder only if `game/citadel/gameinfo.gi` has this line in `SearchPaths`, above `Game citadel`. Onesona adds it:
+The game reads that folder only if `game/citadel/gameinfo.gi` has these lines at the top of `SearchPaths`. Onesona adds them with the
+first avatar, and leaves out the last two if they are there:
 
 ```
-Game citadel/addons
+Game citadel/onesona
+Mod citadel
+Write citadel
 ```
 
-Updates of the game remove the line. Onesona says so, and **Repair** brings it back. Some updates make models look wrong. Then build
-again.
+Without the last two, the game would take the first folder for its own and save files there. Updates of the game remove the lines, and
+Onesona brings them back when you open it, unless you told it not to update automatically. Then press **Repair**. If `gameinfo.gi` is
+damaged, Onesona lets Steam check the game's files.
+
+Onesona knows its own files by their content. If one lies among other mods, even with another name, the page lists it and can delete
+it.
 
 Skins are common in Deadlock and Valve has not said that they are allowed. You use them at your own risk.
 
 ## Heroes
 
-Every hero has a small file in `heroes`. Bones, meshes, hitboxes and everything else come from the hero's model.
+Every hero has a small file in `heroes`. Bones, meshes, hitboxes and everything else come from the hero's model. Who can be played,
+and which model and picture a hero has, comes from the game itself: heroes that are new in an update appear without a file here.
 
 | Key | Meaning |
 |---|---|
 | `name`, `code` | The public name, and the name in the game's files |
-| `portrait`, `model` | The game's picture of the hero, and its model |
+| `portrait`, `model` | The game's picture of the hero, and its model, for when the game cannot be asked |
 | `keep` | Meshes to leave alone although they hang on the body, such as a gun on the hip |
 | `hide` | Meshes to remove although they do not, such as a jacket |
 | `faces` | Which shape of the avatar stands for a mesh with another face, such as closed eyes |
@@ -85,6 +101,8 @@ Mo & Krill, Rat King and Baba are missing, because their bodies are not human en
 | `mesh.rs` | Asks the engine what the avatar looks like in every state and writes that into a copy of the hero's mesh file |
 | `material.rs` | Writes materials whose texture and visibility follow the hero's health |
 | `patch.rs` | Puts meshes, bones and physics into the hero's model file and leaves the rest byte for byte |
+| `hero.rs` | Asks the game for its heroes, and knows which of their bones and meshes are the body |
+| `install.rs`, `archive.rs` | Put finished files into the game and recognise them there |
 | `tools.rs` | Runs Source 2 Viewer and the compiler |
 | `kv3.rs`, `dmx.rs` | Valve's file formats |
 

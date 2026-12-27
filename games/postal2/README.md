@@ -24,7 +24,8 @@ Start with **New Game > Workshop > Mods**, add **Sona avatars** to the list on t
 modified game, so achievements are off.
 
 - **F7** opens the menu: avatars with a preview, toggles, the doll, height, voice, and both keys.
-- **B** shows the toggles in a circle. Hold it, move the mouse to one and let go.
+- **B** shows the toggles in a circle. Hold it, move the mouse to one and let go. A click switches it and keeps the circle open for
+  more, and a short press of B keeps it open without holding. **Reactions** plays what your avatar does when it is hit or dies.
 - **The doll** in a corner of the screen is your avatar doing what you do. The menu moves it, resizes it or turns it off.
 
 The avatar you picked in other games and its toggles are the first choice here too. Texture size also comes from there, when an
@@ -53,15 +54,16 @@ avatar is converted.
 cargo build --release -p sona-postal2
 ```
 
-`Sona.u` needs the game's own compiler, `UCC.exe`. Older copies of the game have it in `System`. For the others it comes with
-**POSTed**, the free editor in the Tools section of Steam; name its folder instead of the game's then.
+`Sona.u` is here ready-made, because it needs the game's own compiler, `UCC.exe`, which GitHub cannot have. After a change of a script,
+compile it again. Older copies of the game have `UCC.exe` in `System`. For the others it comes with **POSTed**, the free editor in
+the Tools section of Steam; name its folder instead of the game's then.
 
 ```
 powershell -ExecutionPolicy Bypass -File build.ps1 -Game "C:\...\POSTAL2Complete"
 ```
 
-The script compiles in a folder for temporary files, shows the errors or the finished `Sona.u`, and asks before it copies
-anything into the game.
+The script compiles in a folder for temporary files, shows the errors or puts the new `Sona.u` here, and asks before it copies
+anything into the game. `Sona.u` contains the text of its scripts, and `cargo test -p sona-postal2` compares them with these.
 
 To try it at once: `Postal2.exe TestMap?Mutator=Sona.SonaMod`.
 

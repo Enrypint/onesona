@@ -136,16 +136,18 @@ impl Cutter<'_> {
         let arms = [below(HumanBone::LeftUpperArm), below(HumanBone::RightUpperArm)];
         let inside = |bones: &[bool], vertex: u32| bones[heaviest(model, vertex)];
         let regions: &[Region] = match cut {
-            Cut::Body => &[Region::Body, Region::Head, Region::LeftArm, Region::RightArm],
-            Cut::Head => &[Region::Head],
-            Cut::Arms => &[Region::Body, Region::LeftArm, Region::RightArm],
+            Cut::Body => &[Region::Body, Region::Head, Region::LeftArm, Region::RightArm, Region::Collar, Region::Muzzle],
+            Cut::Head => &[Region::Head, Region::Muzzle],
+            Cut::Arms => &[Region::Body, Region::LeftArm, Region::RightArm, Region::Collar],
             Cut::Leg => &[Region::Body],
         };
         let wanted = |region: Region, triangle: &[u32; 3]| match (cut, region) {
             // The body keeps the rim of the neck, so that no gap opens when the head turns.
-            (Cut::Body, Region::Head) => triangle.iter().any(|&vertex| !inside(&head, vertex)),
+            (Cut::Body, Region::Head | Region::Muzzle) => triangle.iter().any(|&vertex| !inside(&head, vertex)),
             // The arms keep the rim of the shoulders, which some weapons bring into view.
-            (Cut::Arms, Region::Body) => triangle.iter().any(|&vertex| arms.iter().any(|arm| inside(arm, vertex))),
+            (Cut::Arms, Region::Body | Region::Collar) => {
+                triangle.iter().any(|&vertex| arms.iter().any(|arm| inside(arm, vertex)))
+            }
             (Cut::Leg, _) => triangle.iter().all(|&vertex| inside(&leg, vertex)),
             _ => true,
         };
@@ -174,10 +176,9 @@ impl Cutter<'_> {
         for vertex in vertices.iter().map(|&vertex| &model.vertices[vertex as usize]) {
             (0..4).filter(|&k| vertex.weights[k] > 0.0).for_each(|k| used[vertex.joints[k] as usize] = true);
         }
-        let joints = model
-            .springs
-            .iter()
-            .flat_map(|spring| spring.joints.iter().map(|joint| (joint.bone, 1.0 / spring.joints.len() as f32)));
+        let joints =
+            model.springs.iter().flat_map(|spring| spring.joints.iter().map(|joint| (joint, 1.0 / spring.joints.len() as f32)));
+        let joints = joints.filter(|(joint, _)| joint.tail != Vec3::ZERO).map(|(joint, share)| (joint.bone, share));
         let swinging: BTreeMap<usize, f32> = joints.filter(|(bone, _)| used[*bone]).take(MAX_SPRING_BONES).collect();
         let axes = to_mesh.to_scale_rotation_translation().1;
         let mut out: Vec<usize> = Vec::new();

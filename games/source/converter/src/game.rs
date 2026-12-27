@@ -27,6 +27,8 @@ pub struct Game {
     pub compilers: &'static [(u32, &'static str)],
     /// How to get one that is missing.
     pub compiler_help: &'static str,
+    /// The number in Steam of the free program that brings one, if it is not a part of the game.
+    pub compiler_app: Option<u32>,
     pub max_bones: usize,
     /// The folder for finished archives.
     pub shelf: &'static str,

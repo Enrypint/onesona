@@ -23,33 +23,35 @@ Java mods run with all the rights you have on your computer. The Indie Stone doe
 ## Use
 
 - Put `.sona` files or avatar folders into the avatars folder. The Sona tab says where it is while the folder is empty.
-- Open the character window and its **Sona** tab to choose an avatar and change everything else.
-- Press **K** for a wheel with the avatar's toggles. The key can be changed in the options under Mods.
-- **Doll on the screen** shows your avatar from the front in a corner, doing what you do. It is off at first.
-- **Quality** is how often per second an avatar moves. Lower it if the game stutters.
+- Press **F7**, or **Change** next to the avatar on the **Info** page, to choose an avatar and its clothes. It is the **Sona** tab of
+  the character window.
+- Hold **K** for a wheel with the avatar's toggles and reactions. Clicks switch as many as you like, and a short press keeps it
+  open. Both keys can be changed in the options under Mods.
+- **Settings** in the tab has the size of your avatar, the sound, and a doll in a corner of the screen that does what you do.
+- **Avatars in the world** and **Avatars in windows** are how often per second avatars move there. Lower it if the game stutters.
 
 ## Multiplayer
 
 The server has to list Sona in `Mods=`. Otherwise its file check turns players away. The server itself runs no code of
 Sona and does not need ZombieBuddy.
 
-Players who enter the same relay address in the tab see each other's avatars. They recognise each other by Steam id, so
-this needs a server with Steam. [More about relays](../../docs/multiplayer.md).
+Players with Sona see each other's avatars. They recognise each other by Steam id, so this needs a server with Steam. [More
+about multiplayer](../../docs/multiplayer.md).
 
 ## Build
 
-You need JDK 25, Rust, your own copy of the game, and `ZombieBuddy.jar` 2.3.4.
+You need JDK 25 and Rust.
 
 ```sh
-./gradlew build -Pgame="<folder with projectzomboid.jar>" -PzombieBuddy="<path>/ZombieBuddy.jar"
+./gradlew build
 ```
 
-The finished mod is in `build/Sona`.
+The finished mod is in `build/Sona`. `src/stubs` names the few parts of the game and of ZombieBuddy that the mod uses, because neither
+may be passed on. If the mod needs another one, add it there as the game has it, which `javap -cp projectzomboid.jar` tells.
 
 ## Known limits
 
-- Corpses look like survivors. The game paints a corpse without saying whose it was.
-- Zombies, and the second to fourth player on a split screen, stay as they are.
+- Zombies that were not players, and the second to fourth player on a split screen, stay as they are.
 - Held items move to the avatar's hands but keep their size.
 - Mods that replace the game's view of the world, such as Project Viewpoint and pz3d, do not show avatars in it.
 - New versions of the game can break the mod. It then switches itself off and says so in the tab.

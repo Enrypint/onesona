@@ -23,7 +23,7 @@ The voice, the name and the pictures stay the survivor's.
 ## Before you start
 
 You need Valve's model compiler. It is free: in Steam, open **Library**, choose **Tools** in the list above your games, and install
-**Left 4 Dead 2 Authoring Tools**.
+**Left 4 Dead 2 Authoring Tools**. Onesona has a button for it.
 
 ## Use
 

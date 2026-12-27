@@ -16,6 +16,7 @@ pub const GAME: Game = Game {
     updates: &[],
     compilers: &[(APP, "bin/studiomdl.exe")],
     compiler_help: "It is free: in Steam, open Library, choose Tools in the list above your games, and install \"Left 4 Dead 2 Authoring Tools\".",
+    compiler_app: Some(563),
     // The compiler's message says 128, but it accepts one less.
     max_bones: 127,
     shelf: "left4dead2/addons",

@@ -62,6 +62,7 @@ public final class Library {
 	private final MethodHandle state = this.bind("state", ADDRESS);
 	private final MethodHandle set = this.bind("set", JAVA_BOOLEAN, ADDRESS);
 	private final MethodHandle toggle = this.bind("toggle", null, ADDRESS, JAVA_BOOLEAN);
+	private final MethodHandle play = this.bind("play", null, ADDRESS);
 	private final MethodHandle rig = this.bind("rig", JAVA_INT, ADDRESS, JAVA_FLOAT, JAVA_BOOLEAN, ADDRESS);
 	private final MethodHandle add = this.bind("add", JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS);
 	private final MethodHandle remove = this.bind("remove", null, JAVA_INT);
@@ -69,10 +70,20 @@ public final class Library {
 	private final MethodHandle write = this.bind("write", JAVA_BOOLEAN, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG);
 	private final MethodHandle model = this.bind("model", ADDRESS, JAVA_INT);
 	private final MethodHandle bone = this.bind("bone", JAVA_BOOLEAN, JAVA_INT, JAVA_INT, ADDRESS);
+	private final MethodHandle eyes = this.bind("eyes", JAVA_BOOLEAN, JAVA_INT, ADDRESS);
 	private final MethodHandle trigger = this.bind("trigger", null, JAVA_INT, JAVA_INT, JAVA_FLOAT);
-	private final MethodHandle tryOn = this.bind("try_on", null, JAVA_INT, JAVA_LONG);
-	private final MethodHandle wheel = this.bind("wheel", ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG);
-	private final MethodHandle wheelAt = this.bind("wheel_at", JAVA_INT, JAVA_INT, JAVA_FLOAT, JAVA_FLOAT);
+	private final MethodHandle stance = this.bind("stance", null, JAVA_INT, JAVA_FLOAT, JAVA_INT);
+	private final MethodHandle speak = this.bind("speak", null, JAVA_INT, JAVA_FLOAT);
+	private final MethodHandle wheelOpen = this.bind("wheel_open", JAVA_BOOLEAN);
+	private final MethodHandle wheelPoint = this.bind("wheel_point", JAVA_INT, JAVA_FLOAT, JAVA_FLOAT);
+	private final MethodHandle wheelView = this.bind("wheel_view", ADDRESS);
+	private final MethodHandle wheelPicture = this.bind("wheel_picture", ADDRESS, JAVA_INT);
+	private final MethodHandle wheelTryOn = this.bind("wheel_try_on", null, JAVA_INT);
+	private final MethodHandle wheelPress = this.bind("wheel_press", null);
+	private final MethodHandle wheelBack = this.bind("wheel_back", JAVA_BOOLEAN);
+	private final MethodHandle wheelTurn = this.bind("wheel_turn", null, JAVA_INT);
+	private final MethodHandle wheelRelease = this.bind("wheel_release", JAVA_BOOLEAN);
+	private final MethodHandle wheelClose = this.bind("wheel_close", null);
 	private final MethodHandle listen = this.bind("listen", null, ADDRESS);
 	private final MethodHandle join = this.bind("join", null, ADDRESS);
 	private final MethodHandle leave = this.bind("leave", null);
@@ -80,12 +91,15 @@ public final class Library {
 	/** What the game can report. The first four are events, the others last from 1 until 0. */
 	public enum Trigger { DAMAGED, DYING, ATTACKING, KILLING, DEAD, LOW_HEALTH, BURNING, SLEEPING }
 
+	/** What the bones do that the game leaves to the avatar. */
+	public enum Posture { UPRIGHT, AIRBORNE, ON_FOURS, SITTING }
+
 	public enum Alpha { OPAQUE, CUTOUT, BLENDED }
 
 	public enum Shading { LIT, TOON, UNLIT }
 
-	/** A posed character. The mod has to fetch the {@link Model} again when the number of `model` changes. */
-	public record Frame(long model, int vertexCount, int drawCount, MemorySegment memory) {
+	/** A posed character. The mod has to fetch the {@link Model} again when the number of `model` changes. `look` changes with the draws. */
+	public record Frame(long model, int vertexCount, int drawCount, int look, MemorySegment memory) {
 		/** Position, normal and texture coordinates of every vertex, 32 bytes each. */
 		public ByteBuffer vertices() {
 			return bytes(this.memory, 8, this.vertexCount * 32L);
@@ -167,6 +181,11 @@ public final class Library {
 		run(() -> { this.toggle.invokeExact(text(name), on); });
 	}
 
+	/** Plays a reaction as if its event had happened, or starts and ends its state. */
+	public void play(String name) {
+		run(() -> { this.play.invokeExact(text(name)); });
+	}
+
 	public int rig(Matrix3f axes, float metersPerUnit, boolean followJoints, Matrix4f[] rest) {
 		MemorySegment directions = Arena.ofAuto().allocate(36, 4);
 		axes.get(floats(directions));
@@ -184,7 +203,10 @@ public final class Library {
 		run(() -> { this.remove.invokeExact(character); });
 	}
 
-	/** Without a pose the avatar stands idle. Returns null when the character wears nothing that is ready. */
+	/**
+	 * Bones that are null move by themselves, as {@link #stance} says, and without a pose all of them do. Returns null when
+	 * the character wears nothing that is ready.
+	 */
 	public Frame pose(int character, Matrix4f[] pose, Matrix4f root, float seconds) {
 		if (pose != null) {
 			this.fill(pose);
@@ -193,7 +215,7 @@ public final class Library {
 		MemorySegment bones = pose == null ? MemorySegment.NULL : this.bones;
 		MemorySegment frame = call(() -> (MemorySegment) this.pose.invokeExact(character, bones, this.matrix, seconds)).reinterpret(40);
 		return frame.address() == 0
-				? null : new Frame(frame.get(JAVA_LONG, 0), frame.get(JAVA_INT, 24), frame.get(JAVA_INT, 28), frame);
+				? null : new Frame(frame.get(JAVA_LONG, 0), frame.get(JAVA_INT, 24), frame.get(JAVA_INT, 28), frame.get(JAVA_INT, 32), frame);
 	}
 
 	/** Writes the vertices of the last pose in the game's own layout, in white. */
@@ -225,23 +247,72 @@ public final class Library {
 		return known ? new Matrix4f(this.matrixFloats) : null;
 	}
 
+	/** The way from the head's joint to the eyes while the avatar looks ahead. Returns null when nobody can tell. */
+	public Vector3f eyes(int character) {
+		boolean known = call(() -> (boolean) this.eyes.invokeExact(character, this.matrix));
+		return known ? new Vector3f(this.matrixFloats) : null;
+	}
+
 	public void trigger(int character, Trigger trigger, float value) {
 		run(() -> { this.trigger.invokeExact(character, trigger.ordinal(), value); });
 	}
 
-	/** Dresses a preview with these toggles, one bit each, without saving them. */
-	public void tryOn(int character, long toggles) {
-		run(() -> { this.tryOn.invokeExact(character, toggles); });
+	/** `speed` is in metres per second along the ground. */
+	public void stance(int character, float speed, Posture posture) {
+		run(() -> { this.stance.invokeExact(character, speed, posture.ordinal()); });
 	}
 
-	/** Draws the ring of toggles as a white square of `size` pixels. `chosen` is -1 for none, `on` has one bit per toggle. */
-	public Image wheel(int size, int count, int chosen, long on) {
-		return image(call(() -> (MemorySegment) this.wheel.invokeExact(size, count, chosen, on)).reinterpret(16));
+	/** Opens the mouth, from 0 to 1, until the next call. */
+	public void speak(int character, float loudness) {
+		run(() -> { this.speak.invokeExact(character, loudness); });
 	}
 
-	/** The toggle at a point of the wheel, or -1. The point is measured from the middle, right and down, in halves of its size. */
-	public int wheelAt(int count, float x, float y) {
-		return call(() -> (int) this.wheelAt.invokeExact(count, x, y));
+	/** Returns false when the worn avatar has nothing to choose. */
+	public boolean openWheel() {
+		return call(() -> (boolean) this.wheelOpen.invokeExact());
+	}
+
+	/** The point is measured from the middle, right and down, in halves of the picture's size. The result changes with the wheel. */
+	public int pointAtWheel(float x, float y) {
+		return call(() -> (int) this.wheelPoint.invokeExact(x, y));
+	}
+
+	/** JSON, or `null` in it when the wheel is gone. */
+	public String wheelView() {
+		return call(() -> (MemorySegment) this.wheelView.invokeExact()).reinterpret(Long.MAX_VALUE).getString(0);
+	}
+
+	/** The ring as a white square of `size` pixels. Returns null when the wheel is gone. */
+	public Image wheelPicture(int size) {
+		MemorySegment picture = call(() -> (MemorySegment) this.wheelPicture.invokeExact(size)).reinterpret(16);
+		return picture.address() == 0 ? null : image(picture);
+	}
+
+	/** Dresses a character as the avatar would look after a click, without saving it. */
+	public void tryOnFromWheel(int character) {
+		run(() -> { this.wheelTryOn.invokeExact(character); });
+	}
+
+	public void pressWheel() {
+		run(() -> { this.wheelPress.invokeExact(); });
+	}
+
+	/** Returns false when there is no opened group to leave. */
+	public boolean backOnWheel() {
+		return call(() -> (boolean) this.wheelBack.invokeExact());
+	}
+
+	public void turnWheel(int pages) {
+		run(() -> { this.wheelTurn.invokeExact(pages); });
+	}
+
+	/** The player let go of the key. Returns whether the wheel stays open. */
+	public boolean releaseWheel() {
+		return call(() -> (boolean) this.wheelRelease.invokeExact());
+	}
+
+	public void closeWheel() {
+		run(() -> { this.wheelClose.invokeExact(); });
 	}
 
 	public void listen(Matrix4f camera) {

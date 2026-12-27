@@ -52,7 +52,15 @@ fn describe(model: &Model, material: &Material, folder: &str, decals: bool, text
     let is_lit = material.shading != Shading::Unlit;
     let mut text = format!("\"{}\"\n{{\n", if is_lit { "VertexLitGeneric" } else { "UnlitGeneric" });
     let mut set = |name: &str, value: &str| _ = writeln!(text, "\t\"${name}\" \"{value}\"");
-    set("basetexture", &texture("base", material.texture, material.color, material.alpha != Alpha::Opaque, 0));
+    if material.shading == Shading::Metal {
+        // Little light of its own, and what the map has around it.
+        let [r, g, b, a] = material.color;
+        set("basetexture", &texture("base", None, [r * 0.4, g * 0.4, b * 0.4, a], material.alpha != Alpha::Opaque, 0));
+        set("envmap", "env_cubemap");
+        set("envmaptint", &format!("[{r} {g} {b}]"));
+    } else {
+        set("basetexture", &texture("base", material.texture, material.color, material.alpha != Alpha::Opaque, 0));
+    }
     set("model", "1");
     if is_lit {
         set("halflambert", "1");

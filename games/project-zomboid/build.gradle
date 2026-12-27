@@ -2,13 +2,20 @@ plugins {
 	id 'java'
 }
 
-// Both files belong to others, so they are not in this repository. See README.md.
-def game = providers.gradleProperty('game')
-def zombieBuddy = providers.gradleProperty('zombieBuddy')
+repositories {
+	mavenCentral()
+}
+
+// What the mod uses of the game and of ZombieBuddy, as names without content. The real classes come from the player's copy.
+sourceSets { stubs }
 
 dependencies {
-	compileOnly files(game.map { "$it/projectzomboid.jar" }.orElse('set -Pgame to the folder with projectzomboid.jar'))
-	compileOnly files(zombieBuddy.orElse('set -PzombieBuddy to the path of ZombieBuddy.jar'))
+	// Open libraries that the game carries.
+	['org.joml:joml:1.10.8', 'org.json:json:20250517', 'org.lwjgl:lwjgl-opengl:3.4.1'].each {
+		stubsImplementation it
+		compileOnly it
+	}
+	compileOnly sourceSets.stubs.output
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)

@@ -30,6 +30,7 @@ pub const GAME: Game = Game {
         (GARRYS_MOD, "bin/studiomdl.exe"),
     ],
     compiler_help: "It is free: in Steam, open Library, choose Tools in the list above your games, and install \"Source SDK Base 2013 Singleplayer\". Garry's Mod has it, too.",
+    compiler_app: Some(SDK_SINGLEPLAYER),
     max_bones: 127,
     shelf: "hl2/custom",
     names: Names::Free,

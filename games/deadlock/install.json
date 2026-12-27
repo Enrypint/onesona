@@ -1,20 +1,18 @@
 {
   "name": "Deadlock",
   "steam": 1422450,
-  "has": ["game/citadel/gameinfo.gi"],
+  "has": ["game/citadel/pak01_dir.vpk"],
   "runs": ["deadlock.exe"],
   "builds": true,
+  "made": ["game/citadel/onesona"],
   "line": {
     "file": "game/citadel/gameinfo.gi",
-    "above": "Game citadel",
-    "text": "Game citadel/addons"
+    "first_in": "SearchPaths",
+    "text": "Game citadel/onesona",
+    "with": ["Mod citadel", "Write citadel"]
   },
   "open": {
-    "en": "Build an avatar for a hero under Avatars, then play that hero.",
-    "ru": "Соберите аватара для героя в разделе «Аватары» и играйте этим героем."
-  },
-  "note": {
-    "en": "Only you see the avatar. Updates of the game take the mod out; then repair it here.",
-    "ru": "Аватара видите только вы. Обновления игры отключают мод, тогда почините его здесь."
+    "en": "Only you see the avatars. If they are gone after an update of the game, open Onesona.",
+    "ru": "Аватары видите только вы. Если они пропали после обновления игры, откройте Onesona."
   }
 }
