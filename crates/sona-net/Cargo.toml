@@ -7,7 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 
 [features]
-server = ["dep:axum", "dep:cap", "dep:clap", "dep:futures-util", "dep:glam", "dep:tempfile", "dep:tokio", "dep:tower-http"]
+server = [
+    "dep:axum", "dep:cap", "dep:clap", "dep:futures-util", "dep:glam", "dep:lzma-rust2", "dep:tempfile", "dep:tokio",
+    "dep:tower-http",
+]
 
 [[bin]]
 name = "sona-relay"
@@ -26,6 +29,7 @@ clap = { version = "4.6.10", features = ["derive"], optional = true }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"], optional = true }
 getrandom = "0.4.4"
 glam = { version = "0.34.4", optional = true }
+lzma-rust2 = { version = "0.16.5", default-features = false, features = ["std"], optional = true }
 serde_json = "1.0.157"
 sona = { path = "../sona" }
 tempfile = { version = "3.27.0", optional = true }
@@ -33,3 +37,6 @@ tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "pro
 tower-http = { version = "0.7.1", features = ["cors", "fs"], optional = true }
 tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+lzma-rust2 = { version = "0.16.5", default-features = false, features = ["encoder", "std"] }

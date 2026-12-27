@@ -8,3 +8,5 @@ obj/
 run/
 logs/
 downloads/
+/relay/
+/relay.secret

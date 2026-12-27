@@ -29,12 +29,18 @@ struct Options {
     /// Folder for everything the relay keeps
     #[arg(long, default_value = "relay", global = true)]
     folder: PathBuf,
+    /// File with the secret that hides whose the player ids in the folder are; made the first time [default: <folder>.secret]
+    #[arg(long, global = true)]
+    secret: Option<PathBuf>,
     /// Address and port to listen on
     #[arg(long, default_value = "127.0.0.1:7660")]
     listen: SocketAddr,
     /// Gigabytes of avatars to keep; those that nobody has worn for longest go first
     #[arg(long, default_value_t = 10)]
     budget: u64,
+    /// How many uploaded avatars to check at the same time; each check takes up to 512 MB of memory
+    #[arg(long, default_value_t = 1)]
+    checks: usize,
     /// Where people can report an avatar, such as an e-mail address
     #[arg(long, default_value = "the person who runs it")]
     contact: String,
@@ -60,13 +66,15 @@ enum Command {
 
 fn main() -> io::Result<ExitCode> {
     let options = Options::parse();
+    // Beside the folder, so that a copy of the folder does not contain it.
+    let secret = options.secret.clone().unwrap_or_else(|| options.folder.with_added_extension("secret"));
     match options.command {
-        None => run(options)?,
+        None => run(options, secret)?,
         Some(Command::Block { avatar }) => {
             let hash = fs::read(&avatar).map_or(avatar, |file| blake3::hash(&file).to_string());
             Storage::open(&options.folder, 0)?.block(&hash)?;
         }
-        Some(Command::Release { game, player }) => Claims::open(&options.folder)?.release(&pseudonym(&game, &player))?,
+        Some(Command::Release { game, player }) => Claims::open(&options.folder, &secret)?.release(&pseudonym(&game, &player))?,
         Some(Command::Check { file }) => {
             MEMORY.set_limit(check::MEMORY).expect("little is in use yet");
             if let Err(reason) = check::check(&file) {
@@ -79,11 +87,11 @@ fn main() -> io::Result<ExitCode> {
 }
 
 #[tokio::main]
-async fn run(options: Options) -> io::Result<()> {
-    let Options { folder, budget, contact, .. } = options;
+async fn run(options: Options, secret: PathBuf) -> io::Result<()> {
+    let Options { folder, budget, contact, checks, .. } = options;
     let listener = TcpListener::bind(options.listen).await?;
     println!("listening on {}", listener.local_addr()?);
-    let settings =
-        Settings { folder, budget: budget << 30, contact, program: current_exe()?, tidy_every: Duration::from_secs(60) };
+    let (budget, program, tidy_every) = (budget << 30, current_exe()?, Duration::from_secs(60));
+    let settings = Settings { folder, secret, budget, contact, program, checks: checks.max(1), tidy_every };
     serve(listener, settings).await
 }

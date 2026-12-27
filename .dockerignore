@@ -1,3 +1,8 @@
 **/target
 **/build
 **/node_modules
+**/dist
+crates/sona-net/relay
+crates/sona-net/secret
+crates/sona-net/certificates
+crates/sona-net/.env

@@ -26,6 +26,8 @@ pub struct Presence {
     /// for one who is not.
     named: HashSet<[Key; 2]>,
     visits: u64,
+    /// Messages that went out so far.
+    pub sent: u64,
 }
 
 struct Player {
@@ -68,7 +70,7 @@ impl Presence {
             let farewell = CloseFrame { code: REPLACED, reason: "the same player connected again".into() };
             let _ = before.outbox.try_send(Message::Close(Some(farewell)));
             let number = before.visit;
-            self.leave(Visit { player, number });
+            self.leave(Visit { player, number }, true);
         }
         let (outbox, news) = mpsc::channel(BACKLOG);
         self.visits += 1;
@@ -78,9 +80,10 @@ impl Presence {
         Some((Visit { player, number }, news))
     }
 
-    pub fn leave(&mut self, visit: Visit) {
+    /// `lost` means that the connection broke off, so the player may be back in a moment.
+    pub fn leave(&mut self, visit: Visit, lost: bool) {
         if self.current(visit).is_some() {
-            self.watch(visit, HashSet::new());
+            self.name(visit, HashSet::new(), lost);
             self.players.remove(&visit.player);
         }
     }
@@ -108,21 +111,33 @@ impl Presence {
         self.players.values().filter_map(|player| player.package.clone()).collect()
     }
 
+    /// Tells a player that the relay does not have what they wear.
+    pub fn miss(&mut self, visit: Visit) {
+        if let Some(player) = self.current(visit).map(|me| me.id.clone()) {
+            self.send(&visit.player, &json(&FromRelay::Wears { player, outfit: Outfit::default() }));
+        }
+    }
+
     /// Takes a package off everyone.
     pub fn take_off(&mut self, package: &str) {
         let wearers = self.players.iter().filter(|(_, player)| player.package.as_deref() == Some(package));
         for visit in wearers.map(|(player, Player { visit, .. })| Visit { player: *player, number: *visit }).collect::<Vec<_>>() {
             self.wear(visit, Outfit::default());
+            self.miss(visit);
         }
     }
 
     /// Replaces the list of players that this one names. Where both name each other now, both get the other's outfit. Where they
     /// no longer do, the other one hears a farewell.
     pub fn watch(&mut self, visit: Visit, watched: HashSet<Key>) {
+        self.name(visit, watched, false);
+    }
+
+    fn name(&mut self, visit: Visit, watched: HashSet<Key>, lost: bool) {
         let Some(me) = self.current(visit) else { return };
         let player = visit.player;
         let before = mem::replace(&mut me.watched, watched.clone());
-        let (farewell, outfit) = (json(&FromRelay::Left { player: me.id.clone() }), me.outfit.clone());
+        let (farewell, outfit) = (json(&FromRelay::Left { player: me.id.clone(), lost }), me.outfit.clone());
         for old in before.difference(&watched) {
             self.named.remove(&[player, *old]);
             if self.named.contains(&[*old, player]) {
@@ -150,6 +165,7 @@ impl Presence {
     }
 
     fn send(&mut self, to: &Key, message: &Utf8Bytes) {
+        self.sent += 1;
         if let Some(player) = self.players.get_mut(to)
             && player.outbox.try_send(Message::Text(message.clone())).is_err()
         {
@@ -204,7 +220,7 @@ mod tests {
     }
 
     fn left(player: &str) -> FromRelay {
-        FromRelay::Left { player: player.into() }
+        FromRelay::Left { player: player.into(), lost: false }
     }
 
     #[test]
@@ -219,7 +235,7 @@ mod tests {
         ann.wears(&mut presence);
         spy.names(&mut presence, &[]);
         spy.names(&mut presence, &["ann"]);
-        presence.leave(ann.visit);
+        presence.leave(ann.visit, false);
         assert_eq!(spy.heard(), []);
     }
 
@@ -258,7 +274,7 @@ mod tests {
             presence.react(ann.visit, Trigger::Dying, 1.0);
             robin.heard()
         };
-        let gone = farewell(|ann, presence| presence.leave(ann.visit));
+        let gone = farewell(|ann, presence| presence.leave(ann.visit, false));
         assert_eq!(gone, [wears("ann"), left("ann")]);
         assert_eq!(gone, farewell(|ann, presence| ann.names(presence, &["wren"])));
     }
@@ -278,15 +294,15 @@ mod tests {
         let old = std::mem::replace(&mut ann, Guest::enter(&mut presence, "ann"));
         old.names(&mut presence, &["robin"]);
         old.wears(&mut presence);
-        presence.leave(old.visit);
-        assert_eq!(robin.heard(), [left("ann")]);
+        presence.leave(old.visit, false);
+        assert_eq!(robin.heard(), [FromRelay::Left { player: "ann".into(), lost: true }]);
         ann.names(&mut presence, &["robin"]);
         assert_eq!((ann.heard(), robin.heard()), (vec![wears("robin")], vec![]));
         ann.wears(&mut presence);
         assert_eq!(robin.heard(), [wears("ann")]);
         assert_eq!(presence.named.len(), 2);
-        presence.leave(ann.visit);
-        presence.leave(robin.visit);
+        presence.leave(ann.visit, false);
+        presence.leave(robin.visit, false);
         assert!(presence.named.is_empty() && presence.players.is_empty());
     }
 }

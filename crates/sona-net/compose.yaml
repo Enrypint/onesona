@@ -8,6 +8,7 @@ services:
     command: --budget ${BUDGET:-10} --contact ${CONTACT:?set CONTACT in .env}
     volumes:
       - ./relay:/relay
+      - ./secret:/secret
     ulimits:
       # One for every player and every transfer.
       nofile: 65536
@@ -16,12 +17,13 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  # Docker makes the folder for root. The relay has a user of its own, which must be able to write there.
+  # Docker makes the folders for root. The relay has a user of its own, which must be able to write there.
   folder:
     image: caddy:2
-    command: chown -R 65532:65532 /relay
+    command: sh -c "chown -R 65532:65532 /relay /secret && chmod 700 /secret"
     volumes:
       - ./relay:/relay
+      - ./secret:/secret
 
   caddy:
     image: caddy:2
