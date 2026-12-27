@@ -26,13 +26,13 @@ const alternates = (pages) =>
   Object.entries(pages).map(([language, path]) => `<link rel="alternate" hreflang="${language === 'default' ? 'x-default' : language}" href="https://onesona.app${path}">\n`).join('');
 
 const brand = (language) => `<a class="name" href="${home[language]}"><picture><source srcset="/images/logo-light.svg" media="(prefers-color-scheme: light)"><img src="/images/logo.svg" alt="Onesona" width="172" height="63"></picture></a>`;
-function links(language, pages) {
+/** The main page has a button for Discord. */
+function links(language, pages, kind) {
   const { docs, games, other: [code, name] } = words[language];
   return `<nav>
 <a href="${home[language]}#games">${games}</a>
 <a href="${shelves[language]}">${docs}</a>
-<a href="${DISCORD}">Discord</a>
-<a href="${GITHUB}">GitHub</a>
+${kind === 'home' ? '' : `<a href="${DISCORD}">Discord</a>\n`}<a href="${GITHUB}">GitHub</a>
 <a href="${pages[code]}" hreflang="${code}" lang="${code}">${name}</a>
 </nav>`;
 }
@@ -49,7 +49,7 @@ function page(language, title, main, { pages = home, translated = true, kind = '
 <link rel="stylesheet" href="/style.css">
 ${translated ? alternates(pages) : ''}</head>
 <body${kind && ` class="${kind}"`}>
-${kind === 'home' ? '' : `<header>\n${brand(language)}\n${links(language, pages)}\n</header>\n`}${main}
+${kind === 'home' ? '' : `<header>\n${brand(language)}\n${links(language, pages, kind)}\n</header>\n`}${main}
 </body>
 </html>
 `;
@@ -262,7 +262,7 @@ rmSync(`${root}site/dist`, { recursive: true, force: true });
 for (const language of ['en', 'ru']) {
   const { privacy, docs } = words[language];
   const file = (pages) => `${pages[language].slice(1)}index.html`;
-  const values = { github: GITHUB, brand: brand(language), links: links(language, home), count: games.length, more: games.length - 2, seen: gameList(groups.seen), alone: gameList(groups.alone), stage: stage(language), rusk: switches(language, 'rusk'), pip: switches(language, 'pip') };
+  const values = { github: GITHUB, discord: DISCORD, brand: brand(language), links: links(language, home, 'home'), count: games.length, more: games.length - 2, seen: gameList(groups.seen), alone: gameList(groups.alone), stage: stage(language), rusk: switches(language, 'rusk'), pip: switches(language, 'pip') };
   const main = read(`site/pages/${language}.html`).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? missing(name));
   write(file(home), page(language, 'Onesona', `${main}${footer(language)}`, { kind: 'home' }));
   write(file(policies), page(language, `${privacy} · Onesona`, `${policy(language)}${footer(language)}`, { pages: policies }));
