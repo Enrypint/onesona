@@ -2,7 +2,7 @@
   "id": "dev.sona.pip",
   "name": "Pip",
   "version": "1.0.0",
-  "authors": ["Onesona contributors"],
+  "authors": ["Onesona"],
   "license": "CC0-1.0",
   "model": "pip.vrm",
   "props": {

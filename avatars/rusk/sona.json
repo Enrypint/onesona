@@ -15,11 +15,11 @@
     "Smile": { "shapes": { "smile": 1 } }
   },
   "reactions": {
-    "Ouch": { "on": "damaged", "tier": "small", "seconds": 0.4, "play": ["sounds/ouch-1.ogg", "sounds/ouch-2.ogg"], "shapes": { "blink": 0.7, "aa": 0.4 } },
+    "Ouch": { "on": "damaged", "tier": "small", "seconds": 0.4, "play": ["sounds/ouch-1.ogg", "sounds/ouch-2.ogg", "sounds/ouch-3.ogg", "sounds/ouch-4.ogg", "sounds/ouch-5.ogg", "sounds/ouch-6.ogg", "sounds/ouch-7.ogg", "sounds/ouch-8.ogg", "sounds/ouch-9.ogg", "sounds/ouch-10.ogg"], "shapes": { "blink": 0.7, "aa": 0.4 } },
     "Big ouch": { "on": "damaged", "tier": "big", "seconds": 0.8, "play": ["sounds/ouch-big.ogg"], "shapes": { "surprised": 0.7, "aa": 0.8 } },
     "Faint": { "on": "dying", "seconds": 1.2, "play": ["sounds/faint.ogg"], "shapes": { "blink": 1, "aa": 0.4 } },
     "Dead": { "on": "dead", "show": ["DeadEyes"], "hide": ["Eyes"], "shapes": { "aa": 0.25 } },
-    "Attack": { "on": "attacking", "seconds": 0.4, "play": ["sounds/attack.ogg"], "shapes": { "angry": 1 } },
+    "Attack": { "on": "attacking", "seconds": 0.4, "shapes": { "angry": 1 } },
     "Victory": { "on": "killing", "seconds": 1.6, "play": ["sounds/victory.ogg"], "shapes": { "happy": 1 } },
     "Weak": { "on": "lowHealth", "shapes": { "blink": 0.45 } },
     "On fire": { "on": "burning", "shapes": { "surprised": 1, "aa": 0.5 } },
