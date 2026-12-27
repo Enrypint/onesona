@@ -14,3 +14,4 @@ path = "src/main.rs"
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 sona = { path = "../sona" }
+sona-convert = { path = "../sona-convert" }
