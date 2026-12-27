@@ -201,6 +201,7 @@ dd {
 .home .top {
   --part: 1vw; /* a hundredth of the width */
   --high: clamp(124px, 8.6 * var(--part), 200px);
+  --low: clamp(56px, 4.2 * var(--part), 96px);
   margin-top: 0;
 }
 
@@ -237,7 +238,9 @@ dd {
 }
 
 .base {
-  --lean: calc(var(--high) * 0.1215);
+  --slant: 0.1215;
+  --lean: calc(var(--high) * var(--slant));
+  --line: calc(72.08 * var(--part));
   --gap: calc(0.25 * var(--part));
   position: relative;
   width: calc(100 * var(--part));
@@ -302,54 +305,48 @@ dd {
   text-decoration: underline;
 }
 
-/* The way to the program, and right below it the one to other players. */
-.base .doors {
-  flex-direction: column;
-  align-items: stretch;
-  gap: calc(2 * var(--gap));
-  padding: 0;
-  background: none;
-}
-
-.doors a {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 0.6em;
-  padding-left: calc(var(--lean) + 1.7 * var(--part));
-  font-size: clamp(16px, 1.25 * var(--part), 24px);
+.base .get {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: clamp(18px, 1.75 * var(--part), 28px);
   font-weight: 700;
   line-height: 1.15;
   text-decoration: none;
 }
 
-.doors .get {
-  flex-grow: 1.6;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: clamp(18px, 1.75 * var(--part), 28px);
-}
-
-/* Discord's own blue */
-.doors .chat {
+/* Right below the button above it, between the edge of the window and the same slanted line, which begins at --line in the row above. In
+   Discord's own blue. */
+.base .chat {
+  --deep: calc(var(--slant) * (var(--high) + 2 * var(--gap) + var(--low)));
+  top: calc(var(--high) + 2 * var(--gap));
+  left: calc(var(--line) - var(--deep));
+  bottom: auto;
+  gap: 0.6em;
+  width: calc(100 * var(--part) - var(--line) + var(--deep));
+  height: var(--low);
+  padding: 0 0 0 calc(var(--deep) + 1.7 * var(--part));
   background: #5865f2;
   color: #fff;
+  font-size: clamp(17px, 1.35 * var(--part), 24px);
+  font-weight: 700;
+  text-decoration: none;
+  clip-path: polygon(calc(var(--slant) * var(--low) + var(--gap)) 0, 100% 0, 100% 100%, var(--gap) 100%);
 }
 
-.doors .chat:hover {
+.base .chat:hover {
   background: #4752c4;
 }
 
-.doors img {
+.base .chat img {
   width: 1.5em;
   height: 1.5em;
 }
 
-.doors a:focus-visible {
+.base > a:focus-visible {
   outline-offset: -8px;
 }
 
-.doors .get:hover {
+.base .get:hover {
   background: light-dark(#f2c400, #ffdf5c);
 }
 
@@ -418,7 +415,7 @@ dd {
 .view picture img {
   display: block;
   width: 100%;
-  height: clamp(38.5 * var(--part), 100svh - var(--high) - 0.5 * var(--part), 48 * var(--part));
+  height: clamp(38.5 * var(--part), 100svh - var(--high) - var(--low) - 1.5 * var(--part), 48 * var(--part));
   object-fit: cover;
   object-position: bottom;
 }
@@ -988,17 +985,19 @@ td:not(:last-child) code {
   }
 
   .home .top {
-    --high: 124px;
+    --high: 76px;
+    --low: 50px;
   }
 
   .base {
-    --lean: calc(var(--high) * 0.1036);
+    --slant: 0.1036;
+    --line: 43.9vw;
     height: auto;
-    padding-top: calc(var(--high) + 24px);
+    padding-top: calc(var(--high) + var(--low) + 26px);
   }
 
-  .base > :nth-child(odd):not(nav),
-  .base > .doors {
+  .base > :nth-child(1),
+  .base > .get {
     bottom: auto;
     height: var(--high);
   }
@@ -1008,7 +1007,7 @@ td:not(:last-child) code {
     padding-left: 24px;
   }
 
-  .base > .doors {
+  .base > .get {
     left: calc(43.9vw - var(--lean));
     width: calc(56.1vw + var(--lean));
   }
