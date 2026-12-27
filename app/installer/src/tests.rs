@@ -456,6 +456,12 @@ fn undoes_later_when_a_file_is_open() {
 #[test]
 #[cfg(windows)]
 fn opens_a_protected_folder_and_protects_it_again() {
+    // Whoever may restore files, such as the administrator that runs the tests on GitHub, gets past every protection.
+    let whoami = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32/whoami.exe");
+    let rights = std::process::Command::new(whoami).arg("/priv").output().unwrap().stdout;
+    if String::from_utf8_lossy(&rights).contains("SeRestorePrivilege") {
+        return;
+    }
     let stand = Stand::new();
     let folder = stand.at("games/Bonk");
     let icacls = |options: &[&str]| {
