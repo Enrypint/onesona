@@ -16,12 +16,14 @@ pub struct Outfit {
     pub package: Option<String>,
     pub toggles: Vec<bool>,
     pub scale: f32,
+    /// What the player is right now, such as asleep or on fire. Whoever meets them later sees that too.
+    pub states: Vec<Trigger>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FromPlayer {
-    /// Always the first message. Player names are hashed together with the game, so the relay learns neither.
+    /// Always the first message. Player names are hashed together with the game.
     Join {
         player: String,
     },
@@ -31,6 +33,7 @@ pub enum FromPlayer {
         players: Vec<String>,
     },
     Wear(Outfit),
+    /// Something that is over at once, such as a hit. What lasts belongs to the outfit.
     React {
         trigger: Trigger,
         value: f32,
@@ -40,7 +43,8 @@ pub enum FromPlayer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FromRelay {
-    /// Sent when such a player changes, and once when both name each other.
+    /// Sent when such a player changes, and once when both name each other. Under the player's own name it says that the relay
+    /// does not have the package they wear.
     Wears {
         player: String,
         outfit: Outfit,
@@ -52,5 +56,7 @@ pub enum FromRelay {
     },
     Left {
         player: String,
+        /// Their connection broke off, so they may be back in a moment.
+        lost: bool,
     },
 }

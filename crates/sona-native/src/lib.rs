@@ -12,6 +12,7 @@ mod audio;
 mod host;
 mod layout;
 pub mod library;
+mod microphone;
 pub mod settings;
 mod view;
 mod wheel;
@@ -22,8 +23,9 @@ use std::path::PathBuf;
 use std::ptr::null;
 use std::sync::{Mutex, PoisonError};
 
-use glam::{Mat3, Mat4};
-use sona::{Basis, HUMAN_BONES, HumanBone, Rig, Stance, Trigger};
+use glam::{Mat3, Mat4, Vec3};
+use sona::instance::Mood;
+use sona::{Basis, HUMAN_BONES, HumanBone, Posture, Rig, Stance, Trigger};
 
 pub use host::default_home;
 use host::{Host, Wearer};
@@ -61,8 +63,10 @@ pub extern "C" fn sona_tick() -> u32 {
     with(0, Host::tick)
 }
 
-/// JSON with the avatars, the settings, the worn avatar with its toggles, and the network status. Null before
-/// [`sona_start`] and after [`sona_stop`].
+/// JSON with the avatars, the settings, the worn avatar with its toggles, the network status, and in `audience` who sees the
+/// avatar: `everybody`, `friends`, `nobody`, or `private` for one that stays on this computer. `wheel` has everything that
+/// [`sona_wheel_open`] offers, for games with a menu of their own for that. `deaf` means that the player wants the microphone to
+/// move the mouth, but there is none. Null before [`sona_start`] and after [`sona_stop`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sona_state() -> *const c_char {
     with(null(), |host| host.state().as_ptr())
@@ -82,10 +86,11 @@ pub unsafe extern "C" fn sona_toggle(name: *const c_char, on: bool) {
     with((), |host| host.set_toggle(&name, on));
 }
 
-/// Dresses one character with these toggles, one bit each, until the settings change. For previews: nothing is saved or sent.
+/// Plays a reaction of the worn avatar as if its event had happened, or starts and ends its state. Others see it, too.
 #[unsafe(no_mangle)]
-pub extern "C" fn sona_try_on(character: u32, on: u64) {
-    with((), |host| host.try_on(character, on));
+pub unsafe extern "C" fn sona_play(name: *const c_char) {
+    let name = unsafe { text(name) };
+    with((), |host| host.play_by_name(&name));
 }
 
 /// Describes a skeleton of the game and returns its id.
@@ -99,7 +104,7 @@ pub unsafe extern "C" fn sona_rig(axes: *const f32, meters_per_unit: f32, follow
     let axes = Mat3::from_cols_array(unsafe { &*axes.cast() });
     let rest = unsafe { matrices(rest) }.map(|bone| bone.is_finite().then_some(bone));
     let mut rig = Rig::new(Basis { axes, meters_per_unit }, &rest);
-    rig.follow_joints = follow_joints;
+    (rig.follow_joints, rig.own_hands) = (follow_joints, follow_joints);
     with(u32::MAX, |host| host.add_rig(rig))
 }
 
@@ -125,8 +130,8 @@ pub extern "C" fn sona_remove(character: u32) {
 
 /// Poses a character and returns what to draw, or null when the game should draw its own character.
 ///
-/// `pose` has one matrix per [`HumanBone`], relative to the character's feet; with null the avatar moves by itself, as
-/// [`sona_stance`] says. `root` places the character in the world.
+/// `pose` has one matrix per [`HumanBone`], relative to the character's feet. A bone with NaN moves by itself, as [`sona_stance`]
+/// says, and with null all of them do. `root` places the character in the world.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sona_pose(character: u32, pose: *const f32, root: *const f32, dt: f32) -> *const Frame {
     let pose = (!pose.is_null()).then(|| unsafe { matrices(pose) });
@@ -163,11 +168,43 @@ pub unsafe extern "C" fn sona_bone(character: u32, bone: u32, matrix: *mut f32) 
     place.is_some()
 }
 
-/// Says what a character does while [`sona_pose`] gets no pose: it stands, walks or runs at `speed` metres per second, or
-/// falls. For characters whose skeleton is too unlike a human's to copy.
+/// Writes for each of `count` vertices how much of it hangs on some bones, from 0 to 255. `bones` has a 1 for each of them, counted
+/// as in [`HumanBone`], and the bit 63 stands for a tail. For a flat game, which shows its characters as pictures of limbs. It stays
+/// the same until `model` in [`Frame`] changes. Returns false when the avatar has another number of vertices.
 #[unsafe(no_mangle)]
-pub extern "C" fn sona_stance(character: u32, speed: f32, airborne: bool) {
-    with((), |host| host.set_stance(character, Stance { speed, airborne }));
+pub unsafe extern "C" fn sona_shares(character: u32, bones: u64, out: *mut u8, count: usize) -> bool {
+    let out = unsafe { std::slice::from_raw_parts_mut(out, count) };
+    with(false, |host| host.shares(character, bones, out))
+}
+
+/// Writes the way from the joint of the head to the eyes while the avatar looks ahead, as three numbers. A camera in first person
+/// belongs there.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sona_eyes(character: u32, way: *mut f32) -> bool {
+    let eyes = with(None, |host| host.eyes(character));
+    if let Some(eyes) = eyes {
+        unsafe { *way.cast() = eyes.to_array() };
+    }
+    eyes.is_some()
+}
+
+/// The same for the place from where the avatar sees its own muzzle, which the entries of `Frame::draws` with 64 in `views` show. The
+/// fourth number is how far the tip of it is below the horizon there, in radians. Returns false for a flat face.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sona_muzzle(character: u32, sight: *mut f32) -> bool {
+    let muzzle = with(None, |host| host.muzzle(character));
+    if let Some((eyes, dip)) = muzzle {
+        unsafe { *sight.cast() = eyes.extend(dip).to_array() };
+    }
+    muzzle.is_some()
+}
+
+/// Says what a character does with the bones that [`sona_pose`] leaves to it: it stands, walks or runs at `speed` metres per
+/// second. `posture` follows the order of [`Posture`]. For characters whose skeleton is too unlike a human's to copy.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_stance(character: u32, speed: f32, posture: u32) {
+    let posture = Posture::ALL.get(posture as usize).copied().unwrap_or_default();
+    with((), |host| host.set_stance(character, Stance { speed, posture }));
 }
 
 /// Opens the mouth of a character as wide as they speak loud, from 0 to 1, until the next call. The relay does not carry this:
@@ -175,6 +212,33 @@ pub extern "C" fn sona_stance(character: u32, speed: f32, airborne: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn sona_speak(character: u32, loudness: f32) {
     with((), |host| host.set_speech(character, loudness));
+}
+
+/// Says what the face of a character shows in the order of [`Mood`], for as long as neither the player nor a reaction chose another
+/// face. The relay does not carry this.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_feel(character: u32, mood: u32) {
+    let mood = Mood::ALL.get(mood as usize).copied().unwrap_or_default();
+    with((), |host| host.set_mood(character, mood));
+}
+
+/// Lets a character hold a pose for a picture, such as somebody who sits by a fire, instead of the one of [`sona_pose`]. `pose` is JSON
+/// as [`sona::strike::Strike`] describes it, and hands and feet find their places with any proportions. The ground is at 0. Null ends
+/// the pose. Returns false for a description that makes no sense.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sona_strike(character: u32, pose: *const c_char) -> bool {
+    let strike = if pose.is_null() { None } else { Some(serde_json::from_str(&unsafe { text(pose) })) };
+    let Ok(strike) = strike.transpose() else { return false };
+    with((), |host| host.set_strike(character, strike));
+    true
+}
+
+/// Says where a tail goes where it begins and where it ends, as two directions of three numbers each in the character's space. For
+/// somebody who sits for a picture. With null it goes where it does at rest.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sona_tail(character: u32, ways: *const f32) {
+    let ways = (!ways.is_null()).then(|| unsafe { *ways.cast::<[Vec3; 2]>() });
+    with((), |host| host.set_tail(character, ways));
 }
 
 /// Finds the [`HumanBone`] that a bone of the game stands for by its name. Returns its index, or -1.
@@ -192,23 +256,75 @@ pub extern "C" fn sona_trigger(character: u32, trigger: u32, value: f32) {
     }
 }
 
-/// Draws the wheel of toggles as a square, white picture of `size` pixels: one arc per toggle, clockwise from the top. An arc is
-/// solid when its bit in `on` is set and a thin line otherwise; the `chosen` one (-1 for none) stands out. The mod dims the game,
-/// puts an avatar inside the ring, which ends at 0.6 of half the size, and the names outside, at 0.8. Draw it again only when
-/// something changes.
+/// Opens the wheel, on which the player switches toggles and plays reactions. Returns false if the avatar has none.
+///
+/// The key opens it. While it is open, call [`sona_wheel_point`] every frame, [`sona_wheel_press`] for a click,
+/// [`sona_wheel_back`] for a right click, [`sona_wheel_turn`] for the mouse wheel, and [`sona_wheel_release`] when the player lets
+/// go of the key. The mod dims the game, puts an avatar into the ring, which ends at 0.6 of half the size of the picture, and the
+/// names outside, at 0.8.
 #[unsafe(no_mangle)]
-pub extern "C" fn sona_wheel(size: u32, count: u32, chosen: i32, on: u64) -> *const Image {
-    with(null(), |host| host.draw_wheel(size, count, u32::try_from(chosen).ok(), on))
+pub extern "C" fn sona_wheel_open() -> bool {
+    with(false, Host::open_wheel)
 }
 
-/// The toggle of the wheel at a point, or -1 in the middle, where letting go changes nothing. The point is measured from the
-/// middle, right and down, in halves of the picture's size.
+/// Says where the player points, measured from the middle, right and down, in halves of the picture's size. The result changes
+/// when [`sona_wheel_view`] and [`sona_wheel_picture`] have news.
 #[unsafe(no_mangle)]
-pub extern "C" fn sona_wheel_at(count: u32, x: f32, y: f32) -> i32 {
-    wheel::toggle_at(count, x, y).map_or(-1, |toggle| toggle as i32)
+pub extern "C" fn sona_wheel_point(x: f32, y: f32) -> u32 {
+    with(0, |host| host.point_at_wheel(x, y))
 }
 
-/// Tells where the camera is, for the direction and volume of sounds.
+/// JSON with the `places` on the ring, clockwise from the top, the `chosen` one or -1, and its `effect`: `on`, `off`, `play`,
+/// `open`, `back`, `more` or `none`. The `kind` of a place is `toggle`, `reaction`, `group`, `reactions`, `back` or `more`, and the
+/// last three have no name of their own. `title` is the opened group. While `held` and not `acted`, letting go does the same as a
+/// click.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_view() -> *const c_char {
+    with(null(), |host| host.wheel_view().as_ptr())
+}
+
+/// The ring as a square, white picture of `size` pixels: one arc per place, solid when it is on and a thin line otherwise. The
+/// chosen one stands out.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_picture(size: u32) -> *const Image {
+    with(null(), |host| host.draw_wheel(size).map_or(null(), |image| image))
+}
+
+/// Dresses a character as the avatar would look after a click, and after one as it looks now, until the player points at something
+/// else. For the avatar in the ring: nothing is saved or sent.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_try_on(character: u32) {
+    with((), |host| host.try_on(character));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_press() {
+    with((), Host::press_wheel);
+}
+
+/// Leaves an opened group. Returns false when there is none, and the wheel may close.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_back() -> bool {
+    with(false, Host::back_on_wheel)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_turn(pages: i32) {
+    with((), |host| host.turn_wheel(pages));
+}
+
+/// The player let go of the key. Returns whether the wheel stays open, as it does after a short press. The key closes it then.
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_release() -> bool {
+    with(false, Host::release_wheel)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sona_wheel_close() {
+    with((), Host::close_wheel);
+}
+
+/// Tells where the camera is, for the direction and volume of sounds, and for what metal mirrors.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sona_listen(camera: *const f32) {
     let camera = unsafe { matrix(camera) };

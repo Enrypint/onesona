@@ -1,6 +1,6 @@
 [package]
 name = "sona-wasm"
-description = "The engine for the browser, used by Sona Studio"
+description = "The engine for the pages of the desktop program"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

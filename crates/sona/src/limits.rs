@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use std::io::Cursor;
 
 use gltf::{Accessor, Document, Semantic, image::Source};
-use image::ImageReader;
+use image::{ImageFormat, ImageReader};
 
-use crate::model::{Model, Spring};
+use crate::model::{Image, Model, Spring};
 use crate::{Error, Result};
 
 /// Games name the toggles that are on with one bit each.
@@ -21,6 +21,8 @@ pub const UNPACKED: u64 = 256 << 20;
 pub const MANIFEST: usize = 1 << 20;
 /// Bytes of one sound. A megabyte of the smallest kind still lasts minutes.
 pub const SOUND: usize = 1 << 20;
+/// Shapes that the looks of all groups put back, together. Beyond that, looks mix.
+pub const PUT_BACK: usize = 1_000_000;
 /// Seconds after which a game ends a sound.
 pub const SOUND_SECONDS: f64 = 10.0;
 /// Metres from the origin. Models in centimetres pass as well.
@@ -41,10 +43,10 @@ const TRIANGLES: Limit = Limit { what: "triangles", most: 2_000_000, text: "2 mi
 const BONES: Limit = Limit { what: "bones", most: 10_000, text: "10,000" };
 const PARTS: Limit = Limit { what: "parts with a material", most: 5_000, text: "5,000" };
 /// Counted apart from their size, because a game needs time for every single one.
-const MATERIALS: Limit = Limit { what: "materials", most: 1_000, text: "1,000" };
+pub const MATERIALS: Limit = Limit { what: "materials", most: 1_000, text: "1,000" };
 const TEXTURES: Limit = Limit { what: "textures", most: 1_000, text: "1,000" };
 /// These take 2 GB in the memory of a game.
-const PIXELS: Limit = Limit {
+pub const PIXELS: Limit = Limit {
     what: "large textures",
     most: 128 * (USUAL_TEXTURE * USUAL_TEXTURE) as usize,
     text: "128 of 2048 x 2048 pixels, and smaller ones count less",
@@ -125,17 +127,32 @@ pub fn check_claims(document: &Document, blob: &[u8]) -> Result<()> {
     let mut pixels = PIXELS.quota();
     for image in document.images() {
         let Source::View { view, .. } = image.source() else { continue };
-        let file = Cursor::new(slice(blob, &view).unwrap_or_default());
         // One that cannot be read is an error only if something uses it.
-        let size = ImageReader::new(file).with_guessed_format()?.into_dimensions();
-        let Ok((width, height)) = size else { continue };
-        if width.max(height) > TEXTURE_SIDE {
-            return Err(Error::Model("a texture is too large, the limit is 8192 x 8192 pixels"));
-        }
+        let picture = slice(blob, &view).and_then(|bytes| picture(bytes).ok());
+        let Some((width, height)) = picture.and_then(|picture| picture.into_dimensions().ok()) else { continue };
+        check_side(width, height)?;
         let scale = (USUAL_TEXTURE as f32 / width.max(height) as f32).min(1.0);
         pixels.take((width as f32 * scale * height as f32 * scale) as usize)?;
     }
     Ok(())
+}
+
+/// Checks the size of a picture before it is read.
+pub fn check_picture(bytes: &[u8]) -> Result<()> {
+    let (width, height) = picture(bytes)?.into_dimensions()?;
+    check_side(width, height)
+}
+
+fn check_side(width: u32, height: u32) -> Result<()> {
+    match width.max(height) {
+        0..=TEXTURE_SIDE => Ok(()),
+        _ => Err(Error::Model("a texture is too large, the limit is 8192 x 8192 pixels")),
+    }
+}
+
+/// Pixels of an image, for [`PIXELS`].
+pub fn pixels(image: &Image) -> usize {
+    (image.width.min(USUAL_TEXTURE) * image.height.min(USUAL_TEXTURE)) as usize
 }
 
 /// Checks an avatar that grew by its props.
@@ -146,9 +163,7 @@ pub fn check_model(model: &Model) -> Result<()> {
     MATERIALS.check(model.materials.len())?;
     TEXTURES.check(model.images.len())?;
     MOVED.check(model.shapes.iter().map(|shape| shape.deltas.len()).sum())?;
-    PIXELS.check(
-        model.images.iter().map(|image| (image.width.min(USUAL_TEXTURE) * image.height.min(USUAL_TEXTURE)) as usize).sum(),
-    )?;
+    PIXELS.check(model.images.iter().map(pixels).sum())?;
     check_numbers(model)
 }
 
@@ -173,7 +188,26 @@ pub fn spring_work(spring: &Spring) -> usize {
     spring.joints.len().saturating_mul(1 + spring.colliders.len())
 }
 
+/// Reads PNG and JPEG and nothing else, even in a program that knows more formats. All games take the same avatars.
+pub fn picture(bytes: &[u8]) -> Result<ImageReader<Cursor<&[u8]>>> {
+    match image::guess_format(bytes) {
+        Ok(format @ (ImageFormat::Png | ImageFormat::Jpeg)) => Ok(ImageReader::with_format(Cursor::new(bytes), format)),
+        _ => Err(Error::Model("textures must be PNG or JPEG")),
+    }
+}
+
 /// The bytes of a buffer view, unless it reaches outside of the file.
 pub fn slice<'a>(blob: &'a [u8], view: &gltf::buffer::View) -> Option<&'a [u8]> {
     blob.get(view.offset()..)?.get(..view.length())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::picture;
+
+    #[test]
+    fn textures_have_two_formats() {
+        assert!(picture(b"\x89PNG\r\n\x1a\n").is_ok() && picture(b"\xff\xd8\xff").is_ok());
+        assert!(picture(b"II*\0").is_err() && picture(b"RIFF\0\0\0\0WEBP").is_err() && picture(b"").is_err());
+    }
 }

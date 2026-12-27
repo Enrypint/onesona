@@ -141,6 +141,59 @@ fn small_files_cannot_claim_much() {
     assert!(play(&package(&crowded, triangle(|_| {}))).is_err());
 }
 
+/// Builds without optimisation need many times as long.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(debug_assertions) { 60 } else { 5 });
+
+#[test]
+fn physics_cannot_claim_much() {
+    // One bone after the other, as many as a model may have.
+    let bones = 9_000;
+    let model = triangle(|model| {
+        model["nodes"] = list(bones, |i| {
+            let children: Vec<usize> = if i + 1 < bones { vec![i + 1] } else { vec![] };
+            json!({ "name": format!("b{i}"), "mesh": 0, "children": children, "translation": [0, 0.01, 0] })
+        });
+        model["nodes"].as_array_mut().unwrap()[1..].iter_mut().for_each(|node| _ = node.as_object_mut().unwrap().remove("mesh"));
+    });
+    let names = |count: usize| (0..count).map(|i| format!("b{}", i % bones)).collect::<Vec<_>>();
+    let entries = |count: usize, item: &dyn Fn(usize) -> Value| -> Value {
+        (0..count).map(|i| (i.to_string(), item(i))).collect::<serde_json::Map<_, _>>().into()
+    };
+    let avatar = |physics: Value| {
+        let mut manifest = json!({ "id": "a", "name": "a", "model": "model.glb" });
+        manifest.as_object_mut().unwrap().extend(physics.as_object().unwrap().clone());
+        package(&manifest, model.clone())
+    };
+    let ball = json!({ "bone": "b0", "radius": 0.01 });
+    for (name, is_fine, physics) in [
+        ("a long tail", true, json!({ "springs": { "a": { "bone": "b1", "colliders": ["c"] } }, "colliders": { "c": ball } })),
+        ("one tail many times", false, json!({ "springs": entries(30_000, &|_| json!({ "bone": "b1" })) })),
+        ("a tail on every bone", true, json!({ "springs": entries(bones - 1, &|i| json!({ "bone": format!("b{}", i + 1) })) })),
+        ("a long list to leave out", true, json!({ "springs": { "a": { "bone": "b1", "skip": names(90_000) } } })),
+        (
+            "one collider many times",
+            false,
+            json!({ "springs": { "a": { "bone": "b1", "colliders": vec!["c"; 100_000] } }, "colliders": { "c": ball } }),
+        ),
+        ("a size of infinity", false, json!({ "springs": { "a": { "bone": "b1", "end": [1e39, 0, 0] } } })),
+        (
+            "numbers that turn around",
+            true,
+            json!({ "springs": { "a": { "bone": "b1", "stiffness": [1e38, -1e38], "drag": -5, "gravity": 1e38 } } }),
+        ),
+        (
+            "a limit that spins",
+            true,
+            json!({ "springs": { "a": { "bone": "b1", "limit": { "angle": [1e38, -5], "rotation": [[1e38, -1e38], 1e9, 0] } } } }),
+        ),
+    ] {
+        let start = Instant::now();
+        assert_eq!(play(&avatar(physics)).is_ok(), is_fine, "{name}");
+        assert!(start.elapsed() < PATIENCE, "{name} took {:?}", start.elapsed());
+        eprintln!("{name}: {:?}", start.elapsed());
+    }
+}
+
 #[test]
 fn the_limits_have_names_and_numbers() {
     let plain = json!({ "id": "a", "name": "a", "model": "model.glb" });

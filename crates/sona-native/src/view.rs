@@ -4,6 +4,7 @@ use std::ptr::null;
 
 use sona::Instance;
 use sona::instance::{Draw, Vertex};
+use sona::metal;
 use sona::model::{self, Alpha, Shading};
 
 /// One posed character.
@@ -59,13 +60,15 @@ pub struct ModelView {
     pub model: Model,
     _materials: Vec<Material>,
     _images: Vec<Image>,
+    _pixels: Vec<model::Image>,
 }
 
 impl ModelView {
     /// The view points into `model`, which has to outlive it.
     pub fn new(model: &model::Model) -> Self {
-        let materials: Vec<Material> = model.materials.iter().map(Material::from).collect();
-        let images: Vec<Image> = model.images.iter().map(Image::from).collect();
+        let (materials, pixels) = metal::drawn(model);
+        let materials: Vec<Material> = materials.iter().map(Material::from).collect();
+        let images: Vec<Image> = pixels.iter().map(Image::from).collect();
         Self {
             model: Model {
                 indices: model.indices.as_ptr(),
@@ -77,6 +80,7 @@ impl ModelView {
             },
             _materials: materials,
             _images: images,
+            _pixels: pixels,
         }
     }
 }
@@ -98,7 +102,7 @@ impl From<&model::Material> for Material {
             },
             double_sided: material.double_sided.into(),
             shading: match material.shading {
-                Shading::Lit => 0,
+                Shading::Lit | Shading::Metal => 0,
                 Shading::Toon => 1,
                 Shading::Unlit => 2,
             },

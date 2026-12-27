@@ -1,19 +1,23 @@
-//! The engine for the browser, used by Sona Studio.
+//! The engine for the pages of the desktop program.
 //!
 //! Structured data crosses as JSON. Geometry crosses as views into WebAssembly memory, valid until the next call.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::f32::consts::TAU;
 use std::sync::Arc;
 
-use glam::Mat4;
+use glam::{Mat4, Vec2, Vec3};
 use js_sys::{Float32Array, Uint8Array, Uint32Array};
 use serde_json::{Value, json};
+use sona::chain;
 use sona::check::{Problem, check};
 use sona::look::Change;
 use sona::manifest::{Look, diff, merge};
-use sona::model::{Alpha, Model, Part, Shading};
-use sona::{Avatar, Basis, HUMAN_BONES, HumanBone, Instance, Manifest, Rig, Stance, Trigger, import};
+use sona::metal;
+use sona::model::{Alpha, Collider, Image, Limit, Model, Part, Reach, Shading, Spring, Surface};
+use sona::paint::Wanted;
+use sona::{Avatar, Basis, HUMAN_BONES, HumanBone, Instance, Manifest, Posture, Rig, Stance, Trigger, import};
 use wasm_bindgen::prelude::*;
 
 type Result<T> = std::result::Result<T, JsError>;
@@ -46,7 +50,13 @@ pub fn human_bones() -> Vec<String> {
 pub struct Package {
     files: sona::Package,
     models: RefCell<HashMap<String, Model>>,
+    /// Pictures of materials by their paths, and those with other colours by what they were made of.
+    pictures: RefCell<HashMap<String, Image>>,
+    toned: RefCell<HashMap<(u64, [u32; 3]), Image>>,
 }
+
+/// While somebody pulls at a colour, there is a new picture in every moment. Only the last ones stay.
+const TONED: usize = 16;
 
 #[wasm_bindgen]
 impl Package {
@@ -72,18 +82,13 @@ impl Package {
     }
 
     pub fn write(&mut self, path: String, content: Vec<u8>) {
-        self.models.get_mut().remove(&path);
+        self.forget(&path);
         self.files.files.insert(path, content);
     }
 
     pub fn remove(&mut self, path: &str) {
-        self.models.get_mut().remove(path);
+        self.forget(path);
         self.files.files.remove(path);
-    }
-
-    /// A manifest filled with what the model at `path` says about itself.
-    pub fn describe(&self, path: &str) -> Result<String> {
-        Ok(serde_json::to_string(&import::describe(self.files.file(path)?)?)?)
     }
 
     /// Everything to fix in `manifest` before `game` can use it.
@@ -94,7 +99,32 @@ impl Package {
     }
 
     fn assemble(&self, manifest: &str) -> Result<(Avatar, Vec<Problem>)> {
-        Ok(Avatar::assemble(serde_json::from_str(manifest)?, &self.files, |path| self.model(path))?)
+        Ok(Avatar::assemble(
+            serde_json::from_str(manifest)?,
+            &self.files,
+            |path| self.model(path),
+            |wanted| self.picture(wanted),
+        )?)
+    }
+
+    fn picture(&self, wanted: Wanted) -> sona::Result<Image> {
+        match wanted {
+            Wanted::File(path) => {
+                if let Some(picture) = self.pictures.borrow().get(path) {
+                    return Ok(picture.clone());
+                }
+                let picture = import::picture(self.files.file(path)?, MAX_TEXTURE)?;
+                self.pictures.borrow_mut().insert(path.to_owned(), picture.clone());
+                Ok(picture)
+            }
+            Wanted::Toned(image, tone) => {
+                let mut toned = self.toned.borrow_mut();
+                if toned.len() >= TONED && !toned.contains_key(&(image.id, tone.key())) {
+                    toned.clear();
+                }
+                Ok(toned.entry((image.id, tone.key())).or_insert_with(|| tone.paint(image)).clone())
+            }
+        }
     }
 
     fn model(&self, path: &str) -> sona::Result<Model> {
@@ -107,6 +137,13 @@ impl Package {
     }
 }
 
+impl Package {
+    fn forget(&mut self, path: &str) {
+        self.models.get_mut().remove(path);
+        self.pictures.get_mut().remove(path);
+    }
+}
+
 /// A character wearing the avatar.
 #[wasm_bindgen]
 pub struct Preview {
@@ -115,11 +152,13 @@ pub struct Preview {
 
 #[wasm_bindgen]
 impl Preview {
-    /// `rest` has a matrix for every human bone of the skeleton that poses come from. NaN marks a missing bone.
+    /// `rest` has a matrix for every human bone of the skeleton that poses come from. NaN marks a missing bone. With
+    /// `follow_joints` the avatar takes the proportions of that skeleton.
     #[wasm_bindgen(constructor)]
-    pub fn new(package: &Package, manifest: &str, rest: &[f32]) -> Result<Self> {
+    pub fn new(package: &Package, manifest: &str, rest: &[f32], follow_joints: bool) -> Result<Self> {
         let rest = matrices(rest).map(|bone| bone.is_finite().then_some(bone));
-        let rig = Rig::new(Basis::ENGINE, &rest);
+        let mut rig = Rig::new(Basis::ENGINE, &rest);
+        rig.follow_joints = follow_joints;
         Ok(Self { instance: Instance::new(Arc::new(package.assemble(manifest)?.0), Arc::new(rig)) })
     }
 
@@ -139,10 +178,15 @@ impl Preview {
                 human[i] = Some(bone.name());
             }
         }
+        let mut moves = vec![false; model.bones.len()];
+        for vertex in &model.vertices {
+            (0..4).filter(|&k| vertex.weights[k] > 0.0).for_each(|k| moves[vertex.joints[k] as usize] = true);
+        }
         let parts = model.parts.iter().zip(&avatar.optional).map(|(part, optional)| {
             json!({ "name": part.name, "material": part.material, "triangles": part.range().len() / 3, "optional": optional })
         });
-        let materials = model.materials.iter().map(|material| {
+        let (drawn, images) = metal::drawn(model);
+        let materials = drawn.iter().zip(&model.materials).map(|(material, own)| {
             json!({
                 "name": material.name,
                 "color": material.color,
@@ -153,30 +197,78 @@ impl Preview {
                 "cutoff": if let Alpha::Mask { cutoff } = material.alpha { cutoff } else { 0.0 },
                 "blend": material.alpha == Alpha::Blend,
                 "doubleSided": material.double_sided,
-                "shading": match material.shading {
+                "shading": match own.shading {
                     Shading::Lit => "lit",
                     Shading::Toon => "toon",
                     Shading::Unlit => "unlit",
+                    Shading::Metal => "metal",
                 },
             })
         });
         json!({
             "parts": parts.collect::<Vec<Value>>(),
             "materials": materials.collect::<Vec<Value>>(),
-            "images": model.images.iter().map(|image| [image.width, image.height]).collect::<Vec<_>>(),
+            "images": images.iter().map(|image| [image.width as u64, image.height as u64, image.id]).collect::<Vec<_>>(),
             "shapes": model.shapes.iter().map(|shape| &shape.name).collect::<Vec<_>>(),
-            "bones": model.bones.iter().zip(human).map(|(bone, human)| {
-                json!({ "name": bone.name, "parent": bone.parent, "human": human })
+            "bones": model.bones.iter().zip(human).zip(moves).map(|((bone, human), moves)| {
+                json!({ "name": bone.name, "parent": bone.parent, "human": human, "moves": moves })
             }).collect::<Vec<Value>>(),
-            "springs": model.springs.iter().filter_map(|spring| Some(spring.joints.first()?.bone)).collect::<Vec<_>>(),
         })
         .to_string()
+    }
+
+    /// The chains that swing and everything that they can hit, for showing them. A chain without a name belongs to the model
+    /// itself. It comes with the settings that would make a named one of it.
+    pub fn physics(&self) -> String {
+        let avatar = self.instance.avatar();
+        let model = &avatar.model;
+        let named = |spring: &Spring| {
+            let first = spring.joints.first()?.bone;
+            Some(avatar.manifest.springs.iter().find(|(_, settings)| model.bone(&settings.bone) == Some(first))?.0)
+        };
+        let shape = |collider: Collider| {
+            let kind = match collider.surface {
+                Surface::Plane => "plane",
+                Surface::Inside => "inside",
+                Surface::Outside { .. } => "outside",
+            };
+            json!({ "bone": collider.bone, "from": collider.from.to_array(), "to": collider.to.to_array(), "radius": collider.radius, "kind": kind })
+        };
+        let springs = model.springs.iter().map(|spring| {
+            let name = named(spring);
+            let joints = spring.joints.iter().map(|joint| {
+                let bone = &model.bones[joint.bone];
+                json!({
+                    "bone": joint.bone,
+                    "tail": joint.tail.to_array(),
+                    "radius": joint.radius,
+                    "holder": bone.parent,
+                    "reach": joint.limit.map(|limit| outline(&limit, joint.tail.length(), bone.local.matrix())),
+                })
+            });
+            json!({
+                "name": name,
+                "settings": name.is_none().then(|| chain::settings(model, spring)),
+                "joints": joints.collect::<Vec<_>>(),
+                "colliders": spring.colliders.iter().copied().map(shape).collect::<Vec<_>>(),
+            })
+        });
+        let colliders = avatar.manifest.colliders.iter();
+        let colliders = colliders.filter_map(|(name, settings)| Some((name, shape(chain::collider(model, settings)?))));
+        json!({ "springs": springs.collect::<Vec<_>>(), "colliders": colliders.collect::<BTreeMap<_, _>>() }).to_string()
     }
 
     /// What the character does without a pose: stand, walk or run at `speed` metres per second, or fall.
     #[wasm_bindgen(js_name = setStance)]
     pub fn set_stance(&mut self, speed: f32, airborne: bool) {
-        self.instance.stance = Stance { speed, airborne };
+        self.instance.stance = Stance { speed, posture: if airborne { Posture::Airborne } else { Posture::Upright } };
+    }
+
+    /// What a player changes about the body: its size, that of its head, and how much ears, tails and cloth swing.
+    pub fn tune(&mut self, size: f32, head: f32, swing: f32) {
+        self.instance.scale = size;
+        self.instance.head = head;
+        self.instance.swing = swing;
     }
 
     /// Poses the character. An empty `pose` leaves it to its stance.
@@ -240,11 +332,18 @@ impl Preview {
 
     /// RGBA pixels of an image.
     pub fn image(&self, index: usize) -> Uint8Array {
-        // SAFETY: the caller copies the view before the next call.
-        unsafe { Uint8Array::view(&self.instance.avatar().model.images[index].pixels) }
+        let (_, images) = metal::drawn(&self.instance.avatar().model);
+        // SAFETY: the caller copies the view before the next call. The model keeps the pixels, or the picture of metal does.
+        unsafe { Uint8Array::view(&images[index].pixels) }
     }
 
-    /// Indices of the triangles that belong to a part, material, shape or bone.
+    /// Who looks at the character, looking along Z with Y up. Metal needs to know.
+    #[wasm_bindgen(js_name = lookFrom)]
+    pub fn look_from(&mut self, camera: &[f32]) {
+        self.instance.camera = Some(Mat4::from_cols_slice(camera));
+    }
+
+    /// Indices of the triangles that belong to a part, material, shape or bone, or to the chain that begins with a bone.
     pub fn triangles(&self, kind: &str, name: &str) -> Vec<u32> {
         let model = &self.instance.avatar().model;
         let whole = |wanted: &dyn Fn(&Part) -> bool| {
@@ -259,10 +358,19 @@ impl Preview {
                 deltas.for_each(|delta| touched[delta.vertex as usize] = true);
             }
             _ => {
-                let root = model.bone(name);
                 let mut carried = vec![false; model.bones.len()];
+                if kind == "chain" {
+                    let chain =
+                        model.springs.iter().find(|spring| spring.joints.first().map(|joint| joint.bone) == model.bone(name));
+                    let swinging = chain.iter().flat_map(|spring| &spring.joints).filter(|joint| joint.tail != Vec3::ZERO);
+                    swinging.for_each(|joint| carried[joint.bone] = true);
+                } else if let Some(root) = model.bone(name) {
+                    carried[root] = true;
+                }
+                let others: Vec<usize> = model.springs.iter().flat_map(|spring| &spring.joints).map(|joint| joint.bone).collect();
                 for (i, bone) in model.bones.iter().enumerate() {
-                    carried[i] = root == Some(i) || bone.parent.is_some_and(|parent| carried[parent]);
+                    let is_other = kind == "chain" && others.contains(&i);
+                    carried[i] |= !is_other && bone.parent.is_some_and(|parent| carried[parent]);
                 }
                 for (touched, vertex) in touched.iter_mut().zip(&model.vertices) {
                     *touched = (0..4).any(|k| vertex.weights[k] > 0.3 && carried[vertex.joints[k] as usize]);
@@ -275,6 +383,29 @@ impl Preview {
         });
         drawn.filter(|triangle| triangle.iter().any(|&i| touched[i as usize])).flatten().copied().collect()
     }
+}
+
+/// The edge of what a joint may point at, as a ring of points relative to the bone that it hangs on.
+fn outline(limit: &Limit, length: f32, place: Mat4) -> Vec<[f32; 3]> {
+    const POINTS: usize = 24;
+    let direction = |along: f32, across: f32| Vec3::new(across.sin(), across.cos() * along.cos(), across.cos() * along.sin());
+    let corners = |points: &[[f32; 2]]| -> Vec<Vec3> {
+        let sides = points.iter().zip(points.iter().cycle().skip(1));
+        let side = |(from, to): (&[f32; 2], &[f32; 2])| {
+            let [from, to] = [Vec2::from(*from), Vec2::from(*to)];
+            (0..POINTS / 4).map(move |i| from.lerp(to, i as f32 / (POINTS / 4) as f32)).map(|at| direction(at.x, at.y))
+        };
+        sides.flat_map(side).collect()
+    };
+    let ring: Vec<Vec3> = match limit.reach {
+        Reach::Cone(angle) => (0..POINTS)
+            .map(|i| i as f32 / POINTS as f32 * TAU)
+            .map(|turn| Vec3::new(turn.sin() * angle.sin(), angle.cos(), turn.cos() * angle.sin()))
+            .collect(),
+        Reach::Hinge(angle) => corners(&[[-angle, 0.0], [angle, 0.0]]),
+        Reach::Window([along, across]) => corners(&[[-along, -across], [along, -across], [along, across], [-along, across]]),
+    };
+    ring.into_iter().map(|direction| place.transform_point3(limit.axes * direction * length).to_array()).collect()
 }
 
 fn matrices(floats: &[f32]) -> [Mat4; HUMAN_BONES] {

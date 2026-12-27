@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 blake3 = "1.8.9"
+cpal = "0.18.2"
 dirs = "7.0.0"
 glam = "0.34.4"
 indexmap = { version = "2.15.0", features = ["serde"] }

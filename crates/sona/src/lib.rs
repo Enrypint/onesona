@@ -4,6 +4,7 @@
 //! and an [`Instance`] is one character in a scene wearing it.
 
 pub mod avatar;
+pub mod chain;
 pub mod check;
 mod gait;
 pub mod human;
@@ -12,14 +13,17 @@ pub mod instance;
 pub mod limits;
 pub mod look;
 pub mod manifest;
+pub mod metal;
 pub mod model;
 pub mod package;
+pub mod paint;
 pub mod pose;
 pub mod protocol;
 mod spring;
+pub mod strike;
 
 pub use avatar::Avatar;
-pub use gait::Stance;
+pub use gait::{Posture, Stance};
 pub use human::{HUMAN_BONES, HumanBone};
 pub use instance::Instance;
 pub use manifest::{Manifest, Trigger};

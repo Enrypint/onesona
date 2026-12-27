@@ -66,9 +66,10 @@ mod tests {
     }
 
     #[test]
-    fn plays_the_sounds_of_the_sample() {
-        let sounds = concat!(env!("CARGO_MANIFEST_DIR"), "/../../avatars/pip/sounds");
-        for file in std::fs::read_dir(sounds).unwrap().map(|file| file.unwrap().path()) {
+    fn plays_the_sounds_of_the_samples() {
+        let avatars = concat!(env!("CARGO_MANIFEST_DIR"), "/../../avatars");
+        let folders = ["pip", "rusk"].map(|avatar| std::fs::read_dir(format!("{avatars}/{avatar}/sounds")).unwrap());
+        for file in folders.into_iter().flatten().map(|file| file.unwrap().path()) {
             let sound = open(&std::fs::read(&file).unwrap().into()).unwrap_or_else(|| panic!("cannot open {}", file.display()));
             assert!(sound.duration().as_secs_f64() > 0.05);
         }

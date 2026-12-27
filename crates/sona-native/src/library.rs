@@ -11,6 +11,8 @@ use std::time::{Duration, SystemTime};
 use serde::Serialize;
 use sona::{Avatar, Error, Package, Result};
 
+use crate::settings::Settings;
+
 static LOADS: AtomicU64 = AtomicU64::new(1);
 
 pub const RESCAN: Duration = Duration::from_secs(1);
@@ -23,6 +25,9 @@ pub struct Entry {
     pub name: String,
     pub version: String,
     pub authors: Vec<String>,
+    /// The hash that [`Loaded`] will have. Known before the avatar is loaded, and missing when it cannot be used.
+    #[serde(skip)]
+    pub hash: Option<String>,
     /// Why the avatar cannot be used.
     pub error: Option<String>,
 }
@@ -91,7 +96,8 @@ impl Library {
                     }
                 }
                 Update::Loaded { key, result } => {
-                    self.known.insert(key, result);
+                    // It may be forgotten by now.
+                    self.known.entry(key).and_modify(|known| *known = result);
                 }
             }
         }
@@ -105,6 +111,11 @@ impl Library {
             self.known.insert(key.to_owned(), Lookup::Loading);
         }
         &self.known[key]
+    }
+
+    /// Frees an avatar's memory until somebody asks for it again.
+    pub fn forget(&mut self, key: &str) {
+        self.known.remove(key);
     }
 
     /// Stores a downloaded package and loads it.
@@ -194,13 +205,23 @@ impl Worker {
     }
 
     fn describe(&self, path: &Path) -> Entry {
-        match safely(|| read(path)?.manifest(&self.game)) {
-            Ok(manifest) => {
-                Entry { id: manifest.id, name: manifest.name, version: manifest.version, authors: manifest.authors, error: None }
-            }
+        let read = || {
+            let bytes = read(path)?;
+            Ok((Package::unzip(&bytes)?.manifest(&self.game)?, hash(&bytes)))
+        };
+        match safely(read) {
+            Ok((manifest, hash)) => Entry {
+                id: manifest.id,
+                name: manifest.name,
+                version: manifest.version,
+                authors: manifest.authors,
+                hash: Some(hash),
+                error: None,
+            },
             Err(error) => {
                 let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                Entry { id: name.clone(), name, version: String::new(), authors: Vec::new(), error: Some(error.to_string()) }
+                let (id, version, authors) = (name.clone(), String::new(), Vec::new());
+                Entry { id, name, version, authors, hash: None, error: Some(error.to_string()) }
             }
         }
     }
@@ -209,9 +230,8 @@ impl Worker {
         let own = self.found.iter().find(|(_, (_, entry))| entry.id == key).map(|(path, _)| path);
         let shared = self.shared_file(key);
         let bytes = match own {
-            Some(path) if path.is_dir() => read(path).and_then(|package| package.zip()),
-            Some(path) => std::fs::read(path).map_err(Into::into),
-            None if shared.is_file() => std::fs::read(&shared).map_err(Into::into),
+            Some(path) => read(path),
+            None if shared.is_file() => read(&shared),
             None => return Lookup::Missing,
         };
         bytes.and_then(|bytes| self.prepare(bytes)).map_or_else(|error| Lookup::Failed(error.to_string()), Lookup::Ready)
@@ -219,7 +239,7 @@ impl Worker {
 
     fn prepare(&self, bytes: Vec<u8>) -> Result<Arc<Loaded>> {
         let avatar = safely(|| Avatar::load(&Package::unzip(&bytes)?, &self.game, self.max_texture))?;
-        let hash = blake3::hash(&bytes).to_hex().to_string();
+        let hash = hash(&bytes);
         let number = LOADS.fetch_add(1, Ordering::Relaxed);
         Ok(Arc::new(Loaded { number, avatar: Arc::new(avatar), package: bytes.into(), hash }))
     }
@@ -243,8 +263,29 @@ fn safely<T>(load: impl FnOnce() -> Result<T>) -> Result<T> {
     catch_unwind(AssertUnwindSafe(load)).unwrap_or(Err(Error::Model("this avatar cannot be read")))
 }
 
-fn read(path: &Path) -> Result<Package> {
-    if path.is_dir() { Package::read_folder(path) } else { Package::unzip(&std::fs::read(path)?) }
+/// A package as other players get it. An author's folder becomes one.
+fn read(path: &Path) -> Result<Vec<u8>> {
+    if path.is_dir() { Package::read_folder(path)?.zip() } else { Ok(std::fs::read(path)?) }
+}
+
+/// Deletes one of the player's avatars from the relay in the background, if this computer has ever been there. `home` is Sona's
+/// folder.
+pub fn withdraw(home: &Path, avatar: &Path) -> std::io::Result<()> {
+    if !home.join("relay.key").is_file() {
+        return Ok(());
+    }
+    let bytes = read(avatar).map_err(std::io::Error::other)?;
+    let relay = Settings::load(&home.join("settings.json")).address().to_owned();
+    let secret = sona_net::secret(home);
+    std::thread::Builder::new().name("sona-withdrawal".into()).spawn(move || {
+        // Without an answer, the relay deletes it by itself after a week.
+        secret.map(|secret| sona_net::withdraw(&relay, &hash(&bytes), &secret))
+    })?;
+    Ok(())
+}
+
+fn hash(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
 }
 
 pub fn stamp(path: &Path) -> Option<Stamp> {

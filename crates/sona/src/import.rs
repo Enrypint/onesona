@@ -2,15 +2,18 @@
 
 use std::collections::HashMap;
 use std::f32::consts::PI;
+use std::io::Cursor;
 use std::ops::Range;
 use std::rc::Rc;
 
 use glam::{Mat4, Quat, Vec2, Vec3};
 use gltf::{Accessor, Document, Gltf, Primitive, Semantic, image::Source, mesh::Mode};
+use image::ImageReader;
 use image::imageops::FilterType;
 use serde_json::Value;
 
-use crate::human::HumanBone;
+use crate::chain::segments;
+use crate::human::{HumanBone, recognise};
 use crate::limits::{self, Quota};
 use crate::manifest::{Manifest, SpringSettings};
 use crate::model::*;
@@ -43,6 +46,22 @@ pub fn import(bytes: &[u8], max_texture: u32) -> Result<Model> {
     import.springs()?;
     limits::check_numbers(&import.model)?;
     Ok(import.model)
+}
+
+/// Reads a picture that lies beside the model, as an author gives it to a material.
+pub fn picture(bytes: &[u8], max_texture: u32) -> Result<Image> {
+    limits::check_picture(bytes)?;
+    decode(limits::picture(bytes)?, max_texture)
+}
+
+fn decode(mut picture: ImageReader<Cursor<&[u8]>>, max_texture: u32) -> Result<Image> {
+    picture.no_limits();
+    let mut decoded = picture.decode()?;
+    if decoded.width().max(decoded.height()) > max_texture {
+        decoded = decoded.resize(max_texture, max_texture, FilterType::Triangle);
+    }
+    let pixels = decoded.into_rgba8();
+    Ok(Image::new(pixels.width(), pixels.height(), pixels.into_raw()))
 }
 
 /// Fills a new manifest with what the model says about itself.
@@ -113,7 +132,9 @@ impl Import<'_> {
         // VRM 0.x avatars face -Z.
         let turn = if matches!(self.vrm, Vrm::V0(_)) { Quat::from_rotation_y(PI) } else { Quat::IDENTITY };
         let Some(scene) = self.document.default_scene().or_else(|| self.document.scenes().next()) else { return Ok(()) };
+        // The last one is taken first, so all lists are turned around to keep the order of the file.
         let mut pending: Vec<_> = scene.nodes().map(|node| (node, None)).collect();
+        pending.reverse();
         while let Some((node, parent)) = pending.pop() {
             let (position, rotation, scale) = node.transform().decomposed();
             let mut local = Transform { position: position.into(), rotation: Quat::from_array(rotation), scale: scale.into() };
@@ -127,7 +148,9 @@ impl Import<'_> {
                 return Err(Error::Model("a node of the model hangs on more than one other node"));
             }
             self.model.bones.push(Bone { name: node.name().unwrap_or_default().into(), parent, local, rest: Mat4::IDENTITY });
+            let first = pending.len();
             pending.extend(node.children().map(|child| (child, Some(bone))));
+            pending[first..].reverse();
         }
         self.model.update_rest();
         Ok(())
@@ -158,11 +181,8 @@ impl Import<'_> {
                 }
             }
             Vrm::None => {
-                for (i, bone) in self.model.bones.iter().enumerate() {
-                    if let Some(human) = HumanBone::guess(&bone.name) {
-                        self.model.human[human].get_or_insert(i);
-                    }
-                }
+                let bones: Vec<_> = self.model.bones.iter().map(|bone| (bone.name.as_str(), bone.parent)).collect();
+                self.model.human = recognise(&bones);
             }
         }
     }
@@ -177,6 +197,7 @@ impl Import<'_> {
             let emissive_texture = material.emissive_texture().map(|info| info.texture());
             let normal_texture = material.normal_texture().map(|info| info.texture());
             let [r, g, b, a] = color.base_color_factor();
+            let is_metal = color.metallic_factor() > 0.9 && color.roughness_factor() < 0.3 && texture.is_none();
             let imported = Material {
                 name: material.name().unwrap_or_default().into(),
                 color: [srgb(r), srgb(g), srgb(b), a],
@@ -193,6 +214,7 @@ impl Import<'_> {
                 shading: match (toon, material.unlit()) {
                     (true, _) => Shading::Toon,
                     (false, true) => Shading::Unlit,
+                    (false, false) if is_metal => Shading::Metal,
                     (false, false) => Shading::Lit,
                 },
             };
@@ -210,12 +232,8 @@ impl Import<'_> {
             return Err(Error::Model("textures must be embedded in the model file"));
         };
         let bytes = limits::slice(self.blob, &view).ok_or(Error::Model("a texture is cut off"))?;
-        let mut decoded = image::load_from_memory(bytes)?;
-        if decoded.width().max(decoded.height()) > self.max_texture {
-            decoded = decoded.resize(self.max_texture, self.max_texture, FilterType::Triangle);
-        }
-        let pixels = decoded.into_rgba8();
-        self.model.images.push(Image { width: pixels.width(), height: pixels.height(), pixels: pixels.into_raw().into() });
+        // Its size was checked before.
+        self.model.images.push(decode(limits::picture(bytes)?, self.max_texture)?);
         self.image_of.insert(source.index(), self.model.images.len() - 1);
         Ok(Some(self.model.images.len() - 1))
     }
@@ -450,7 +468,8 @@ impl Import<'_> {
                     let round = if shape["capsule"].is_object() { &shape["capsule"] } else { &shape["sphere"] };
                     let from = vec3(&round["offset"]);
                     let to = if round["tail"].is_array() { vec3(&round["tail"]) } else { from };
-                    Some(Collider { bone: bone(&collider["node"])?, from, to, radius: number(&round["radius"], 0.0) })
+                    let radius = number(&round["radius"], 0.0);
+                    Some(Collider { bone: bone(&collider["node"])?, from, to, radius, surface: BONE_ENDS })
                 })
                 .collect();
             for spring in list(&extension["springs"]) {
@@ -459,35 +478,33 @@ impl Import<'_> {
                 let joints = nodes.windows(2).map(|pair| {
                     let [(bone, joint), (next, _)] = [pair[0], pair[1]];
                     let gravity = if joint["gravityDir"].is_array() { vec3(&joint["gravityDir"]) } else { Vec3::NEG_Y };
-                    Joint {
-                        bone,
-                        tail: self.model.bones[bone]
-                            .rest
-                            .inverse()
-                            .transform_point3(self.model.bones[next].rest.w_axis.truncate()),
-                        stiffness: number(&joint["stiffness"], 1.0),
-                        drag: number(&joint["dragForce"], 0.5),
-                        gravity: gravity * number(&joint["gravityPower"], 0.0),
-                        radius: number(&joint["hitRadius"], 0.0),
-                    }
+                    let next = self.model.bones[next].rest.w_axis.truncate();
+                    let tail = self.model.bones[bone].rest.inverse().transform_point3(next);
+                    vrm_joint(
+                        &self.model,
+                        (bone, tail),
+                        [("stiffness", 1.0), ("dragForce", 0.5), ("hitRadius", 0.0)]
+                            .map(|(key, usual)| number(&joint[key], usual)),
+                        gravity * number(&joint["gravityPower"], 0.0),
+                    )
                 });
                 let groups = list(&spring["colliderGroups"]).iter().filter_map(Value::as_u64);
                 let members = groups.flat_map(|group| list(&extension["colliderGroups"][group as usize]["colliders"]));
                 add(Spring {
                     joints: joints.collect(),
                     colliders: members.filter_map(|i| *colliders.get(i.as_u64()? as usize)?).collect(),
+                    calm: 0.0,
+                    // Within its center, a spring does not notice how the center moves.
+                    follow: if spring["center"].is_u64() { 1.0 } else { 0.0 },
                 })?;
             }
         } else if let Vrm::V0(vrm) = self.vrm {
             let animation = &vrm["secondaryAnimation"];
             for group in list(&animation["boneGroups"]) {
-                let settings = SpringSettings {
-                    stiffness: number(&group["stiffiness"], 1.0), // spelled this way in the VRM 0.x format
-                    drag: number(&group["dragForce"], 0.4),
-                    gravity: number(&group["gravityPower"], 0.0),
-                    radius: number(&group["hitRadius"], 0.02),
-                    ..SpringSettings::default()
-                };
+                // One of them is spelled this way in the VRM 0.x format.
+                let numbers = [("stiffiness", 1.0), ("dragForce", 0.4), ("hitRadius", 0.02)];
+                let numbers = numbers.map(|(key, usual)| number(&group[key], usual));
+                let gravity = Vec3::NEG_Y * number(&group["gravityPower"], 0.0);
                 let groups = list(&group["colliderGroups"]).iter().filter_map(Value::as_u64);
                 let colliders: Vec<Collider> = groups
                     .map(|i| &animation["colliderGroups"][i as usize])
@@ -496,12 +513,16 @@ impl Import<'_> {
                         colliders.iter().map(move |collider| {
                             // Offsets are stored in Unity's left-handed space.
                             let offset = vec3(&collider["offset"]) * Vec3::new(1.0, 1.0, -1.0);
-                            Collider { bone, from: offset, to: offset, radius: number(&collider["radius"], 0.0) }
+                            let radius = number(&collider["radius"], 0.0);
+                            Collider { bone, from: offset, to: offset, radius, surface: BONE_ENDS }
                         })
                     })
                     .collect();
                 for root in list(&group["bones"]).iter().filter_map(bone) {
-                    add(Spring { joints: chain(&self.model, root, &settings), colliders: colliders.clone() })?;
+                    let segments = segments(&self.model, root, &SpringSettings::default(), &vec![false; self.model.bones.len()]);
+                    let joints =
+                        segments.into_iter().map(|part| vrm_joint(&self.model, (part.bone, part.tail), numbers, gravity));
+                    add(Spring { joints: joints.collect(), colliders: colliders.clone(), calm: 0.0, follow: 0.0 })?;
                 }
             }
         }
@@ -510,39 +531,19 @@ impl Import<'_> {
     }
 }
 
+const BONE_ENDS: Surface = Surface::Outside { whole_bones: false };
+
+/// A joint with the stiffness, drag and radius of a VRM spring bone.
+fn vrm_joint(model: &Model, (bone, tail): (usize, Vec3), [stiffness, drag, radius]: [f32; 3], gravity: Vec3) -> Joint {
+    let length = model.bones[bone].rest.transform_vector3(tail).length();
+    Joint { radius, ..Joint::from_vrm(bone, tail, length, stiffness, drag, gravity) }
+}
+
 /// The vertices that a morph target moves, by their place in the file.
 fn read_target(moved: impl Iterator<Item = [f32; 3]>, turned: impl Iterator<Item = [f32; 3]>) -> Rc<[Delta]> {
     let (moved, turned) = (moved.map(Vec3::from), turned.map(Vec3::from).chain(std::iter::repeat(Vec3::ZERO)));
     let deltas = (0..).zip(moved.zip(turned)).map(|(vertex, (position, normal))| Delta { vertex, position, normal });
     deltas.filter(|delta| delta.position.length_squared() > 1e-12).collect()
-}
-
-/// Makes a bone and all its descendants swing.
-pub fn chain(model: &Model, root: usize, settings: &SpringSettings) -> Vec<Joint> {
-    let mut inside = vec![false; model.bones.len()];
-    let mut first_child = vec![None; model.bones.len()];
-    for (i, bone) in model.bones.iter().enumerate().rev() {
-        bone.parent.into_iter().for_each(|parent| first_child[parent] = Some(i));
-    }
-    let mut joints = Vec::new();
-    for (i, bone) in model.bones.iter().enumerate().skip(root) {
-        inside[i] = i == root || bone.parent.is_some_and(|parent| inside[parent]);
-        if !inside[i] {
-            continue;
-        }
-        let child = first_child[i].map(|child: usize| &model.bones[child]);
-        // The last bone has no child to point at, so it continues in its own direction for 7 cm.
-        let end = || bone.local.rotation.inverse() * bone.local.position.normalize_or(Vec3::Y) * 0.07;
-        joints.push(Joint {
-            bone: i,
-            tail: child.map_or_else(end, |child| child.local.position),
-            stiffness: settings.stiffness,
-            drag: settings.drag,
-            gravity: Vec3::NEG_Y * settings.gravity,
-            radius: settings.radius,
-        });
-    }
-    joints
 }
 
 fn target_names(mesh: &gltf::Mesh) -> Vec<String> {

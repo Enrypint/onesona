@@ -80,7 +80,7 @@ pub fn check(avatar: &Avatar, game: &str) -> Vec<Problem> {
 
     for bone in ESSENTIAL_BONES.iter().filter(|bone| model.human[**bone].is_none()) {
         let name = bone.name();
-        let message = format!("No bone was recognised as {name}, so it stays stiff. Name it {name} in the model file.");
+        let message = format!("No bone was recognised as {name}, so it stays stiff. Choose it under Bones.");
         problems.push(Problem::advice(["model", "bones", name], message));
     }
     for limit in LIMITS.iter().filter(|limit| limit.game == game) {
