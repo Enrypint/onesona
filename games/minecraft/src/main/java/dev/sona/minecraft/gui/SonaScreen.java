@@ -15,6 +15,7 @@ import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
@@ -40,7 +41,7 @@ public final class SonaScreen extends Screen {
 		this.settings = new SettingsTab(this.font);
 		this.bar = this.addRenderableWidget(MenuTabBar.builder(this.tabs, this.width)
 				.addTab(Component.translatable("sona.tab.avatar"), this.avatars)
-				.addTab(Component.translatable("sona.tab.doll"), new DollTab())
+				.addTab(Component.translatable("sona.tab.view"), new ViewTab())
 				.addTab(Component.translatable("sona.tab.settings"), this.settings)
 				.build());
 		LinearLayout footer = this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
@@ -72,6 +73,13 @@ public final class SonaScreen extends Screen {
 		}
 	}
 
+	/** Minecraft only tells widgets about dragging with the left button. */
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		return event.isRightMouse() && this.getFocused() instanceof Preview preview ? preview.mouseDragged(event, dx, dy)
+				: super.mouseDragged(event, dx, dy);
+	}
+
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		return this.bar.keyPressed(event) || super.keyPressed(event);
@@ -94,7 +102,6 @@ public final class SonaScreen extends Screen {
 	@Override
 	public void removed() {
 		this.avatars.close();
-		this.settings.saveRelay();
 	}
 
 	@Override

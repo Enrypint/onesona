@@ -1,5 +1,6 @@
 package dev.sona.minecraft;
 
+import dev.sona.Library;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
@@ -33,37 +35,63 @@ public final class Avatars {
 	public static final class Worn {
 		final Character character;
 		/** Menus turn the body of the render state afterwards, but it did not turn in the world. */
-		private final float bodyRot;
-		final boolean posed;
+		private float bodyRot;
+		/** Null in menus, where the avatar stands idle. */
+		final @Nullable Movement movement;
+		/** The avatar as it was drawn. */
+		Library.@Nullable Frame frame;
 		/** From rig space to the space of the model, set when an avatar was drawn instead of the model. */
 		@Nullable Matrix4f place;
 		/** Height of the avatar's head, compared to the model's. */
 		float height = 1;
+		/** The camera is in the head, which therefore stays away. */
+		private boolean fromInside;
 
-		private Worn(Character character, float bodyRot, boolean posed) {
+		private Worn(Character character, float bodyRot, @Nullable Movement movement) {
 			this.character = character;
 			this.bodyRot = bodyRot;
-			this.posed = posed;
+			this.movement = movement;
+		}
+
+		/** Shows the avatar as somebody sees it who is in its head, with the body turned this way. */
+		void enter(float bodyRot) {
+			this.fromInside = true;
+			this.bodyRot = bodyRot;
 		}
 
 		public float bodyRot() {
 			return this.bodyRot;
 		}
+
+		/** Whether an avatar was drawn instead of the model. */
+		public boolean isShown() {
+			return this.place != null;
+		}
+
+		/** Whether nothing but the avatar belongs into the picture, not even in its place. */
+		public boolean fromInside() {
+			return this.fromInside;
+		}
+
+		/** Whether the avatar's hands hold the items, and not those that Minecraft draws in first person. */
+		public boolean holdsItems() {
+			return !this.fromInside || FirstPerson.handsHoldItems();
+		}
 	}
 
-	public static void dress(LivingEntity entity, LivingEntityRenderState state, HumanoidModel<?> model) {
+	public static void dress(LivingEntity entity, LivingEntityRenderState state, EntityModel<?> model) {
 		Character character = Sona.running() ? of(entity) : null;
 		if (character != null) {
 			if (character == ME) {
-				ME.appear(model);
+				ME.appear((HumanoidModel<?>) model);
 			}
-			state.setData(WORN, new Worn(character, state.bodyRot, true));
+			state.setData(WORN, new Worn(character, state.bodyRot, Movement.of(entity, model)));
 		}
 	}
 
 	/** Makes `state` show `character` standing idle. */
 	public static void dressPreview(LivingEntityRenderState state, Character character) {
-		state.setData(WORN, new Worn(character, state.bodyRot, false));
+		state.setData(WORN, new Worn(character, state.bodyRot, null));
 	}
 
 	public static @Nullable Worn worn(LivingEntityRenderState state) {
@@ -79,7 +107,7 @@ public final class Avatars {
 	/** Like {@link #worn}, but only once the avatar was drawn. */
 	public static @Nullable Worn shown(LivingEntityRenderState state) {
 		Worn worn = worn(state);
-		return worn == null || worn.place == null ? null : worn;
+		return worn == null || !worn.isShown() ? null : worn;
 	}
 
 	static Character me() {
@@ -124,8 +152,14 @@ public final class Avatars {
 		if (minecraft.player != null) {
 			meet(minecraft, minecraft.player);
 			Events.watch(minecraft.player, ME);
+			ME.speak(Voice.MINE.width());
 		}
-		OTHERS.forEach(Events::watch);
+		OTHERS.forEach((entity, character) -> {
+			Events.watch(entity, character);
+			if (character.kind == Library.PLAYER) {
+				character.speak(Voice.width(entity.getUUID()));
+			}
+		});
 		Mesh.forgetUnused();
 	}
 

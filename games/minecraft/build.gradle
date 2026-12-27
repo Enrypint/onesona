@@ -35,6 +35,10 @@ dependencies {
 // The binding of the engine's C interface, shared with the other games that run Java.
 sourceSets.main.java.srcDir '../java/src'
 
+// What the mod uses of Simple Voice Chat. The real classes come from that mod, if it is installed.
+sourceSets { stubs }
+dependencies { compileOnly sourceSets.stubs.output }
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 // The engine. CI passes -Pnatives=<folder> with one subfolder per platform; otherwise it is built for this computer.

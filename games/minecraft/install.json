@@ -3,12 +3,29 @@
   "has": ["versions", "assets"],
   "in": ["{appdata}/.minecraft"],
   "loaders": ["fabric", "fabric-api"],
+  "apart": {
+    "what": "mods",
+    "settings": ["../tl.properties", "{appdata}/.tlauncher/legacy.properties"],
+    "folder": "minecraft.gamedir",
+    "key": "minecraft.gamedir.separate",
+    "to": { "version": "home/{version}", "family": "home/Fabric-26.4" },
+    "versions": "versions/fabric-loader-*-26.4.1"
+  },
+  "options": {
+    "firstPerson": "body",
+    "doll": false,
+    "dollCorner": "topLeft",
+    "dollSize": 35,
+    "headItems": true,
+    "armour": false,
+    "animations": "game"
+  },
   "open": {
-    "en": "Choose Fabric 26.4.1 in the launcher. In the game, K opens the avatars and holding B the wheel.",
-    "ru": "Выберите в лаунчере Fabric 26.4.1. В игре K открывает аватаров, а B, если удерживать, — колесо."
+    "en": "K: the avatars. Hold B: the toggle wheel.",
+    "ru": "K: аватары. Удерживать B: колесо переключателей."
   },
   "note": {
-    "en": "For Minecraft Java Edition 26.4.1.",
-    "ru": "Для Minecraft Java Edition 26.4.1."
+    "en": "For Java Edition 26.4.1. Choose Fabric in the launcher.",
+    "ru": "Для Java Edition 26.4.1. В лаунчере выберите Fabric."
   }
 }

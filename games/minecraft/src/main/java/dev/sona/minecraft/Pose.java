@@ -3,11 +3,16 @@ package dev.sona.minecraft;
 import dev.sona.Library;
 import java.nio.ByteBuffer;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.monster.enderman.EndermanModel;
 import net.minecraft.client.model.player.PlayerModel;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -22,14 +27,30 @@ import org.joml.Vector3f;
 public final class Pose {
 	/** Positions in the engine's list of bones. */
 	static final int HIPS = 0;
-	static final int HEAD = 5;
-	static final int LEFT_HAND = 20;
-	static final int RIGHT_HAND = 24;
 	private static final int SPINE = 1;
-	private static final int LEFT_UPPER_LEG = 9;
-	private static final int RIGHT_UPPER_LEG = 13;
+	static final int NECK = 4;
+	static final int HEAD = 5;
+	static final int LEFT_UPPER_LEG = 9;
+	static final int RIGHT_UPPER_LEG = 13;
 	static final int LEFT_UPPER_ARM = 18;
+	static final int LEFT_HAND = 20;
 	static final int RIGHT_UPPER_ARM = 22;
+	static final int RIGHT_HAND = 24;
+	/** Everything before the fingers. */
+	static final int LIMBS = 25;
+
+	/** What Minecraft and an avatar take over from each other. */
+	enum Part {
+		BODY(HIPS, SPINE, LEFT_UPPER_LEG, RIGHT_UPPER_LEG),
+		LEFT_ARM(LEFT_UPPER_ARM),
+		RIGHT_ARM(RIGHT_UPPER_ARM);
+
+		private final int[] bones;
+
+		Part(int... bones) {
+			this.bones = bones;
+		}
+	}
 
 	/** Turns the axes of rig space into those of the world, and back. */
 	static final Matrix4f AXES = new Matrix4f().scaling(1, -1, -1);
@@ -41,7 +62,18 @@ public final class Pose {
 
 	private static final Map<HumanoidModel<?>, Integer> RIGS = new WeakHashMap<>();
 
+	/** Lends its skeleton to those who have no human body. */
+	static final class StandIn {
+		static final HumanoidModel<?> MODEL =
+				new HumanoidModel<>(LayerDefinition.create(HumanoidModel.createMesh(CubeDeformation.NONE, 0), 64, 64).bakeRoot());
+	}
+
 	private Pose() {
+	}
+
+	/** Whether an avatar can copy the model. The limbs of an enderman are too long for that. */
+	static boolean isHuman(EntityModel<?> model) {
+		return model instanceof HumanoidModel && !(model instanceof EndermanModel);
 	}
 
 	/** Adults, children and tall mobs stand differently, so every model brings its own rig. */
@@ -54,13 +86,37 @@ public final class Pose {
 		});
 	}
 
-	static Matrix4f[] of(HumanoidModel<?> model) {
-		return bones(model, ModelPart::storePose);
+	/** Leaves out the parts that the avatar moves by itself. */
+	static Matrix4f[] of(HumanoidModel<?> model, Set<Part> own) {
+		Matrix4f[] bones = bones(model, ModelPart::storePose);
+		for (Part part : own) {
+			for (int bone : part.bones) {
+				bones[bone] = null;
+			}
+		}
+		return bones;
+	}
+
+	/** Nothing but a head that looks this many degrees aside and down. */
+	static Matrix4f[] look(float aside, float down) {
+		Matrix4f[] bones = new Matrix4f[Library.BONES];
+		bones[HEAD] = new Matrix4f().translation(0, -SOLES, 0).rotateY((float) Math.toRadians(aside)).rotateX((float) Math.toRadians(down));
+		return bones;
 	}
 
 	/** Moves from rig space into the space of `model`. `size` scales the avatar about its soles. */
 	static Matrix4f toModel(HumanoidModel<?> model, float size) {
 		return new Matrix4f().translation(0, SOLES, 0).scale(size / scale(model));
+	}
+
+	/**
+	 * Moves from rig space into the space of any other model. `size` is that of the avatar in the world.
+	 *
+	 * @param local from the space of the model to the entity's position
+	 */
+	static Matrix4f toModel(Matrix4f local, float size) {
+		Vector3f soles = local.invert(new Matrix4f()).transformPosition(new Vector3f());
+		return new Matrix4f().translation(soles).scale(size / (float) Math.cbrt(Math.abs(local.determinant3x3())));
 	}
 
 	/** Where `part` holds or carries something, in the space of the model. */
@@ -73,14 +129,17 @@ public final class Pose {
 		return (model.leftLeg.y + model.rightLeg.y) / 32;
 	}
 
-	/** From the soles to the highest vertex. */
+	/** From the soles to the highest vertex, and to the lowest one if something hangs below them. */
 	static float height(Library.Frame frame) {
 		ByteBuffer vertices = frame.vertices();
 		float top = 0;
+		float bottom = 0;
 		for (int vertex = 0; vertex < frame.vertexCount(); vertex++) {
-			top = Math.min(top, vertices.getFloat(vertex * 32 + 4));
+			float down = vertices.getFloat(vertex * 32 + 4);
+			top = Math.min(top, down);
+			bottom = Math.max(bottom, down);
 		}
-		return -top;
+		return bottom - top;
 	}
 
 	/** Compares two heights that are measured down from the origin of a model. */

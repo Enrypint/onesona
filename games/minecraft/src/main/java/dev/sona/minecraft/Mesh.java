@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -35,13 +36,17 @@ final class Mesh implements AutoCloseable {
 	/** Frames without a use after which the memory is given back, about ten seconds. */
 	private static final int PATIENCE = 600;
 	private static final int MOST_MIPS = 6;
+	/** Where Minecraft's shaders cut holes. */
+	private static final float GAME_EDGE = 0.1F;
+	/** Where it expects them when it makes smaller versions of a texture. */
+	private static final float MIP_EDGE = 0.5F;
 	private static final Map<Long, Mesh> MESHES = new HashMap<>();
 
 	/** How to draw one material. `ghost` is for invisible team mates and `glow` for the light it gives off. */
 	record Material(RenderType skin, RenderType ghost, @Nullable RenderType glow, boolean blended, Vector4f color, Vector4f emissive) {
 	}
 
-	/** What a texture has to become: glTF ignores the alpha channel of opaque materials and cuts others at a threshold. */
+	/** What a texture has to become: glTF ignores the alpha channel of opaque materials and cuts others at a place of their own. */
 	private record Picture(int image, Alpha alpha, float cutoff) {
 	}
 
@@ -119,14 +124,36 @@ final class Mesh implements AutoCloseable {
 
 	/** Runs in the background. */
 	private static NativeImage[] prepare(Identifier id, NativeImage image, Picture picture) {
-		ByteBuffer pixels = image.getPixelBytes();
-		int threshold = Math.round(picture.cutoff * 255);
-		for (int at = 3; picture.alpha != Alpha.BLENDED && at < pixels.capacity(); at += 4) {
-			pixels.put(at, (byte) (picture.alpha == Alpha.OPAQUE || (pixels.get(at) & 255) >= threshold ? 255 : 0));
+		if (picture.alpha == Alpha.OPAQUE) {
+			changeAlpha(image, alpha -> 1F);
+		} else if (picture.alpha == Alpha.CUTOUT) {
+			changeAlpha(image, alpha -> moveEdge(alpha, picture.cutoff, MIP_EDGE));
 		}
-		int mips = Mth.log2(Math.min(Integer.lowestOneBit(image.getWidth()), Integer.lowestOneBit(image.getHeight())));
-		return MipmapGenerator.generateMipLevels(
-				id, new NativeImage[]{image}, Math.min(mips, MOST_MIPS), MipmapStrategy.AUTO, 0, image.computeTransparency());
+		int most = Mth.log2(Math.min(Integer.lowestOneBit(image.getWidth()), Integer.lowestOneBit(image.getHeight())));
+		NativeImage[] mips = MipmapGenerator.generateMipLevels(
+				id, new NativeImage[]{image}, Math.min(most, MOST_MIPS), MipmapStrategy.AUTO, 0, image.computeTransparency());
+		if (picture.alpha == Alpha.CUTOUT) {
+			for (NativeImage mip : mips) {
+				changeAlpha(mip, alpha -> moveEdge(alpha, MIP_EDGE, GAME_EDGE));
+			}
+		}
+		return mips;
+	}
+
+	/** Stretches the alpha channel so that what was `from` becomes `to`. Holes stay holes, also between two pixels. */
+	static float moveEdge(float alpha, float from, float to) {
+		return alpha < from ? alpha / from * to : from >= 1 ? 1 : to + (alpha - from) / (1 - from) * (1 - to);
+	}
+
+	private static void changeAlpha(NativeImage image, UnaryOperator<Float> change) {
+		byte[] changed = new byte[256];
+		for (int alpha = 0; alpha < 256; alpha++) {
+			changed[alpha] = (byte) Math.round(change.apply(alpha / 255F) * 255);
+		}
+		ByteBuffer pixels = image.getPixelBytes();
+		for (int at = 3; at < pixels.capacity(); at += 4) {
+			pixels.put(at, changed[pixels.get(at) & 255]);
+		}
 	}
 
 	/** Uploads at most one texture per frame, so that nobody notices a new avatar by a stutter. */

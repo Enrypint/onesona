@@ -4,10 +4,17 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"AvatarRendererMixin",
+		"EquipmentLayerRendererMixin",
+		"FirstPersonHandsAndItemsRendererMixin",
 		"GameRendererMixin",
+		"GuiEntityRendererMixin",
+		"HumanoidArmorLayerMixin",
 		"ItemInHandLayerMixin",
+		"LevelExtractorMixin",
 		"LivingEntityMixin",
-		"LivingEntityRendererMixin"
+		"LivingEntityRendererAccessor",
+		"LivingEntityRendererMixin",
+		"PauseScreenMixin"
 	],
 	"injectors": { "defaultRequire": 1 }
 }

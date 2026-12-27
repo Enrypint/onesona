@@ -1,6 +1,7 @@
 package dev.sona.minecraft.mixin;
 
 import dev.sona.minecraft.Sona;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
@@ -20,6 +21,6 @@ abstract class GameRendererMixin {
 
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void sona$beginFrame(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
-		Sona.beginFrame(this.mainCamera);
+		Sona.beginFrame(this.mainCamera, deltaTracker.getGameTimeDeltaTicks() / SharedConstants.TICKS_PER_SECOND);
 	}
 }

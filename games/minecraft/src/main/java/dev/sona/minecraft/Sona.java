@@ -8,6 +8,7 @@ import dev.sona.Library;
 import dev.sona.minecraft.gui.Doll;
 import dev.sona.minecraft.gui.SonaScreen;
 import dev.sona.minecraft.gui.ToggleWheel;
+import java.util.function.Supplier;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -39,7 +40,10 @@ public final class Sona implements ClientModInitializer {
 	private static int revision;
 	private static State state;
 	private static int frame;
+	/** Seconds that the frames took so far, by the clock that moves everybody in the world. */
+	private static double clock;
 	private static Vec3 origin = Vec3.ZERO;
+	private static Matrix4f camera = new Matrix4f();
 
 	@Override
 	public void onInitializeClient() {
@@ -61,10 +65,15 @@ public final class Sona implements ClientModInitializer {
 				minecraft.gui.setScreen(new SonaScreen(null));
 			}
 			while (wheel.consumeClick()) {
-				if (state.toggles().isEmpty()) {
-					minecraft.gui.hud.setOverlayMessage(Component.translatable("sona.wheel.empty"), false);
-				} else {
+				if (engine.openWheel()) {
+					if (!wheel.isDown()) {
+						// The player let go before the wheel could notice.
+						engine.releaseWheel();
+					}
 					minecraft.gui.setScreen(new ToggleWheel(wheel));
+				} else {
+					String reason = state.wearing() == null ? "sona.no_avatar" : "sona.wheel.empty";
+					minecraft.gui.hud.setOverlayMessage(Component.translatable(reason), false);
 				}
 			}
 		});
@@ -73,6 +82,7 @@ public final class Sona implements ClientModInitializer {
 		ClientPlayConnectionEvents.JOIN.register(
 				(listener, sender, minecraft) -> engine.join(listener.getLocalGameProfile().id().toString()));
 		ClientPlayConnectionEvents.DISCONNECT.register((listener, minecraft) -> {
+			Voice.forgetOthers();
 			if (engine != null) {
 				engine.leave();
 			}
@@ -85,8 +95,9 @@ public final class Sona implements ClientModInitializer {
 	}
 
 	/** Runs before anything of a new frame is prepared. */
-	public static void beginFrame(Camera camera) {
+	public static void beginFrame(Camera camera, float seconds) {
 		if (engine != null) {
+			clock += seconds;
 			Vector3fc left = camera.leftVector();
 			Vector3fc up = camera.upVector();
 			Vector3fc forward = camera.forwardVector();
@@ -100,13 +111,22 @@ public final class Sona implements ClientModInitializer {
 		if (position.distanceToSqr(origin) > REACH * REACH) {
 			origin = position;
 		}
-		engine.listen(world(position, turn).mul(Pose.AXES));
+		camera = world(position, turn).mul(Pose.AXES);
+		engine.listen(camera);
 		int news = engine.tick();
 		if (news != revision) {
 			revision = news;
 			state = State.parse(engine.state());
 			Avatars.learnNames(state.avatars());
 		}
+	}
+
+	/** Poses somebody in a menu. Metal looks different from everywhere, and here somebody looks at it from the front. */
+	static <T> T inMenu(Supplier<T> pose) {
+		engine.listen(world(new Vec3(0, 1, -4), new Matrix4f()).mul(Pose.AXES));
+		T result = pose.get();
+		engine.listen(camera);
+		return result;
 	}
 
 	/** Places something at `position` in the world the engine sees. */
@@ -126,6 +146,10 @@ public final class Sona implements ClientModInitializer {
 	/** Counts the frames of the game. */
 	static int frame() {
 		return frame;
+	}
+
+	static double clock() {
+		return clock;
 	}
 
 	/** A new object whenever something changed. */

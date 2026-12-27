@@ -8,7 +8,8 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": ["dev.sona.minecraft.Sona"],
-		"modmenu": ["dev.sona.minecraft.gui.ModMenu"]
+		"modmenu": ["dev.sona.minecraft.gui.ModMenu"],
+		"voicechat": ["dev.sona.minecraft.VoiceChat"]
 	},
 	"mixins": ["sona.mixins.json"],
 	"depends": {

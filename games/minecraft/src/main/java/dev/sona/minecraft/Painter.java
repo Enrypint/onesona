@@ -16,11 +16,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.rendering.v1.FeatureRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.SubmitRenderPhases;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.HeadedModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
@@ -40,6 +43,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -56,11 +60,17 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 	private static final FeatureRendererType<Part> TYPE = FeatureRendererType.create("Sona Avatar");
 	/** Bits of the engine's `Draw.views`. */
 	private static final int BODY = 1;
+	static final int HEADLESS = 2;
+	static final int ARMS = 4;
 	private static final int LEFT_ARM = 8;
 	private static final int RIGHT_ARM = 16;
 	/** Pixels from the shoulder to the wrist of Minecraft's arms. */
 	private static final float WRIST = 10;
+	/** How tall mobs are whose items have the usual size. */
+	private static final float PERSON = 1.8F;
 	private static final Vector4f WHITE = new Vector4f(1);
+	/** The game cuts holes before it multiplies with this color, so that everything it draws becomes opaque. */
+	private static final Vector4f OPAQUE = new Vector4f(1, 1, 1, 256);
 
 	/** One material of an avatar, ready to be drawn. */
 	record Part(Copy copy, GpuBuffer indices, RenderType type, Vector4f color, Library.Draw draw) implements TranslucentSubmit {
@@ -108,6 +118,7 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 	}
 
 	private static final Map<VertexFormat, Library.Layout> LAYOUTS = new HashMap<>();
+	private static boolean inPicture;
 
 	private final List<List<Draw>> groups = new ArrayList<>();
 
@@ -119,39 +130,70 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 	}
 
 	/**
+	 * Menus draw people into a picture first and then the picture on the screen. Seen from far, the edges of holes in a texture
+	 * are half transparent, as in fur. The world does not care, but the picture would let it shine through.
+	 */
+	public static void drawPicture(Runnable draw) {
+		inPicture = true;
+		try {
+			draw.run();
+		} finally {
+			inPicture = false;
+		}
+	}
+
+	/**
 	 * Draws an avatar instead of `model`, which has to be posed. Returns false when the model should be drawn after all.
 	 *
 	 * @param vanilla what the model would be drawn with: solid, see-through for invisible team mates, or only an outline
 	 * @param local   from the space of the model to the entity's position in the world
 	 */
 	public static boolean drawBody(
-			Avatars.Worn worn, LivingEntityRenderState state, HumanoidModel<?> model, PoseStack poses, SubmitNodeCollector out,
+			Avatars.Worn worn, LivingEntityRenderState state, EntityModel<?> model, PoseStack poses, SubmitNodeCollector out,
 			RenderType vanilla, int light, int overlay, int tint, Matrix4f local
 	) {
 		Character character = worn.character;
+		HumanoidModel<?> human = Pose.isHuman(model) ? (HumanoidModel<?>) model : null;
+		if (worn.movement != null) {
+			character.move(worn.movement);
+		}
+		if (human == null && !(character.isReady() && character.height() > 0)) {
+			return false;
+		}
 		boolean ownHeight = Sona.state().settings().height().equals("own");
-		Matrix4f place = Pose.toModel(model, ownHeight ? state.ageScale : 1);
+		Matrix4f place = human == null ? Pose.toModel(local, worn.movement.height() / character.height())
+				: Pose.toModel(human, ownHeight ? state.ageScale : 1);
 		Matrix4f root = Sona.world(new Vec3(state.x, state.y, state.z), local).mul(place);
-		Library.Frame frame = character.pose(model, worn.posed, root);
+		Library.Frame frame = pose(worn, state, human, root);
 		Mesh mesh = frame == null ? null : Mesh.of(frame.model(), character);
 		if (mesh == null) {
-			return !worn.posed;
+			return worn.movement == null || worn.fromInside();
 		}
 		Vector3f head = joint(character, Pose.HEAD, place);
-		if (head != null) {
-			worn.height = Pose.heightRatio(head.y, model.head.y / 16);
+		if (human == null) {
+			worn.height = worn.movement.height() / PERSON;
+		} else if (head != null) {
+			worn.height = Pose.heightRatio(head.y, human.head.y / 16);
 		}
 		Vector3f hips = joint(character, Pose.HIPS, place);
-		if (hips != null && state instanceof HumanoidRenderState humanoid && humanoid.isPassenger) {
+		if (worn.fromInside()) {
+			if (head == null) {
+				return true;
+			}
+			Vector3f eyes = character.eyes();
+			FirstPerson.align(place, worn.height, joint(character, Pose.HEAD, new Matrix4f()), eyes == null ? 0 : -eyes.y, poses);
+			worn.height = 1;
+		} else if (human != null && hips != null && state instanceof HumanoidRenderState humanoid && humanoid.isPassenger) {
 			// Sits down where the model sits, whatever the length of the legs.
-			place.translateLocal(0, Pose.hips(model) - hips.y, 0);
+			place.translateLocal(0, Pose.hips(human) - hips.y, 0);
 		}
 		worn.place = place;
+		worn.frame = frame;
 
 		Copy copy = new Copy(character, frame.vertexCount(), poses.last().pose().mul(place, new Matrix4f()), light, overlay);
 		boolean ghost = ARGB.alpha(tint) != 255;
 		if (!vanilla.isOutline()) {
-			submit(out, copy, mesh, frame, BODY, ghost ? new Vector4f(1, 1, 1, ARGB.alpha(tint) / 255F) : null);
+			submit(out, copy, mesh, frame, worn.fromInside() ? HEADLESS : BODY, ghost ? new Vector4f(1, 1, 1, ARGB.alpha(tint) / 255F) : null);
 		}
 		if (state.outlineColor != 0) {
 			Copy silhouette = new Copy(character, frame.vertexCount(), copy.transform, light, overlay);
@@ -162,18 +204,34 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 		return true;
 	}
 
+	/** `human` is null for mobs whose model has no human body. Of them, the avatar only copies where they look. */
+	private static Library.@Nullable Frame pose(
+			Avatars.Worn worn, LivingEntityRenderState state, @Nullable HumanoidModel<?> human, Matrix4f root
+	) {
+		if (worn.movement == null) {
+			return Sona.inMenu(() -> worn.character.idle(root));
+		}
+		return human == null ? worn.character.pose(Pose.StandIn.MODEL, Pose.look(state.yRot, state.xRot), root)
+				: worn.character.pose(human, worn.movement.own((HumanoidRenderState) state), root);
+	}
+
 	/** Draws the local player's arm where vanilla would draw `arm`. Returns false when there is no avatar. */
 	public static boolean drawArm(PlayerModel model, boolean left, PoseStack poses, SubmitNodeCollector out, int light) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (!Sona.running() || player == null) {
 			return false;
 		}
+		float partialTicks = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+		float bodyRot = Mth.rotLerp(partialTicks, player.yBodyRotO, player.yBodyRot);
 		model.resetPose();
+		// Nobody sees the head here, but the doll shows how its ears swing.
+		model.head.yRot = (float) Math.toRadians(Mth.wrapDegrees(player.getViewYRot(partialTicks) - bodyRot));
+		model.head.xRot = (float) Math.toRadians(player.getViewXRot(partialTicks));
 		model.leftArm.zRot = -0.1F;
 		model.rightArm.zRot = 0.1F;
 		Character me = Avatars.me();
-		Matrix4f body = new Matrix4f().rotateY((float) Math.toRadians(-player.yBodyRot)).mul(Pose.AXES);
-		Library.Frame frame = me.pose(model, true, Sona.world(player.position(), body));
+		Matrix4f body = new Matrix4f().rotateY((float) Math.toRadians(-bodyRot)).mul(Pose.AXES);
+		Library.Frame frame = me.pose(model, Pose.of(model, Set.of()), Sona.world(player.getPosition(partialTicks), body));
 		Mesh mesh = frame == null ? null : Mesh.of(frame.model(), me);
 		Vector3f hand = joint(me, left ? Pose.LEFT_HAND : Pose.RIGHT_HAND, new Matrix4f());
 		Vector3f shoulder = joint(me, left ? Pose.LEFT_UPPER_ARM : Pose.RIGHT_UPPER_ARM, new Matrix4f());
@@ -198,7 +256,8 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 		if (hand == null) {
 			return false;
 		}
-		poses.mulPose(worn.place.mul(hand, hand).normalize3x3().scale((float) Math.sqrt(worn.height)));
+		float size = worn.fromInside() ? FirstPerson.lowered() : 1;
+		poses.mulPose(worn.place.mul(hand, hand).normalize3x3().scale(size * (float) Math.sqrt(worn.height)));
 		// `ItemInHandLayer` continues to the middle of a blocky arm and ten pixels down. A fist is two below the wrist.
 		poses.translate((left ? -1 : 1) / 16F, -8 / 16F, 0);
 		return true;
@@ -212,6 +271,22 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 			poses.scale(worn.height, worn.height, worn.height);
 			poses.translate(-model.head.x / 16, -model.head.y / 16, -model.head.z / 16);
 		}
+	}
+
+	/** Moves from the head of a model to that of the avatar, for pumpkins and skulls. Returns false when the avatar has no head. */
+	public static boolean moveToHead(Avatars.Worn worn, EntityModel<?> model, PoseStack poses) {
+		Shape.Skull skull = model instanceof HeadedModel ? worn.character.skull(worn.frame) : null;
+		if (skull == null) {
+			return false;
+		}
+		// The head of a model is a box of eight pixels. This one has to be large enough for all but the ears.
+		float back = skull.girth().back();
+		float size = Math.max(skull.top(), Math.max(2 * skull.girth().side(), skull.snout() + back)) * 2;
+		Matrix4f head = worn.character.bone(Pose.HEAD)
+				.translate(0, -skull.top() / 2, (back - skull.snout()) / 2).scale(size).translate(0, 0.25F, 0);
+		Matrix4f before = Pose.place(model.root()).mul(Pose.place(((HeadedModel) model).getHead()));
+		poses.mulPose(worn.place.mul(head, head).mul(before.invert()));
+		return true;
 	}
 
 	/** The position of a bone after moving it by `place`, or null when the avatar lacks it. */
@@ -253,7 +328,8 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 						new Part(copy, mesh.indices, material.ghost(), ghost.mul(material.color(), new Vector4f()), draw));
 				return;
 			}
-			Part part = new Part(copy, mesh.indices, material.skin(), material.color(), draw);
+			Vector4f color = inPicture && !material.blended() ? material.color().mul(OPAQUE, new Vector4f()) : material.color();
+			Part part = new Part(copy, mesh.indices, material.skin(), color, draw);
 			if (material.blended()) {
 				out.submitCustom(SubmitRenderPhases.TRANSLUCENT_MODELS, part);
 			} else {
@@ -331,7 +407,8 @@ public final class Painter implements FeatureRenderer<Painter.Part> {
 				this.frame = Sona.frame();
 				this.used = 0;
 			}
-			if (this.used < this.rings.size() && this.rings.get(this.used).size() < size) {
+			// Another avatar may need more. The next buffer was made for the old one, too.
+			while (this.used < this.rings.size() && this.rings.get(this.used).size() < size) {
 				this.rings.remove(this.used).close();
 			}
 			if (this.used == this.rings.size()) {
