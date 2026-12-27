@@ -1,4 +1,5 @@
 // Builds onesona.app into dist: the page in two languages, and the documentation from docs and games. Nothing in it runs in the browser.
+import { createHash } from 'node:crypto';
 import { cpSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -280,5 +281,13 @@ cpSync(`${root}site/style.css`, `${root}site/dist/style.css`);
 for (const letters of ['latin', 'cyrillic']) {
   const file = `commissioner-${letters}-wght-normal.woff2`;
   cpSync(`${root}site/node_modules/@fontsource-variable/commissioner/files/${file}`, `${root}site/dist/${file}`);
+}
+
+// Browsers and Cloudflare keep files for an hour. A changed file gets another address, so that no page meets the old one.
+const versions = {};
+const version = (path) => (versions[path] ??= createHash('sha256').update(readFileSync(`${root}site/dist${path}`)).digest('hex').slice(0, 8));
+for (const path of globSync('site/dist/**/*.html', { cwd: root })) {
+  const text = read(path);
+  writeFileSync(`${root}${path}`, text.replace(/((?:href|src|srcset|poster)="(\/[^"?#]+\.(?:css|ico|svg|png|jpg|webp|webm|mp4)))"/g, (_, start, file) => `${start}?${version(file)}"`));
 }
 console.log(`${games.length} games, ${Object.keys(guides).length} guides`);
