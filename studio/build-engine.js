@@ -15,7 +15,9 @@ function run(command, ...args) {
 
 const version = readFileSync(`${root}Cargo.lock`, 'utf8').match(/name = "wasm-bindgen"\r?\nversion = "(.+)"/)[1];
 const tools = `${target}/wasm-bindgen-${version}`;
-if (!existsSync(tools)) run('cargo', 'install', '--locked', 'wasm-bindgen-cli', '--version', version, '--root', tools);
+const bindgen = `${tools}/bin/wasm-bindgen${process.platform === 'win32' ? '.exe' : ''}`;
+// The cache on GitHub keeps the folder without the program.
+if (!existsSync(bindgen)) run('cargo', 'install', '--locked', '--force', 'wasm-bindgen-cli', '--version', version, '--root', tools);
 run('cargo', 'build', '--release', '--package', 'sona-wasm', '--target', 'wasm32-unknown-unknown');
 const wasm = `${target}/wasm32-unknown-unknown/release/sona_wasm.wasm`;
-run(`${tools}/bin/wasm-bindgen`, wasm, '--target', 'web', '--remove-name-section', '--out-dir', 'studio/build/engine');
+run(bindgen, wasm, '--target', 'web', '--remove-name-section', '--out-dir', 'studio/build/engine');
