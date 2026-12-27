@@ -1,0 +1,46 @@
+[Unit]
+Description=Onesona: the tunnel to Cloudflare, the only way in
+
+[Service]
+EnvironmentFile=/etc/onesona/settings
+LoadCredential=tunnel.json:/etc/onesona/tunnel.json
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --loglevel fatal --management-diagnostics=false --url http://127.0.0.1:8080 run --credentials-file ${CREDENTIALS_DIRECTORY}/tunnel.json ${TUNNEL}
+# One for every player and every transfer.
+LimitNOFILE=65536
+MemoryMax=400M
+TasksMax=200
+
+# Everything goes through it, so it can do nothing else.
+DynamicUser=yes
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

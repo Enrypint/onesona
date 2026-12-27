@@ -1,0 +1,1117 @@
+/* The same greys, yellow and letters as in the program, see studio/src/theme.css. */
+@font-face {
+  font-family: Commissioner;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/commissioner-latin-wght-normal.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: Commissioner;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(/commissioner-cyrillic-wght-normal.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:root {
+  /* Pictures as wide as the window would otherwise count the scroll bar, too. */
+  overflow-x: clip;
+  color-scheme: light dark;
+  --page: light-dark(#f3f3f3, #232323);
+  --room: light-dark(#dcdcdc, #323232);
+  --field: light-dark(#e4e4e4, #313131);
+  --line: light-dark(#cbcbcb, #464646);
+  --text: light-dark(#1b1b1b, #e8e8e8);
+  --dim: light-dark(#5a5a5a, #a8a8a8);
+  --accent: #ffd21f;
+  --on-accent: #171400;
+  font: 400 17px / 1.55 Commissioner, 'Segoe UI', system-ui, sans-serif;
+  background: var(--page);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  max-width: 1208px;
+  margin: 0 auto;
+  padding: 0 24px 40px;
+}
+
+body > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 20px 0;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 15px;
+}
+
+header a,
+.side a,
+.contents a {
+  color: inherit;
+  text-decoration: none;
+}
+
+header a:hover,
+.side a:hover,
+.contents a:hover {
+  text-decoration: underline;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 12px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(32px, 4.6vw, 54px);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: 19px;
+}
+
+p,
+ul,
+ol {
+  max-width: 68ch;
+  margin: 0 0 14px;
+}
+
+ul,
+ol {
+  padding-left: 1.3em;
+}
+
+li {
+  margin: 6px 0;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--dim);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+figure {
+  margin: 0;
+}
+
+figcaption {
+  max-width: 68ch;
+  padding-top: 10px;
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.lead {
+  font-size: 19px;
+  color: var(--dim);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin: 26px 0 0;
+}
+
+.primary {
+  padding: 11px 20px;
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.primary:hover {
+  background: light-dark(#f2c400, #ffdf5c);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 22px;
+  max-width: 68ch;
+  margin: 20px 0;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
+  color: var(--dim);
+}
+
+/* The main page */
+
+.home section {
+  margin-top: 112px;
+}
+
+/* The first screen fills the window on usual monitors. On wider ones it is only as wide as on a 16:9 monitor of the same height.
+   A browser takes some of the height for itself, so a window on 16:9 has about 195 % of its height as width. */
+.home .top {
+  --part: 1vw; /* a hundredth of the width */
+  --high: clamp(124px, 8.6 * var(--part), 200px);
+  margin-top: 0;
+}
+
+@media (min-aspect-ratio: 23 / 10) and (min-width: 1600px) {
+  .home .top {
+    --part: 1.95svh;
+  }
+}
+
+/* Slanted lines cut the first picture into one strip for each game, and go on below it, between the logo, the words, the links and the
+   button. Strips are 25 parts wide. A line begins 2.92 parts to the right of its strip and ends as far to the left: 0.1215 of the way down. */
+
+/* The heading runs over all strips, as the hero does. Its size fills the width, and then the second and the third line fall between words. */
+.view h1 {
+  position: absolute;
+  top: min(2.6 * var(--part), 5.4svh);
+  left: calc(2 * var(--part));
+  margin: 0;
+  font-size: calc(7.39 * var(--part));
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  word-spacing: 0.05em;
+  line-height: 1;
+  white-space: nowrap;
+  color: #1b1b1b;
+}
+
+.view h1:lang(en) {
+  font-size: calc(7.65 * var(--part));
+}
+
+.view h1 span:nth-child(n + 3) {
+  color: #fff;
+}
+
+.base {
+  --lean: calc(var(--high) * 0.1215);
+  --gap: calc(0.25 * var(--part));
+  position: relative;
+  width: calc(100 * var(--part));
+  height: var(--high);
+  margin: calc(0.5 * var(--part)) calc(50% - 50 * var(--part)) 0;
+}
+
+.base > * {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  width: calc(25 * var(--part) + var(--lean));
+  max-width: none;
+  margin: 0;
+  padding: 0 calc(var(--lean) + 1.4 * var(--part)) 0 calc(var(--lean) + 1.7 * var(--part));
+  background: var(--room);
+  clip-path: polygon(calc(var(--lean) + var(--gap)) 0, calc(100% - var(--gap)) 0, calc(100% - var(--lean) - var(--gap)) 100%, var(--gap) 100%);
+}
+
+.base > :nth-child(1) {
+  left: 0;
+  width: calc(22.08 * var(--part));
+  padding-left: calc(2 * var(--part));
+  clip-path: polygon(0 0, calc(100% - var(--gap)) 0, calc(100% - var(--lean) - var(--gap)) 100%, 0 100%);
+}
+
+.base > :nth-child(2) {
+  left: calc(22.08 * var(--part) - var(--lean));
+  font-size: clamp(16px, 1.1 * var(--part), 24px);
+  line-height: 1.45;
+}
+
+.base > :nth-child(3) {
+  left: calc(47.08 * var(--part) - var(--lean));
+}
+
+.base > :nth-child(4) {
+  left: calc(72.08 * var(--part) - var(--lean));
+  width: calc(27.92 * var(--part) + var(--lean));
+  clip-path: polygon(calc(var(--lean) + var(--gap)) 0, 100% 0, 100% 100%, var(--gap) 100%);
+}
+
+.base .name {
+  gap: 12px;
+  color: inherit;
+  font-size: clamp(20px, 1.7 * var(--part), 38px);
+  text-decoration: none;
+}
+
+.base .name img {
+  width: auto;
+  height: 1.4em;
+}
+
+/* Yellow would be lost on the light grey. */
+@media (prefers-color-scheme: light) {
+  .base .name img {
+    filter: brightness(0);
+  }
+}
+
+.base nav {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  align-content: center;
+  gap: 0.75em 2em;
+  font-size: clamp(16px, 1.1 * var(--part), 24px);
+}
+
+.base nav a {
+  text-decoration: none;
+}
+
+.base nav a:hover {
+  text-decoration: underline;
+}
+
+.base .get {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: clamp(18px, 1.75 * var(--part), 28px);
+  font-weight: 700;
+  line-height: 1.15;
+  text-decoration: none;
+}
+
+.base .get:focus-visible {
+  outline-offset: -8px;
+}
+
+.base .get:hover {
+  background: light-dark(#f2c400, #ffdf5c);
+}
+
+/* Rusk and Pip sit on the upper edge of the film. It is at 60.23 % of their own height, which is 1.1545 of its width. */
+.play {
+  --cast: 400px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 32px;
+  align-items: end;
+}
+
+.play h2 {
+  margin-bottom: 28px;
+}
+
+.cast {
+  position: relative;
+  z-index: 1;
+  width: var(--cast);
+  margin-bottom: calc(var(--cast) * 1.1545 * -0.3977);
+  pointer-events: none;
+}
+
+.view {
+  position: relative;
+  width: calc(100 * var(--part));
+  max-width: none;
+  margin-inline: calc(50% - 50 * var(--part));
+}
+
+.film video,
+.film img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The still picture is for those who do not want things to move. */
+.film video + img {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .film video {
+    display: none;
+  }
+
+  .film video + img {
+    display: block;
+  }
+}
+
+.play .film,
+.friends .film {
+  grid-column: 1 / -1;
+}
+
+.eyes {
+  display: grid;
+  grid-template-columns: 4fr 7fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.view picture img {
+  display: block;
+  width: 100%;
+  height: clamp(38.5 * var(--part), 100svh - var(--high) - 0.5 * var(--part), 48 * var(--part));
+  object-fit: cover;
+  object-position: bottom;
+}
+
+.room {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 620px) 1fr;
+  gap: 28px;
+  align-items: end;
+  margin-top: 28px;
+}
+
+.who {
+  padding-bottom: 20px;
+  font-size: 16px;
+}
+
+.who p {
+  color: var(--dim);
+}
+
+.switches label {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+}
+
+.switches input,
+.switches i {
+  appearance: none;
+  position: relative;
+  width: 34px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: light-dark(#bdbdbd, #555555);
+  cursor: pointer;
+}
+
+.switches input::after,
+.switches i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: light-dark(#ffffff, #232323);
+}
+
+.switches input:checked,
+.switches .on {
+  background: var(--text);
+}
+
+.switches input:checked::after,
+.switches .on::after {
+  left: 18px;
+}
+
+/* The choice between the outfits itself is for the keyboard and for screen readers. */
+.top-choice {
+  position: relative;
+}
+
+.top-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.top-choice:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.top-choice:not(:has(input:nth-of-type(1):checked)) .when-0,
+.top-choice:not(:has(input:nth-of-type(2):checked)) .when-1,
+.top-choice:not(:has(input:nth-of-type(3):checked)) .when-2,
+.top-choice:not(:has(input:nth-of-type(4):checked)) .when-3,
+.top-choice:not(:has(input:nth-of-type(5):checked)) .when-4 {
+  display: none;
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 1;
+  background: var(--room);
+}
+
+.stage > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Which pictures lie on top of each other. The rules are those of the avatars' own toggles. */
+.stage img:not(.shadow) {
+  display: none;
+}
+
+.meet:not(:has(#pip-night:checked)):not(:has(#pip-happy:checked)) .pip-body,
+.meet:not(:has(#pip-night:checked)):has(#pip-happy:checked) .pip-body-smile,
+.meet:has(#pip-night:checked):not(:has(#pip-happy:checked)) .pip-body-night,
+.meet:has(#pip-night:checked):has(#pip-happy:checked) .pip-body-night-smile,
+.meet:has(#pip-jacket:checked) .pip-jacket,
+.meet:has(#pip-red:checked) .pip-jacket-red,
+.meet:has(#pip-scarf:checked) .pip-scarf,
+.meet:has(#pip-goggles:checked) .pip-goggles,
+.meet:has(#pip-lantern:checked) .pip-lantern,
+.meet:not(:has(#rusk-night:checked)):not(:has(#rusk-smile:checked)) .rusk-body,
+.meet:not(:has(#rusk-night:checked)):has(#rusk-smile:checked) .rusk-body-smile,
+.meet:has(#rusk-night:checked):not(:has(#rusk-smile:checked)) .rusk-body-night,
+.meet:has(#rusk-night:checked):has(#rusk-smile:checked) .rusk-body-night-smile,
+.meet:not(:has(#rusk-hood:checked, #rusk-hood-white:checked, #rusk-night:checked)) .rusk-mane,
+.meet:not(:has(#rusk-hood:checked, #rusk-hood-white:checked)):has(#rusk-night:checked) .rusk-mane-night,
+.meet:has(#rusk-none:checked) .rusk-tank,
+.meet:has(#rusk-hoodie:checked) .rusk-hoodie,
+.meet:has(#rusk-white:checked) .rusk-hoodie-white,
+.meet:has(#rusk-hood:checked) .rusk-hood,
+.meet:has(#rusk-hood-white:checked) .rusk-hood-white,
+.meet:has(#rusk-hoodie:checked, #rusk-white:checked):not(:has(#rusk-bandana:checked, #rusk-night:checked)) .rusk-chest,
+.meet:has(#rusk-hoodie:checked, #rusk-white:checked):has(#rusk-night:checked):not(:has(#rusk-bandana:checked)) .rusk-chest-night,
+.meet:has(#rusk-bandana:checked) .rusk-bandana,
+.meet:has(#rusk-bag:checked) .rusk-bag {
+  display: block;
+}
+
+.own {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.lists {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 40px;
+}
+
+.lists div:first-child ul {
+  columns: 2;
+  column-gap: 40px;
+}
+
+.lists ul {
+  padding: 0;
+  list-style: none;
+}
+
+.lists li {
+  break-inside: avoid;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.lists a {
+  display: block;
+  padding: 9px 0;
+  font-size: 21px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.lists a:hover {
+  text-decoration: underline;
+}
+
+.start {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.friends {
+  display: grid;
+  grid-template-columns: 6fr 6fr;
+  gap: 40px 32px;
+  align-items: center;
+}
+
+/* They sleep on the line of the footer. */
+.asleep {
+  width: 460px;
+  margin: 72px 0 -26px auto;
+}
+
+body > footer {
+  margin-top: 72px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.home > footer {
+  margin-top: 0;
+}
+
+footer nav {
+  margin-bottom: 14px;
+  color: var(--text);
+}
+
+footer p {
+  margin-bottom: 4px;
+}
+
+/* Privacy, and the page for wrong addresses */
+
+.policy {
+  display: grid;
+  grid-template-columns: minmax(0, 780px) 240px;
+  justify-content: space-between;
+  gap: 48px;
+  align-items: start;
+  padding-top: 24px;
+}
+
+.policy .guide h2 {
+  margin-top: 44px;
+}
+
+.policy dl {
+  grid-template-columns: 200px 1fr;
+  gap: 16px 24px;
+  max-width: none;
+}
+
+.policy dd,
+.policy td {
+  color: var(--text);
+}
+
+.date {
+  color: var(--dim);
+}
+
+.lost {
+  max-width: 560px;
+  margin: 24px auto;
+  text-align: center;
+}
+
+.lost h1 {
+  font-size: 34px;
+}
+
+/* The program has the same background as the page. */
+picture img {
+  border: 1px solid var(--line);
+}
+
+/* Documentation */
+
+.shelf {
+  padding-top: 24px;
+}
+
+.desk {
+  position: relative;
+  margin: 150px 0 72px;
+}
+
+/* The edge they look over is at 78.23 % of the picture. */
+.peek {
+  position: absolute;
+  z-index: 1;
+  right: 24px;
+  width: 480px;
+  bottom: calc(100% - 480px * 0.397 * 0.2177);
+  pointer-events: none;
+}
+
+.titles {
+  max-width: none;
+  margin: 0;
+  padding: 30px 28px 14px;
+  background: var(--field);
+  list-style: none;
+}
+
+.titles li {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 16px 0;
+}
+
+.titles li + li {
+  border-top: 1px solid var(--line);
+}
+
+.titles a {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.titles span {
+  color: var(--dim);
+}
+
+.names {
+  max-width: none;
+  padding: 0;
+  columns: 4 200px;
+  list-style: none;
+}
+
+.names li {
+  margin: 0;
+  padding: 5px 0;
+}
+
+.docs {
+  max-width: 1328px;
+}
+
+.book {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 190px;
+  gap: 48px;
+  align-items: start;
+  padding-top: 20px;
+}
+
+.side,
+.contents {
+  display: block;
+  position: sticky;
+  top: 20px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  font-size: 15px;
+  scrollbar-width: thin;
+}
+
+.side h2,
+.contents h2,
+.side-small h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.side ul,
+.contents ul,
+.side-small ul {
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.side li,
+.contents li {
+  margin: 0;
+  padding: 3px 0;
+  color: var(--dim);
+  line-height: 1.4;
+}
+
+.contents .deeper {
+  padding-left: 12px;
+}
+
+.side [aria-current] {
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: -10px 0 var(--page), -13px 0 var(--accent);
+}
+
+.side {
+  padding-left: 13px;
+}
+
+.side-small {
+  display: none;
+}
+
+.guide {
+  max-width: 780px;
+}
+
+.guide h1 {
+  font-size: clamp(30px, 8vw, 42px);
+}
+
+.guide h2 {
+  margin-top: 52px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 27px;
+}
+
+.guide h3 {
+  margin-top: 34px;
+  font-size: 20px;
+}
+
+.guide img {
+  margin: 20px 0;
+}
+
+.guide :target {
+  scroll-margin-top: 12px;
+}
+
+code,
+pre {
+  font: 400 0.92em / 1.5 Consolas, ui-monospace, monospace;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--field);
+  overflow-wrap: anywhere;
+}
+
+pre {
+  overflow-x: auto;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: 2px;
+  background: var(--field);
+  scrollbar-width: thin;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+pre b {
+  color: light-dark(#7a5a00, #ffd95c);
+  font-weight: 400;
+}
+
+pre i {
+  color: var(--dim);
+  font-style: normal;
+}
+
+.wide {
+  overflow-x: auto;
+  margin-bottom: 18px;
+}
+
+table {
+  margin-bottom: 18px;
+  border-collapse: collapse;
+  font-size: 15.5px;
+}
+
+th,
+td {
+  padding: 8px 20px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* Names of fields stay in one piece. */
+td:not(:last-child) code {
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .home .top {
+    --high: 140px;
+  }
+
+  .base > :nth-child(2),
+  .base nav {
+    font-size: 14px;
+  }
+
+  .base nav {
+    column-gap: 18px;
+  }
+
+  .book {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .contents {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .home section {
+    margin-top: 80px;
+  }
+
+  .play {
+    --cast: 340px;
+  }
+
+  .room {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .stage {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .eyes,
+  .own,
+  .start,
+  .friends {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .own img,
+  .friends > img {
+    width: min(100%, 460px);
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .policy {
+    display: block;
+  }
+
+  .policy dl {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .policy dd {
+    margin-bottom: 14px;
+  }
+
+  /* Two strips of 50vw, whose lines lean 0.1036 of their height, and below them the logo and the button. */
+  .view h1,
+  .view h1:lang(en) {
+    top: 5vw;
+    left: 4vw;
+    width: 92vw;
+    font-size: 13.6vw;
+    line-height: 0.95;
+    white-space: normal;
+  }
+
+  .view h1 span:nth-child(n) {
+    color: #1b1b1b;
+  }
+
+  .home .top {
+    --high: 76px;
+  }
+
+  .base {
+    --lean: calc(var(--high) * 0.1036);
+    height: auto;
+    padding-top: calc(var(--high) + 24px);
+  }
+
+  .base > :nth-child(odd):not(nav),
+  .base > .get {
+    bottom: auto;
+    height: var(--high);
+  }
+
+  .base > :nth-child(1) {
+    width: 43.9vw;
+    padding-left: 24px;
+  }
+
+  .base > .get {
+    left: calc(43.9vw - var(--lean));
+    width: calc(56.1vw + var(--lean));
+    padding-right: 12px;
+  }
+
+  .base > p,
+  .base > nav {
+    position: static;
+    display: block;
+    width: auto;
+    padding: 0 24px;
+    background: none;
+    clip-path: none;
+  }
+
+  .base > :nth-child(2) {
+    font-size: 19px;
+  }
+
+  .base > nav {
+    display: flex;
+    justify-content: start;
+    gap: 22px;
+    padding-top: 18px;
+    font-size: 16px;
+  }
+
+  .base .name {
+    font-size: 20px;
+  }
+
+  .play {
+    --cast: min(66vw, 320px);
+    grid-template-columns: 1fr;
+  }
+
+  .play h2 {
+    margin-bottom: 8px;
+  }
+
+  .cast {
+    justify-self: end;
+  }
+
+  .view picture img {
+    height: 118vw;
+  }
+
+  .play .film,
+  .friends .film {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+  }
+
+  .lists {
+    grid-template-columns: 1fr;
+  }
+
+  .lists div:first-child ul {
+    columns: auto;
+  }
+
+
+  .asleep {
+    width: 330px;
+    margin-bottom: -19px;
+  }
+
+  .book {
+    display: block;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .side-small {
+    display: block;
+    margin-bottom: 28px;
+    padding: 10px 14px;
+    background: var(--field);
+  }
+
+  .side-small summary {
+    cursor: pointer;
+  }
+
+  .side-small h2 {
+    margin-top: 18px;
+  }
+
+  .titles {
+    padding: 8px 18px;
+  }
+
+  .titles li {
+    grid-template-columns: 1fr;
+  }
+
+  .desk {
+    margin-top: 130px;
+  }
+
+  .peek {
+    right: 8px;
+    width: 320px;
+    bottom: calc(100% - 320px * 0.397 * 0.2177);
+  }
+}
+
+@media (max-width: 480px) {
+  .room {
+    gap: 20px;
+  }
+
+  dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  dd {
+    margin-bottom: 12px;
+  }
+}

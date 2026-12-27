@@ -1,0 +1,121 @@
+<main>
+<section class="top">
+<figure class="view">
+<picture><source srcset="/images/first-small.webp" media="(max-width: 760px)"><img src="/images/first.webp" width="2400" height="1152" alt="Раск в четырёх играх: бежит в Minecraft, среди врагов в Megabonk, с физпушкой в Garry’s Mod и вместе с Пипом в Risk of Rain 2"></picture>
+<h1><span>Ваш</span> <span>персонаж</span> <span>во&nbsp;всех</span> <span>играх</span></h1>
+</figure>
+<div class="base">
+<div>{brand}</div>
+<p>Моды для {count}&nbsp;игр. Вместо обычного героя вы видите свою 3D-модель из VRChat, VRoid или Blender</p>
+{links}
+<a class="get" href="{github}/releases/latest/download/Onesona.exe">Скачать для Windows</a>
+</div>
+</section>
+
+<section class="meet" id="characters">
+<h2>Раск и Пип</h2>
+<p class="lead">Маскоты Onesona и стандартные модели в программе. Их можно переодеть</p>
+<div class="room">
+<div class="who rusk">
+<h3>Раск</h3>
+<p>Рыжий гривистый волк в худи. Может накинуть капюшон, повязать бандану и сменить мех на тёмный</p>
+<div class="switches">
+{rusk}
+</div>
+</div>
+{stage}
+<div class="who pip">
+<h3>Пип</h3>
+<p>Ушастый зверёк с огоньком на хвосте. Куртка, шарф и очки снимаются, а в лапу можно дать фонарь</p>
+<div class="switches">
+{pip}
+</div>
+</div>
+</div>
+</section>
+
+<section class="play">
+<h2>Как это выглядит в игре</h2>
+<img class="cast" loading="lazy" src="/images/hero.webp" width="1100" height="1270" alt="Рыжий волк Раск и голубой зверёк Пип сидят на краю экрана с роликом, Пип машет">
+<div class="film" role="img" aria-label="Раск и Пип сражаются с каменным титаном, Пип в пустыне отбивается от мумий и кактусов, которые обступили его кольцом, Раск катает его физпушкой, а потом они вдвоём достраивают домик">
+<video autoplay muted loop playsinline poster="/images/play.webp" width="1440" height="810"><source src="/images/play.webm" type="video/webm"><source src="/images/play.mp4" type="video/mp4"></video>
+<img src="/images/play.webp" width="1440" height="810" loading="lazy" alt="">
+</div>
+</section>
+
+<section class="eyes">
+<div>
+<h2>Вид от первого лица</h2>
+<p>Персонажа видите и вы сами: перед глазами его руки, а в Minecraft и BONELAB можно опустить взгляд и увидеть его целиком</p>
+</div>
+<div class="film" role="img" aria-label="Глазами Раска в Minecraft: он подходит к домику, смотрит на свои лапы с цветком и бросает цветок Пипу, а тот поднимает его и прыгает от радости">
+<video autoplay muted loop playsinline poster="/images/eyes.webp" width="1280" height="720"><source src="/images/eyes.webm" type="video/webm"><source src="/images/eyes.mp4" type="video/mp4"></video>
+<img src="/images/eyes.webp" width="1280" height="720" loading="lazy" alt="">
+</div>
+</section>
+
+<section class="own">
+<img src="/images/box.webp" width="900" height="1370" loading="lazy" alt="Раск несёт коробку с надписью .unitypackage, из неё выглядывает Пип">
+<div>
+<h2>Как добавить своего</h2>
+<p>Перетащите файл модели в окно программы, и персонаж готов к игре. Подойдут:</p>
+<dl>
+<dt>Аватар для VRChat</dt><dd>Пакет <code>.unitypackage</code>. Одежда, выражения лица и физика перенесутся сами</dd>
+<dt>Модель из VRoid</dt><dd>Файл <code>.vrm</code></dd>
+<dt>Модель из 3D-редактора</dt><dd>Файлы <code>.blend</code>, <code>.fbx</code> и <code>.glb</code> со скелетом. Для <code>.blend</code> нужен установленный Blender</dd>
+<dt>Архив из магазина</dt><dd><code>.zip</code>, <code>.7z</code> или <code>.rar</code></dd>
+</dl>
+<p><a href="/docs/avatar-format/#other-formats">Что именно переносится из каждого файла</a></p>
+</div>
+</section>
+
+<section class="edit">
+<figure><picture><source srcset="/images/editor-ru-light.webp" media="(prefers-color-scheme: light)"><img src="/images/editor-ru-dark.webp" width="1770" height="1140" loading="lazy" alt="Окно редактора: в середине Пип, по бокам списки частей модели, одежды и реакций"></picture>
+<figcaption>Если что-то хочется поправить, в программе есть редактор. В нём можно собрать наряды, перекрасить модель, дать персонажу предмет и выбрать, что он делает от удара или огня</figcaption></figure>
+</section>
+
+<section class="games" id="games">
+<h2>{count} игр</h2>
+<div class="lists">
+<div>
+<h3>Персонажа видят и друзья</h3>
+<ul>
+{seen}
+</ul>
+</div>
+<div>
+<h3>Персонажа видите только вы</h3>
+<ul>
+{alone}
+</ul>
+</div>
+</div>
+</section>
+
+<section class="friends" id="friends">
+<div class="film">
+<img src="/images/fire.webp" width="1600" height="900" loading="lazy" alt="Вечером Пип и Раск сидят у костра в Minecraft и переглядываются">
+</div>
+<div>
+<h2>Игра с друзьями</h2>
+<p>Если Onesona есть и у друзей, в игре вы увидите персонажей друг друга. Пересылать модели не нужно</p>
+<p>Вы можете выбрать, кому показывать своего персонажа, или совсем его скрыть. <a href="/ru/privacy/">Куда попадает модель и как её удалить</a></p>
+</div>
+<img src="/images/five.webp" width="1240" height="944" loading="lazy" alt="Пип в прыжке даёт пять присевшему Раску">
+</section>
+
+<section class="start" id="start">
+<div>
+<h2>Установка</h2>
+<ol>
+<li>Скачайте <b>Onesona.exe</b> и запустите</li>
+<li>На вкладке <b>Игры</b> выберите игру и нажмите <b>Установить</b>. Мод и всё, что ему нужно, скачается само</li>
+<li>На вкладке <b>Аватары</b> добавьте или выберите персонажа и запускайте игру</li>
+</ol>
+<p class="actions"><a class="primary" href="{github}/releases/latest/download/Onesona.exe">Скачать для Windows</a></p>
+</div>
+<picture><source srcset="/images/avatars-ru-light.webp" media="(prefers-color-scheme: light)"><img src="/images/avatars-ru-dark.webp" width="1770" height="1140" loading="lazy" alt="Вкладка «Аватары»: слева список персонажей, в середине Пип, справа его одежда и размер"></picture>
+</section>
+
+<img class="asleep" src="/images/asleep.webp" width="1240" height="728" loading="lazy" alt="Раск и Пип спят, привалившись друг к другу, рядом горит фонарь">
+</main>

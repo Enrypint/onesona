@@ -1,0 +1,13 @@
+{
+  "name": "onesona-site",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/commissioner": "^5.3.1",
+    "marked": "^18.4.4"
+  }
+}

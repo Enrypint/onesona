@@ -1,0 +1,10 @@
+# Puts the site in front of the relay. It extends crates/sona-net/compose.yaml, so paths start there. README.md explains it.
+services:
+  caddy:
+    image: onesona-site
+    build:
+      context: ../..
+      dockerfile: site/Dockerfile
+    command: caddy run --config /etc/caddy/Caddyfile
+    environment:
+      DOMAIN: ${DOMAIN}

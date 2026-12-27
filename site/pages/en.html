@@ -1,0 +1,121 @@
+<main>
+<section class="top">
+<figure class="view">
+<picture><source srcset="/images/first-small.webp" media="(max-width: 760px)"><img src="/images/first.webp" width="2400" height="1152" alt="Rusk in four games: running in Minecraft, among enemies in Megabonk, with the physics gun in Garry’s Mod and next to Pip in Risk of Rain 2"></picture>
+<h1><span>Your</span> <span>character</span> <span>in&nbsp;every</span> <span>game</span></h1>
+</figure>
+<div class="base">
+<div>{brand}</div>
+<p>Mods for {count}&nbsp;games. Instead of the usual hero you see your own 3D model from VRChat, VRoid or Blender</p>
+{links}
+<a class="get" href="{github}/releases/latest/download/Onesona.exe">Download for Windows</a>
+</div>
+</section>
+
+<section class="meet" id="characters">
+<h2>Rusk and Pip</h2>
+<p class="lead">The mascots of Onesona and the default models of the program. You can change their clothes</p>
+<div class="room">
+<div class="who rusk">
+<h3>Rusk</h3>
+<p>A red maned wolf in a hoodie. Can put the hood up, tie on a bandana and change to dark fur</p>
+<div class="switches">
+{rusk}
+</div>
+</div>
+{stage}
+<div class="who pip">
+<h3>Pip</h3>
+<p>A creature with big ears and a small flame on the tail. The jacket, scarf and goggles come off, and there is a lantern to carry</p>
+<div class="switches">
+{pip}
+</div>
+</div>
+</div>
+</section>
+
+<section class="play">
+<h2>What it looks like in a game</h2>
+<img class="cast" loading="lazy" src="/images/hero.webp" width="1100" height="1270" alt="Rusk, a red wolf, and Pip, a small blue creature, sit on the edge of the film. Pip waves">
+<div class="film" role="img" aria-label="Rusk and Pip fight a stone titan, Pip holds off a ring of mummies and cacti in a desert, Rusk swings him around with a physics gun, and then they finish a house together">
+<video autoplay muted loop playsinline poster="/images/play.webp" width="1440" height="810"><source src="/images/play.webm" type="video/webm"><source src="/images/play.mp4" type="video/mp4"></video>
+<img src="/images/play.webp" width="1440" height="810" loading="lazy" alt="">
+</div>
+</section>
+
+<section class="eyes">
+<div>
+<h2>In first person</h2>
+<p>You see your character, too: its hands are in front of you, and in Minecraft and BONELAB you can look down and see all of it</p>
+</div>
+<div class="film" role="img" aria-label="Through Rusk’s eyes in Minecraft: he walks up to the house, looks at the flower in his paws and throws it to Pip, who picks it up and jumps for joy">
+<video autoplay muted loop playsinline poster="/images/eyes.webp" width="1280" height="720"><source src="/images/eyes.webm" type="video/webm"><source src="/images/eyes.mp4" type="video/mp4"></video>
+<img src="/images/eyes.webp" width="1280" height="720" loading="lazy" alt="">
+</div>
+</section>
+
+<section class="own">
+<img src="/images/box.webp" width="900" height="1370" loading="lazy" alt="Rusk carries a box that says .unitypackage, and Pip looks out of it">
+<div>
+<h2>How to add your own</h2>
+<p>Drop the file of the model onto the program’s window, and the character is ready to play. These work:</p>
+<dl>
+<dt>An avatar for VRChat</dt><dd>The <code>.unitypackage</code>. Clothes, facial expressions and physics come along</dd>
+<dt>A model from VRoid</dt><dd>The <code>.vrm</code> file</dd>
+<dt>A model from a 3D editor</dt><dd>A <code>.blend</code>, <code>.fbx</code> or <code>.glb</code> with a skeleton. For <code>.blend</code>, Blender has to be installed</dd>
+<dt>An archive from a shop</dt><dd><code>.zip</code>, <code>.7z</code> or <code>.rar</code></dd>
+</dl>
+<p><a href="/docs/avatar-format/#other-formats">What exactly comes along from each file</a></p>
+</div>
+</section>
+
+<section class="edit">
+<figure><picture><source srcset="/images/editor-en-light.webp" media="(prefers-color-scheme: light)"><img src="/images/editor-en-dark.webp" width="1770" height="1140" loading="lazy" alt="The editor: Pip in the middle, with lists of the model’s parts, clothes and reactions on both sides"></picture>
+<figcaption>If you want to change something, the program has an editor. Put together outfits, recolour the model, give the character something to hold, and choose what it does when it is hit or on fire</figcaption></figure>
+</section>
+
+<section class="games" id="games">
+<h2>{count} games</h2>
+<div class="lists">
+<div>
+<h3>Your friends see your character, too</h3>
+<ul>
+{seen}
+</ul>
+</div>
+<div>
+<h3>Only you see your character</h3>
+<ul>
+{alone}
+</ul>
+</div>
+</div>
+</section>
+
+<section class="friends" id="friends">
+<div class="film">
+<img src="/images/fire.webp" width="1600" height="900" loading="lazy" alt="In the evening, Pip and Rusk sit at a campfire in Minecraft and look at each other">
+</div>
+<div>
+<h2>Playing with friends</h2>
+<p>If your friends have Onesona, too, you see each other’s characters in the game. There is no need to send them your model</p>
+<p>You choose who sees your character, or hide it from everybody. <a href="/en/privacy/">Where the model goes, and how to delete it</a></p>
+</div>
+<img src="/images/five.webp" width="1240" height="944" loading="lazy" alt="Pip jumps and gives Rusk, who crouches, a high five">
+</section>
+
+<section class="start" id="start">
+<div>
+<h2>Installation</h2>
+<ol>
+<li>Download <b>Onesona.exe</b> and run it</li>
+<li>On the tab <b>Games</b>, choose a game and press <b>Install</b>. The mod and everything it needs are downloaded for you</li>
+<li>On the tab <b>Avatars</b>, add or choose a character and start the game</li>
+</ol>
+<p class="actions"><a class="primary" href="{github}/releases/latest/download/Onesona.exe">Download for Windows</a></p>
+</div>
+<picture><source srcset="/images/avatars-en-light.webp" media="(prefers-color-scheme: light)"><img src="/images/avatars-en-dark.webp" width="1770" height="1140" loading="lazy" alt="The tab Avatars: a list of characters, Pip in the middle, clothes and size on the right"></picture>
+</section>
+
+<img class="asleep" src="/images/asleep.webp" width="1240" height="728" loading="lazy" alt="Rusk and Pip sleep, leaning on each other, with a lantern beside them">
+</main>

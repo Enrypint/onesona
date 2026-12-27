@@ -1,0 +1,68 @@
+# One address for people and for games.
+{
+	admin off
+	persist_config off
+	default_bind {$BIND:0.0.0.0 ::}
+	# Errors would name the addresses of players.
+	log {
+		exclude http
+	}
+	servers {
+		# Cloudflare says who is there when its tunnel ends on this computer. Nobody else is believed.
+		trusted_proxies static 127.0.0.1/32 ::1/128
+		client_ip_headers Cf-Connecting-Ip
+		max_header_size 16KB
+		timeouts {
+			read_header 10s
+		}
+	}
+}
+
+{$DOMAIN} {
+	@plain header X-Forwarded-Proto http
+	redir @plain https://{host}{uri} 308
+
+	# What games ask the relay for. Everything else is the site.
+	@relay path /play /packages/* /health
+	handle @relay {
+		reverse_proxy {$RELAY:relay:7660} {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+	handle {
+		root * {$SITE:/site}
+		encode zstd gzip
+		header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header X-Content-Type-Options nosniff
+		# Cloudflare would otherwise add a counter, and hide the address for reports behind a script.
+		header Cache-Control "public, max-age=3600, no-transform"
+		header Referrer-Policy no-referrer
+		route {
+			# The address without a language sends everybody on: to Russian if their browser names it before English, else to English.
+			# Nothing else asks for the language, so whoever picks the other one on the page stays there.
+			@russian {
+				path /
+				header_regexp Accept-Language `(?i)^((?:[^er,][^,]*|e[^n,][^,]*|r[^u,][^,]*), *)*ru([-;, ]|$)`
+			}
+			header / Cache-Control no-store
+			header / Vary Accept-Language
+			redir @russian /ru/
+			redir / /en/
+			file_server
+		}
+	}
+	# A wrong address of the site.
+	handle_errors {
+		@missing expression {err.status_code} == 404
+		handle @missing {
+			root * {$SITE:/site}
+			rewrite * /404.html
+			header Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			header X-Content-Type-Options nosniff
+			header Referrer-Policy no-referrer
+			file_server
+		}
+	}
+	header -Server
+	header -Via
+}
