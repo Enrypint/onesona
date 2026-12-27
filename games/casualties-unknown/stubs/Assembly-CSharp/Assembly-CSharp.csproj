@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+  </PropertyGroup>
+  <Import Project="../../../unity/Unity.props" />
+  <Import Project="../../../unity/stubs/Stubs.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../unity/stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
+  </ItemGroup>
+</Project>

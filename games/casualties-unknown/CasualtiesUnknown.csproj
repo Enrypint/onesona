@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+  </PropertyGroup>
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.CasualtiesUnknown</AssemblyName>
+    <RootNamespace>Sona.CasualtiesUnknown</RootNamespace>
+    <DefineConstants>$(DefineConstants);OLD_INPUT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="stubs/**" />
+    <EmbeddedResource Include="poses.json" LogicalName="poses" />
+    <Compile Include="../unity/BepInEx5.cs;../unity/GameLook.cs" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+    <ProjectReference Include="../unity/stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
+    <ProjectReference Include="stubs/Assembly-CSharp/Assembly-CSharp.csproj" Private="false" />
+    <ProjectReference Include="stubs/Unity.TextMeshPro/Unity.TextMeshPro.csproj" Private="false" />
+  </ItemGroup>
+</Project>

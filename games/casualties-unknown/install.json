@@ -1,0 +1,13 @@
+{
+  "name": "Casualties: Unknown",
+  "steam": 4576490,
+  "has": ["CasualtiesUnknown.exe", "CasualtiesUnknown_Data/Managed/Assembly-CSharp.dll"],
+  "runs": ["CasualtiesUnknown.exe"],
+  "loaders": ["bepinex-5"],
+  "engine": "BepInEx/plugins/Sona",
+  "leaves": ["BepInEx/config/dev.sona.casualtiesunknown.cfg"],
+  "open": {
+    "en": "F7: the avatars. Hold Z: the toggle wheel.",
+    "ru": "F7: аватары. Удерживать Z: колесо переключателей."
+  }
+}

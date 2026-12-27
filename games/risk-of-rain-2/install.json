@@ -1,0 +1,19 @@
+{
+  "name": "Risk of Rain 2",
+  "steam": 632360,
+  "has": ["Risk of Rain 2.exe", "Risk of Rain 2_Data/Managed/RoR2.dll"],
+  "runs": ["Risk of Rain 2.exe"],
+  "loaders": ["bepinex-5-ror2", "newtonsoft-json"],
+  "engine": "BepInEx/plugins/Sona",
+  "leaves": ["BepInEx/config/dev.sona.riskofrain2.cfg"],
+  "options": {
+    "items": true,
+    "doll": false,
+    "dollCorner": "topLeft",
+    "dollSize": 25
+  },
+  "open": {
+    "en": "F7 in the lobby or a run: the avatars. Hold Z: the toggle wheel.",
+    "ru": "F7 в лобби или забеге: аватары. Удерживать Z: колесо переключателей."
+  }
+}

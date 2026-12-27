@@ -1,0 +1,238 @@
+{
+  "styles": {
+    "drawn": {
+      "times": 2,
+      "steps": 2,
+      "hard": false,
+      "edge": 3.2,
+      "depth": 0.05,
+      "ink": [0.002, 0.001, 0.008],
+      "sky": [0.12, 0.11, 0.25],
+      "lamps": [
+        { "from": [0.55, 0.65, 0.5], "color": [0.37, 0.35, 0.55] },
+        { "from": [-0.95, 0.2, -0.25], "color": [0.1, 0.22, 1.1] }
+      ]
+    },
+    "pixels": {
+      "times": 6,
+      "steps": 0,
+      "hard": true,
+      "edge": 0,
+      "depth": 0,
+      "ink": [0, 0, 0],
+      "sky": [0.16, 0.15, 0.24],
+      "lamps": [
+        { "from": [0.75, 0.6, 0.4], "color": [0.6, 0.52, 0.56] }
+      ]
+    },
+    "dusk": {
+      "times": 6,
+      "steps": 0,
+      "hard": true,
+      "edge": 0,
+      "depth": 0,
+      "ink": [0, 0, 0],
+      "sky": [0.2, 0.15, 0.17],
+      "lamps": [
+        { "from": [0.7, 0.75, -0.1], "color": [0.95, 0.72, 0.5] }
+      ]
+    }
+  },
+  "pictures": {
+    "menu0": {
+      "style": "drawn",
+      "heading": 24,
+      "camera": 8,
+      "height": 402,
+      "at": [540, 884],
+      "seat": 0.17,
+      "trunk": { "hips": [-10, 0, 0], "chest": [10, 8, 0], "head": [-14, -14, 0] },
+      "arms": {
+        "right": { "at": "chest", "by": [-0.2, -0.2, 0.4], "elbow": [0.9, -0.5, -0.3], "curl": 30 },
+        "left": { "at": "rightHand", "by": [0.3, 0.06, 0.05], "elbow": [-0.9, -0.5, 0] }
+      },
+      "legs": {
+        "right": { "foot": [0.12, 0, 0.56], "knee": [0.25, 1, 0.35], "turn": [0, 16, 0] },
+        "left": { "foot": [0, 0, 0.68], "knee": [-0.15, 1, 0.35], "turn": [0, -6, 0] }
+      },
+      "tail": [[-0.25, 0.12, -1], [-0.55, 0.6, -1]],
+      "mood": "sad",
+      "mouth": 0,
+      "eyes": [-10, 8]
+    },
+    "load0": {
+      "style": "pixels",
+      "heading": 14,
+      "camera": 4,
+      "height": 47,
+      "at": [56, 153],
+      "seat": 0.17,
+      "trunk": { "hips": [-6, 0, 0], "chest": [2, 0, 0], "head": [14, 0, 0] },
+      "arms": {
+        "right": { "at": "ground", "by": [0.36, 0.1, -0.12], "elbow": [0.4, 0, -1] },
+        "left": { "at": "ground", "by": [-0.42, 0.06, 0.05], "elbow": [-0.4, 0, -1] }
+      },
+      "legs": {
+        "right": { "foot": [0.06, 0, 0.45], "knee": [0.15, 1, 0.3], "turn": [0, 8, 0] },
+        "left": { "foot": [-0.08, 0, 0.8], "knee": [-0.1, 1, 0], "turn": [-55, -8, 0] }
+      },
+      "tail": [[0, 0.22, -1], [0, 1.5, -0.3]],
+      "mood": "sad",
+      "mouth": 0,
+      "eyes": [4, 0]
+    },
+    "menu1": {
+      "style": "drawn",
+      "heading": 38,
+      "camera": 6,
+      "height": 408,
+      "at": [566, 890],
+      "seat": 0.17,
+      "mood": "tired",
+      "trunk": { "hips": [-6, 0, 0], "chest": [12, 4, 0], "head": [30, -10, 0] },
+      "arms": {
+        "right": { "at": "rightKnee", "by": [-0.1, 0.1, 0.02], "elbow": [0.8, -0.5, -0.4] },
+        "left": { "at": "leftKnee", "by": [0.12, 0.12, 0.06], "elbow": [-0.8, -0.5, -0.2] }
+      },
+      "legs": {
+        "right": { "foot": [0.02, 0, 0.62], "knee": [0.1, 1, 0.3], "turn": [0, 8, 0] },
+        "left": { "foot": [0.0, 0, 0.68], "knee": [0, 1, 0.3], "turn": [0, 0, 0] }
+      },
+      "tail": [[0.1, 0.25, -1], [0.0, 1.5, -0.45]],
+      "mouth": 0,
+      "eyes": [8, 0]
+    },
+    "menu2": {
+      "style": "drawn",
+      "heading": 58,
+      "camera": 6,
+      "height": 540,
+      "at": [604, 926],
+      "seat": 0.42,
+      "trunk": { "hips": [12, 0, 0], "chest": [18, 0, 0], "head": [14, -8, 8] },
+      "arms": {
+        "right": { "at": "chin", "by": [0.07, -0.42, 0], "elbow": [0.9, -0.5, -0.1] },
+        "left": { "at": "chin", "by": [-0.07, -0.42, 0], "elbow": [-0.9, -0.5, -0.1] }
+      },
+      "legs": {
+        "right": { "foot": [0.14, 0, 0.3], "knee": [0.6, 0.2, 1], "turn": [0, 30, 0] },
+        "left": { "foot": [-0.14, 0, 0.36], "knee": [-0.6, 0.2, 1], "turn": [0, -22, 0] }
+      },
+      "tail": [[0.5, 0.15, -1], [0.85, -0.75, -0.7]],
+      "mood": "scared",
+      "mouth": 0.45,
+      "eyes": [0, 0]
+    },
+    "load1": {
+      "style": "pixels",
+      "heading": 150,
+      "camera": 6,
+      "height": 50,
+      "at": [78, 149],
+      "seat": 0.17,
+      "mood": "tired",
+      "trunk": { "hips": [8, 0, 0], "chest": [26, 0, 0], "head": [32, 0, 0] },
+      "arms": {
+        "right": { "at": "rightKnee", "by": [-0.22, 0.0, 0.06], "elbow": [1, -0.1, 0] },
+        "left": { "at": "leftKnee", "by": [0.22, 0.0, 0.06], "elbow": [-1, -0.1, 0] }
+      },
+      "legs": {
+        "right": { "foot": [0.02, 0, 0.42], "knee": [0.05, 1, 0.3], "turn": [0, 5, 0] },
+        "left": { "foot": [-0.02, 0, 0.42], "knee": [-0.05, 1, 0.3], "turn": [0, -5, 0] }
+      },
+      "tail": [[0, 0.3, -1], [0, 1.7, -0.05]],
+      "mouth": 0,
+      "eyes": [0, 0]
+    },
+    "load2": {
+      "style": "pixels",
+      "heading": 100,
+      "camera": 8,
+      "height": 43,
+      "at": [58, 143],
+      "seat": 0.17,
+      "trunk": { "hips": [30, 0, 0], "chest": [44, 0, 0], "head": [14, 0, 0] },
+      "arms": {
+        "right": { "at": "ground", "by": [0.17, 0.08, 0.5], "elbow": [0.9, 0, -0.3] },
+        "left": { "at": "ground", "by": [-0.17, 0.08, 0.5], "elbow": [-0.9, 0, -0.3] }
+      },
+      "legs": {
+        "right": { "foot": [0.24, 0, 0.3], "knee": [1, 0.45, 0.35], "turn": [0, 48, 0] },
+        "left": { "foot": [-0.24, 0, 0.3], "knee": [-1, 0.45, 0.35], "turn": [0, -48, 0] }
+      },
+      "tail": [[-0.3, 1.1, -0.5], [-1, 0.1, 0]],
+      "mood": "happy",
+      "mouth": 0.35,
+      "eyes": [0, 0]
+    },
+    "end0": {
+      "style": "dusk",
+      "heading": -42,
+      "camera": 0,
+      "height": 61,
+      "at": [150, 180],
+      "seat": null,
+      "trunk": { "hips": [6, 0, 0], "chest": [14, -6, 0], "head": [6, 24, 0] },
+      "arms": {
+        "right": { "at": "shoulder", "by": [0.3, -0.38, 0.82], "elbow": [0.5, -1, -0.2], "wrist": [0, 0, -25] },
+        "left": { "at": "shoulder", "by": [-0.42, -0.8, -0.3], "elbow": [-0.6, 0, -1] }
+      },
+      "legs": {
+        "right": { "foot": [0.02, 0, 0.2], "knee": [0.1, 0.1, 1], "turn": [0, 6, 0] },
+        "left": { "foot": [-0.02, 0, -0.25], "knee": [-0.1, 0.1, 1], "turn": [12, -6, 0] }
+      },
+      "tail": [[1, 0.2, 0.25], [0.8, -0.2, 0.6]],
+      "on": "hips",
+      "mood": "amazed",
+      "mouth": 0.25,
+      "eyes": [0, 0],
+      "cargo": [135, 143, 24, 25]
+    },
+    "end1": {
+      "style": "dusk",
+      "heading": -50,
+      "camera": 0,
+      "height": 57,
+      "at": [146, 176],
+      "seat": null,
+      "trunk": { "hips": [2, 0, 0], "chest": [6, 0, 0], "head": [4, 30, 0] },
+      "arms": {
+        "right": { "at": "chin", "by": [0.16, -0.1, 0.1], "elbow": [0.9, -1, 0.2] },
+        "left": { "at": "hips", "by": [-0.3, 0.08, 0.02], "elbow": [-1, 0, -0.4] }
+      },
+      "legs": {
+        "right": { "foot": [0.12, 0, 0.12], "knee": [0.1, 0.1, 1], "turn": [0, 10, 0] },
+        "left": { "foot": [-0.12, 0, -0.1], "knee": [-0.1, 0.1, 1], "turn": [0, -10, 0] }
+      },
+      "tail": [[-0.5, -0.6, -0.7], [-0.8, -0.4, -0.5]],
+      "on": "hips",
+      "mood": "focused",
+      "mouth": 0,
+      "eyes": [0, 0],
+      "cargo": [138, 150, 26, 28]
+    },
+    "end2": {
+      "style": "dusk",
+      "heading": -8,
+      "camera": 0,
+      "height": 77,
+      "at": [144, 170],
+      "seat": null,
+      "mood": "happy",
+      "trunk": { "hips": [18, 0, 0], "chest": [30, 0, 0], "head": [4, 0, 0] },
+      "arms": {
+        "right": { "at": "shoulder", "by": [0.14, -0.24, 0.56], "elbow": [0.3, -1, -0.3], "wrist": [0, 0, 20], "curl": 14 },
+        "left": { "at": "shoulder", "by": [-0.05, -0.36, 0.5], "elbow": [-0.3, -1, -0.4], "curl": 16 }
+      },
+      "legs": {
+        "right": { "foot": [0.02, 0, 0.2], "knee": [0.1, 0.1, 1], "turn": [0, 6, 0] },
+        "left": { "foot": [-0.02, 0, -0.25], "knee": [-0.1, 0.1, 1], "turn": [12, -6, 0] }
+      },
+      "tail": [[0.05, 0.55, -1], [0.05, -0.9, -0.75]],
+      "on": "hips",
+      "mouth": 0.6,
+      "eyes": [0, 0],
+      "cargo": [135, 133, 26, 26]
+    }
+  }
+}

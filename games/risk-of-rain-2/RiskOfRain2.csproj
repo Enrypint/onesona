@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <UnityVersion>2021.3.33</UnityVersion>
+  </PropertyGroup>
+  <Import Project="../unity/Unity.props" />
+  <PropertyGroup>
+    <AssemblyName>Sona.RiskOfRain2</AssemblyName>
+    <RootNamespace>Sona.RiskOfRain2</RootNamespace>
+    <DefineConstants>$(DefineConstants);OLD_INPUT</DefineConstants>
+    <!-- The stubs of the shared library would come along, but this game's own assemblies are in a package. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../unity/BepInEx5.cs;../unity/GameLook.cs" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+    <PackageReference Include="RiskOfRain2.GameLibs" Version="1.5.0-r.1" ExcludeAssets="runtime" />
+    <ProjectReference Include="../unity/Sona.Unity/Sona.Unity.csproj" />
+  </ItemGroup>
+</Project>
