@@ -23,7 +23,7 @@ const shelves = { en: '/docs/', ru: '/ru/docs/' };
 const alternates = (pages) =>
   Object.entries(pages).map(([language, path]) => `<link rel="alternate" hreflang="${language === 'default' ? 'x-default' : language}" href="https://onesona.app${path}">\n`).join('');
 
-const brand = (language, icon = '/icon.png') => `<a class="name" href="${home[language]}"><img src="${icon}" alt="" width="28" height="28">Onesona</a>`;
+const brand = (language) => `<a class="name" href="${home[language]}"><picture><source srcset="/images/logo-light.svg" media="(prefers-color-scheme: light)"><img src="/images/logo.svg" alt="Onesona" width="172" height="63"></picture></a>`;
 function links(language, pages) {
   const { docs, games, other: [code, name] } = words[language];
   return `<nav>
@@ -42,7 +42,7 @@ function page(language, title, main, { pages = home, translated = true, kind = '
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="icon" href="/icon.png">
+<link rel="icon" href="/icon.ico">
 <link rel="stylesheet" href="/style.css">
 ${translated ? alternates(pages) : ''}</head>
 <body${kind && ` class="${kind}"`}>
@@ -259,7 +259,7 @@ rmSync(`${root}site/dist`, { recursive: true, force: true });
 for (const language of ['en', 'ru']) {
   const { privacy, docs } = words[language];
   const file = (pages) => `${pages[language].slice(1)}index.html`;
-  const values = { github: GITHUB, brand: brand(language, '/images/logo.webp'), links: links(language, home), count: games.length, more: games.length - 2, seen: gameList(groups.seen), alone: gameList(groups.alone), stage: stage(language), rusk: switches(language, 'rusk'), pip: switches(language, 'pip') };
+  const values = { github: GITHUB, brand: brand(language), links: links(language, home), count: games.length, more: games.length - 2, seen: gameList(groups.seen), alone: gameList(groups.alone), stage: stage(language), rusk: switches(language, 'rusk'), pip: switches(language, 'pip') };
   const main = read(`site/pages/${language}.html`).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? missing(name));
   write(file(home), page(language, 'Onesona', `${main}${footer(language)}`, { kind: 'home' }));
   write(file(policies), page(language, `${privacy} · Onesona`, `${policy(language)}${footer(language)}`, { pages: policies }));
@@ -275,7 +275,7 @@ write('404.html', page('en', `404 · Onesona`, `<main class="lost">
 </main>`, { translated: false }));
 
 for (const folder of ['docs/images', 'site/images']) cpSync(`${root}${folder}`, `${root}site/dist/images`, { recursive: true });
-cpSync(`${root}app/window/icons/icon.png`, `${root}site/dist/icon.png`);
+cpSync(`${root}app/window/icons/icon.ico`, `${root}site/dist/icon.ico`);
 cpSync(`${root}site/style.css`, `${root}site/dist/style.css`);
 for (const letters of ['latin', 'cyrillic']) {
   const file = `commissioner-${letters}-wght-normal.woff2`;

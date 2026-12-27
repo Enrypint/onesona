@@ -47,7 +47,7 @@ body > header {
   align-items: center;
   justify-content: space-between;
   gap: 8px 24px;
-  padding: 20px 0;
+  padding: 14px 0;
 }
 
 nav {
@@ -70,11 +70,9 @@ header a:hover,
   text-decoration: underline;
 }
 
-.name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
+.name img {
+  width: auto;
+  height: 46px;
 }
 
 h1,
@@ -284,23 +282,8 @@ dd {
   clip-path: polygon(calc(var(--lean) + var(--gap)) 0, 100% 0, 100% 100%, var(--gap) 100%);
 }
 
-.base .name {
-  gap: 12px;
-  color: inherit;
-  font-size: clamp(20px, 1.7 * var(--part), 38px);
-  text-decoration: none;
-}
-
 .base .name img {
-  width: auto;
-  height: 1.4em;
-}
-
-/* Yellow would be lost on the light grey. */
-@media (prefers-color-scheme: light) {
-  .base .name img {
-    filter: brightness(0);
-  }
+  height: clamp(58px, 4.7 * var(--part), 104px);
 }
 
 .base nav {
@@ -661,7 +644,8 @@ footer p {
 }
 
 /* The program has the same background as the page. */
-picture img {
+.edit img,
+.start img {
   border: 1px solid var(--line);
 }
 
@@ -1018,8 +1002,8 @@ td:not(:last-child) code {
     font-size: 16px;
   }
 
-  .base .name {
-    font-size: 20px;
+  .base .name img {
+    height: 46px;
   }
 
   .play {
@@ -1052,7 +1036,6 @@ td:not(:last-child) code {
   .lists div:first-child ul {
     columns: auto;
   }
-
 
   .asleep {
     width: 330px;
