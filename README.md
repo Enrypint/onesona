@@ -2,7 +2,8 @@
 
 Your own avatar in games that were never made for it. You build it once and wear it in all of them.
 
-**[onesona.app](https://onesona.app)** shows it in motion and has the download, the list of games and all guides.
+**[onesona.app](https://onesona.app)** shows it in motion and has the download, the list of games and all guides. Questions, ideas and avatars
+are welcome on **[Discord](https://discord.gg/hg2jFBYfBM)**.
 
 ![Rusk and Pip, the sample avatars, run through a canyon in Minecraft](docs/images/minecraft.jpg)
 

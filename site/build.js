@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 
 const GITHUB = 'https://github.com/Enrypint/onesona';
+const DISCORD = 'https://discord.gg/hg2jFBYfBM';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path) => readFileSync(`${root}${path}`, 'utf8').replaceAll('\r\n', '\n');
 const write = (path, text) => {
@@ -30,6 +31,7 @@ function links(language, pages) {
   return `<nav>
 <a href="${home[language]}#games">${games}</a>
 <a href="${shelves[language]}">${docs}</a>
+<a href="${DISCORD}">Discord</a>
 <a href="${GITHUB}">GitHub</a>
 <a href="${pages[code]}" hreflang="${code}" lang="${code}">${name}</a>
 </nav>`;
@@ -60,7 +62,7 @@ function footer(language) {
     ru: 'Лицензия MIT. Вдохновлено проектом <a href="https://pitr.dev/project/digitalheaven">DigitalHeaven</a> от PITR и Molten',
   }[language];
   return `<footer>
-<nav><a href="${shelves[language]}">${docs}</a><a href="${policies[language]}">${privacy}</a><a href="${policies[language]}#contact">${contact}</a><a href="${GITHUB}">GitHub</a></nav>
+<nav><a href="${shelves[language]}">${docs}</a><a href="${policies[language]}">${privacy}</a><a href="${policies[language]}#contact">${contact}</a><a href="${DISCORD}">Discord</a><a href="${GITHUB}">GitHub</a></nav>
 <p>${credit}</p>
 </footer>`;
 }

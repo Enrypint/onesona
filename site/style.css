@@ -288,9 +288,11 @@ dd {
 
 .base nav {
   display: grid;
-  grid-template-columns: max-content max-content;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-columns: max-content;
+  grid-auto-flow: column;
   align-content: center;
-  gap: 0.75em 2em;
+  gap: 0.4em 2em;
   font-size: clamp(16px, 1.1 * var(--part), 24px);
 }
 
@@ -996,8 +998,9 @@ td:not(:last-child) code {
 
   .base > nav {
     display: flex;
+    flex-wrap: wrap;
     justify-content: start;
-    gap: 22px;
+    gap: 6px 22px;
     padding-top: 18px;
     font-size: 16px;
   }

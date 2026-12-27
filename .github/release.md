@@ -7,5 +7,5 @@ Your own avatar in games that were never made for it. Download **Onesona.exe**, 
 - Players with Onesona see each other's avatars on any server, through [onesona.app](https://onesona.app). You decide who sees yours, and
   a private avatar never leaves your computer: [privacy policy](https://onesona.app/en/privacy/).
 
-The other files are the mods for those who install by hand. The guides are in the
-[README](https://github.com/Enrypint/onesona#readme).
+The other files are the mods for those who install by hand. The guides are on [onesona.app](https://onesona.app/docs/), and questions are
+welcome on [Discord](https://discord.gg/hg2jFBYfBM).
