@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::game::Line;
 use crate::record::{Merge, Part, Placed, PlacedLine, Record, hash, read, remove, write};
-use crate::{At, Consent, Result, Trouble};
+use crate::{At, Consent, Result, Trouble, text};
 
 /// A file that has to be in a certain place.
 pub struct Wanted {
@@ -95,15 +95,18 @@ impl Change {
 
     pub fn plan_line(&mut self, line: &Line, part: Part) -> Result<()> {
         let path = self.record.folder.join(&line.file);
-        let text = fs::read_to_string(&path).at(&path)?;
+        let damaged = || Trouble::Damaged { file: line.file.clone() };
+        let old = read(&path)?.ok_or_else(damaged)?;
+        let text = text::letters(&old);
         if line.is_in(&text) {
             return Ok(());
         }
-        let new = line.add_to(&text).ok_or_else(|| Trouble::failed(&line.file, "it does not look as expected"))?;
+        let line = Line { with: line.lacks(&text), ..line.clone() };
+        let new = text::bytes(&line.add_to(&text).ok_or_else(damaged)?);
         self.record.lines.retain(|placed| placed.path != path);
-        let before = Some(self.copy(text.into_bytes()));
-        self.record.lines.push(PlacedLine { path: path.clone(), part, line: line.clone(), hash: hash(new.as_bytes()), before });
-        self.writes.push((path, new.into_bytes()));
+        let before = Some(self.copy(old));
+        self.record.lines.push(PlacedLine { path: path.clone(), part, line, hash: hash(&new), before });
+        self.writes.push((path, new));
         Ok(())
     }
 

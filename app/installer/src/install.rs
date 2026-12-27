@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::archive::unpack;
 use crate::change::{Change, Wanted, merge, shorten};
@@ -15,8 +15,12 @@ use crate::game::{Game, Line, Loader, Pack, Text, loaders};
 use crate::permission;
 use crate::record::{Part, Placed, Record, hash, hash_of, remove, remove_empty, write};
 use crate::version;
-use crate::{At, Result, Trouble};
+use crate::{At, Result, Trouble, text};
 
+/// The version of this program.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Clone)]
 pub struct Installer {
     pub pack: Pack,
     pub computer: Computer,
@@ -46,8 +50,12 @@ pub struct Status {
     /// Settings that the mod wrote, which the player can keep.
     pub leaves: Vec<String>,
     pub builds: bool,
-    /// Nothing has to be installed here. An avatar that was built for the game is all there is.
+    /// Nothing has to be installed here. Avatars that were built for the game are all there is.
     pub only_builds: bool,
+    /// The player switched these avatars off.
+    pub is_off: bool,
+    /// See [`Game::options`].
+    pub options: Map<String, Value>,
     pub open: Text,
     pub note: Option<Text>,
 }
@@ -102,6 +110,7 @@ pub struct Consent {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Step {
     Download { name: String, done: u64, size: u64 },
+    Unpack { name: String, done: u64, size: u64 },
     Write,
 }
 
@@ -217,6 +226,8 @@ impl Installer {
             leaves: Vec::new(),
             builds: game.builds,
             only_builds: false,
+            is_off: record.as_ref().is_some_and(|record| record.off),
+            options: game.options.clone(),
             open: game.open.clone(),
             note: game.note.clone(),
         };
@@ -233,7 +244,7 @@ impl Installer {
         });
 
         let files = self.mod_files(game, &base)?;
-        status.only_builds = game.builds && files.is_empty() && game.line.is_none() && game.loaders.is_empty();
+        status.only_builds = game.builds && files.is_empty() && game.loaders.is_empty();
         let mut counts = Counts::default();
         for wanted in files {
             let now = hash_of(&wanted.path)?;
@@ -250,7 +261,7 @@ impl Installer {
             }
         }
         if let Some(line) = &game.line {
-            let is_there = fs::read_to_string(folder.join(&line.file)).is_ok_and(|text| line.is_in(&text));
+            let is_there = has_line(&folder, line);
             let was_there = record.as_ref().is_some_and(|record| record.lines.iter().any(|placed| placed.part == Part::Mod));
             *match (is_there, was_there) {
                 (true, _) => &mut counts.right,
@@ -258,7 +269,10 @@ impl Installer {
                 (false, false) => &mut counts.missing,
             } += 1;
         }
+        let is_by_newer = record.as_ref().is_some_and(|record| version::is_newer(&record.version, VERSION));
         status.state = match counts {
+            // An older program leaves the mod alone.
+            Counts { old: 1.., lost: 0, .. } if is_by_newer && status.foreign.is_empty() => State::Ready,
             Counts { right: 0, old: 0, lost: 0, .. } => State::Without,
             Counts { lost: 1.., .. } => State::Broken,
             Counts { old: 1.., .. } => State::Old,
@@ -273,9 +287,16 @@ impl Installer {
             _ => State::Ready,
         };
         if status.only_builds {
-            let noted = record.iter().flat_map(|record| &record.files).any(|file| file.path.exists());
-            let is_there = noted || game.made.iter().any(|pattern| !matches(&base, pattern).is_empty());
-            status.state = if is_there { State::Ready } else { State::Without };
+            let noted = || record.iter().flat_map(|record| &record.files).any(|file| file.path.exists());
+            let made = || game.made.iter().any(|pattern| !matches(&base, pattern).is_empty());
+            let is_there = if game.made.is_empty() { noted() } else { made() };
+            // An update of the game takes our line out.
+            let is_seen = game.line.is_none() || counts.right > 0 || status.is_off;
+            status.state = match (is_there, is_seen) {
+                (false, _) => State::Without,
+                (true, false) => State::Broken,
+                (true, true) => State::Ready,
+            };
         }
         let is_cut_off = record.is_some_and(|record| !record.finished);
         let lacks_loader = status.loaders.iter().any(|loader| loader.state != LoaderState::Ready);
@@ -287,12 +308,15 @@ impl Installer {
     }
 
     fn status_of_loader(&self, game: &Game, loader: &Loader, folder: &Path, record: Option<&Record>) -> Result<LoaderStatus> {
-        let proof = matches(folder, &loader.proof).into_iter().next();
-        let found = proof.as_deref().and_then(version::of_file);
-        let is_old =
-            || loader.least.as_deref().zip(found.as_deref()).is_some_and(|(least, found)| !version::is_at_least(found, least));
+        let places = self.places(game, folder, &loader.proof);
+        let (proof, found) = places
+            .iter()
+            .map(|place| proof_in(loader, place))
+            .find(|(proof, _)| proof.is_none())
+            .unwrap_or_else(|| proof_in(loader, folder));
+        let is_old = || is_too_old(loader, found.as_deref());
         let is_plugged = || match &loader.line {
-            Some(line) => fs::read_to_string(folder.join(&line.file)).is_ok_and(|text| line.is_in(&text)),
+            Some(line) => has_line(folder, line),
             None => true,
         };
         // Files that the loader itself rewrites do not count.
@@ -325,7 +349,9 @@ impl Installer {
     fn other_mods(&self, game: &Game, loader: &Loader, folder: &Path, record: Option<&Record>) -> Result<Vec<String>> {
         let mut ours: Vec<PathBuf> = self.mod_files(game, &self.base(game, folder))?.into_iter().map(|file| file.path).collect();
         ours.extend(record.iter().flat_map(|record| &record.files).map(|file| file.path.clone()));
-        let entries = loader.mods.iter().flat_map(|mods| fs::read_dir(folder.join(mods)).into_iter().flatten().flatten());
+        let folders =
+            loader.mods.iter().flat_map(|mods| self.places(game, folder, mods).into_iter().map(move |place| place.join(mods)));
+        let entries = folders.flat_map(|mods| fs::read_dir(mods).into_iter().flatten().flatten());
         let others = entries.map(|entry| entry.path()).filter(|path| !ours.iter().any(|own| own.starts_with(path)));
         Ok(others.filter(|path| path.is_file() || !is_bare(path)).map(|path| shorten(&path, folder)).collect())
     }
@@ -333,6 +359,21 @@ impl Installer {
     /// Where the mod goes: the game's folder, or one in the player's files.
     fn base(&self, game: &Game, folder: &Path) -> PathBuf {
         game.to.as_ref().map_or_else(|| folder.to_owned(), |to| self.computer.expand(to))
+    }
+
+    /// The folder to which a path of the game is relative, and those in which a launcher runs the game, if they have it too.
+    fn places(&self, game: &Game, folder: &Path, path: &str) -> Vec<PathBuf> {
+        let mut places = vec![folder.to_owned()];
+        if let Some(apart) = game.apart.as_ref().filter(|apart| apart.has(path)) {
+            let name = |path: &Path| path.file_name().map(|name| name.to_string_lossy().into_owned());
+            let mut versions: Vec<String> = matches(folder, &apart.versions).iter().filter_map(|version| name(version)).collect();
+            if versions.is_empty() {
+                let writes = self.loaders(game).flat_map(|loader| &loader.writes);
+                versions.extend(writes.filter_map(|written| name(Path::new(&written.path).parent()?)));
+            }
+            places.extend(apart.folders(&self.computer, folder, &versions));
+        }
+        places
     }
 
     pub(crate) fn mod_files(&self, game: &Game, base: &Path) -> Result<Vec<Wanted>> {
@@ -344,7 +385,8 @@ impl Installer {
                 let more = places.filter(|place| *place != base.join(&path));
                 files.extend(more.map(|path| Wanted { path, bytes: bytes.clone(), part: Part::Mod }));
             }
-            files.push(Wanted { path: base.join(path), bytes, part: Part::Mod });
+            let places = self.places(game, base, &path);
+            files.extend(places.iter().map(|place| Wanted { path: place.join(&path), bytes: bytes.clone(), part: Part::Mod }));
         }
         Ok(files)
     }
@@ -363,7 +405,10 @@ impl Installer {
         for loader in self.loaders(game) {
             let state = self.status_of_loader(game, loader, &folder, old.as_ref())?.state;
             if matches!(state, LoaderState::Missing | LoaderState::TooOld) {
-                wanted.extend(self.loader_files(loader, &folder, tell)?);
+                let places = self.places(game, &folder, &loader.proof);
+                for place in places.iter().filter(|place| places.len() == 1 || proof_in(loader, place).0.is_none()) {
+                    wanted.extend(self.loader_files(loader, place, tell)?);
+                }
             }
         }
         let base = self.base(game, &folder);
@@ -383,8 +428,7 @@ impl Installer {
             change.plan_merge(&folder.join(&json.file), &json.add)?;
         }
         let record = change.carry_out()?;
-        self.settle(&file, Some(record))?;
-        self.welcome()
+        self.settle(&file, Some(record))
     }
 
     fn loader_files(&self, loader: &Loader, folder: &Path, tell: &mut dyn FnMut(Step) -> bool) -> Result<Vec<Wanted>> {
@@ -408,14 +452,44 @@ impl Installer {
         Ok(wanted)
     }
 
-    /// Puts the sample avatars into an empty library, so that there is something to wear.
-    pub fn welcome(&self) -> Result<()> {
+    /// Lets a game that only has builds show them or not, by the line that leads to them.
+    pub fn show_builds(&self, id: &str, on: bool) -> Result<()> {
+        if on {
+            return self.install(id, Consent::default(), &mut |_| true);
+        }
+        let game = self.pack.game(id)?;
+        if self.computer.runs(game) {
+            return Err(Trouble::Running);
+        }
+        let old = self.record(game)?;
+        let (folder, _) = self.folder(game, old.as_ref()).ok_or(Trouble::Missing)?;
+        let mut record = old.unwrap_or_else(|| Record { finished: true, ..Record::new(&folder) });
+        if let Some(line) = &game.line {
+            // Somebody may have written it by hand.
+            take_line(&folder.join(&line.file), &Line { with: Vec::new(), ..line.clone() })?;
+        }
+        record.off = true;
+        fs::create_dir_all(self.records()).at(&self.records())?;
+        record.save(&self.record_file(game))
+    }
+
+    /// Puts the sample avatars into a new library, so that there is something to wear, and keeps them as new as this program. What
+    /// the player changed or deleted stays like that. `known` has the SHA-256 of those that came from here, by file.
+    pub fn welcome(&self, known: &mut IndexMap<String, String>) -> Result<()> {
         let folder = self.computer.sona.join("avatars");
+        let is_new = !folder.exists();
         fs::create_dir_all(&folder).at(&folder)?;
-        if is_bare(&folder) {
-            for (name, bytes) in self.pack.avatars()? {
-                write(&folder.join(name), &bytes)?;
+        for (name, bytes) in self.pack.avatars()? {
+            let (path, sample) = (folder.join(&name), hash(&bytes));
+            let now = hash_of(&path)?;
+            let is_ours = now.is_some() && now.as_ref() == known.get(&name);
+            if now.as_ref() != Some(&sample) {
+                if !is_new && !is_ours {
+                    continue;
+                }
+                write(&path, &bytes)?;
             }
+            known.insert(name, sample);
         }
         Ok(())
     }
@@ -452,14 +526,14 @@ impl Installer {
                     Some(lent) => write(&file.path, &fs::read(lent).at(lent)?)?,
                     None => remove(&file.path)?,
                 },
+                // Another mod took the place of an avatar that is gone.
+                Some(_) if file.part == Part::Avatar => {}
                 Some(_) => takeout.changed.push(shorten(&file.path, &base)),
                 None => {}
             }
         }
         for placed in record.lines.iter().filter(|line| goes(line.part)) {
-            if let Ok(text) = fs::read_to_string(&placed.path) {
-                write(&placed.path, placed.line.take_from(&text).as_bytes())?;
-            }
+            take_line(&placed.path, &placed.line)?;
         }
         for placed in record.merges.iter().filter(|merge| goes(merge.part)) {
             let now = fs::read(&placed.path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
@@ -473,7 +547,9 @@ impl Installer {
             if path.is_dir() { fs::remove_dir_all(&path).at(&path)? } else { remove(&path)? }
         }
         for loader in loaders.iter().filter(|_| takeout.shared_with.is_empty()) {
-            forget_leaves(loader, &folder, &record);
+            for place in self.places(game, &folder, &loader.proof) {
+                forget_leaves(loader, &place, &record);
+            }
         }
         remove_empty(&record.folders);
 
@@ -514,6 +590,14 @@ impl Installer {
         record.save(&file)
     }
 
+    /// Forgets an avatar that is gone from the game.
+    pub fn forget_avatar(&self, id: &str, path: &Path) -> Result<()> {
+        let game = self.pack.game(id)?;
+        let Some(mut record) = self.record(game)? else { return Ok(()) };
+        record.files.retain(|file| file.path != path);
+        record.save(&self.record_file(game))
+    }
+
     /// Asks Windows to let the player write into the game's folder.
     #[cfg(windows)]
     pub fn allow_writing(&self, id: &str) -> Result<()> {
@@ -539,6 +623,27 @@ impl Installer {
         let is_empty = record.files.is_empty() && record.lines.is_empty();
         self.settle(&file, (!is_empty).then_some(record))
     }
+}
+
+fn has_line(folder: &Path, line: &Line) -> bool {
+    fs::read(folder.join(&line.file)).is_ok_and(|bytes| line.is_in(&text::letters(&bytes)))
+}
+
+fn take_line(file: &Path, line: &Line) -> Result<()> {
+    let Ok(bytes) = fs::read(file) else { return Ok(()) };
+    let left = text::bytes(&line.take_from(&text::letters(&bytes)));
+    if left == bytes { Ok(()) } else { write(file, &left) }
+}
+
+/// The file that shows that the loader is in a folder, and its version if it tells it.
+fn proof_in(loader: &Loader, folder: &Path) -> (Option<PathBuf>, Option<String>) {
+    let proof = matches(folder, &loader.proof).into_iter().next();
+    let found = proof.as_deref().and_then(version::of_file);
+    (proof, found)
+}
+
+fn is_too_old(loader: &Loader, found: Option<&str>) -> bool {
+    loader.least.as_deref().zip(found).is_some_and(|(least, found)| !version::is_at_least(found, least))
 }
 
 #[derive(Default)]

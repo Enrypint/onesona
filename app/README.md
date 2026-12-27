@@ -4,11 +4,11 @@ One window that finds your games, puts Sona into them and dresses you.
 
 | Page | What it does |
 |---|---|
-| Games | Finds supported games, installs the mod with everything it needs, repairs, updates and removes it |
-| Avatars | Shows your avatars, wears one in every game, switches its clothes, opens it in the editor, and builds it for games that only load their own formats |
-| Settings | The relay, options that all games share, the language |
+| Avatars | Your avatars. The chosen one is worn in every game. Its toggles, its size, head and physics, and the editor |
+| Games | One page for each game: installs, repairs, updates and removes the mod, changes its options, and builds avatars for games that only load their own formats |
+| Settings | Height, sound and textures, the avatar server, the language |
 
-The pages are Svelte code in [`../studio`](../studio), next to the editor that also runs as a website. The work is Rust.
+The pages and the editor are Svelte code in [`../studio`](../studio). The work is Rust.
 
 | Folder | What it is |
 |---|---|
@@ -21,10 +21,18 @@ The pages are Svelte code in [`../studio`](../studio), next to the editor that a
   Sona's folder. If the computer goes off half way, the next start puts everything back.
 - Files that Sona did not put there are never replaced without a yes, and removing gives them back.
 - Mod loaders come from their authors over HTTPS. Their size and SHA-256 are in `installer/loaders.json`; anything else is
-  thrown away. A download is never started by this program, only unpacked.
+  thrown away. Installing never starts a download, it only unpacks it.
+- Builds for Deadlock need two programs by other people, and they do start them: Source 2 Viewer and Valve's compiler from CSDK 13.
+  They are in the same list, are downloaded when the player presses the button that says so, and stay in Sona's folder `tools`.
+  Removing Sona from Deadlock deletes them.
 - The program runs without administrator rights. If Windows protects the folder of a game, Windows itself asks whether you may
   write into that one folder.
-- It asks GitHub for a newer version only if you allow it, and it sends nothing else anywhere.
+- Mods that it installed renew by themselves while their games are closed. Files that somebody changed, and mod loaders that would
+  have to be downloaded, wait for a press on the button.
+- If you allow it, it also asks GitHub for a newer version of itself, checks the file against the SHA-256 that GitHub names, takes
+  its place and starts it.
+- When you make an avatar private or delete it, it asks the avatar server to delete its copy, if this computer ever sent one there.
+  The program sends nothing else anywhere. Games talk to the server by themselves, see [Multiplayer](../docs/multiplayer.md).
 
 ## Protected folders
 
@@ -64,16 +72,22 @@ Add `games/<game>/install.json`. `installer/src/game.rs` explains every key.
 Games that load no foreign code get `"builds": true` instead: their avatars come out of a converter, and `window/src/builds.rs`
 calls it. If such a game needs no files of ours at all, the page Games leads to the page Avatars.
 
+`options` lists the settings of the mod that the page Games can change, with what they are before the player chooses: `firstPerson`,
+`doll`, `dollCorner` and `dollSize`. The mod reads them from `games.<game>` in the shared settings.
+
 `has` proves that a folder is the game, so copies from any store are found. The mod itself comes from the archive that
 `package.ps1` makes for the game. Every file in it needs `sona` in its path, which tells our files from everybody else's.
 
+Some launchers run every version of a game in a folder of its own, with its own mods. `apart` says where their settings are and
+which folders they mean, and the mod goes there as well.
+
 ## Build
 
-You need Node.js 22.12 or newer, Rust 1.91 or newer, and the archives of the mods in `downloads`, from `package.ps1` or a release.
+You need Node.js 22.12 or newer, Rust 1.93 or newer, and the archives of the mods in `downloads`, from `package.ps1` or a release.
 Another folder can be named with `ONESONA_DOWNLOADS`.
 
 ```sh
-cd studio && npm install && npm run build:app
+cd studio && npm install && npm run build
 cd ../app && cargo build --release --features tauri/custom-protocol
 ```
 

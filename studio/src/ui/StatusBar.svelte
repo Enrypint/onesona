@@ -1,20 +1,19 @@
 <script lang="ts">
-  // Problems with the avatar, each with a link to its setting, and when the browser last kept the work.
+  // Problems with the avatar, each with a link to its setting.
   import { tick } from 'svelte';
-  import { GAMES } from '../document';
+  import { GAMES, isKind } from '../document';
   import type { Finding } from '../avatar';
   import { studio } from '../studio.svelte';
   import Icon from './Icon.svelte';
   import { t } from '../words.svelte';
 
   let open = $state(true);
-  const { problems, keptAt } = $derived(studio);
-  const time = $derived(keptAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  const { problems } = $derived(studio);
 
   async function jump({ at, game }: Finding) {
     const [kind, name] = at as [string, string?];
     studio.choose(game ?? '');
-    if (name && (kind === 'props' || kind === 'springs' || kind === 'toggles' || kind === 'reactions')) studio.select(kind, name);
+    if (name && isKind(kind)) studio.select(kind, name);
     await tick();
     let place: HTMLElement | null = null;
     for (let path = at; path.length && !place; path = path.slice(0, -1)) {
@@ -23,12 +22,15 @@
     if (!place) return;
     place.closest('details')?.setAttribute('open', '');
     place.scrollIntoView({ block: 'center' });
-    (place.querySelector<HTMLElement>('.value input, .value button') ?? place).focus();
+    const control = place.querySelector<HTMLElement>(':is(.value, li) :is(input, button)') ?? place;
+    control.focus();
     place.animate([{ background: 'var(--accent)' }, {}], 700);
+    // A missing bone is there to be chosen.
+    if (kind === 'model' && name === 'bones') control.click();
   }
 
   const where = ({ at, game }: Finding) =>
-    [game && GAMES[game], at[0] === 'model' ? t('Model') : (at[1] ?? t('Details'))].filter(Boolean).join(', ');
+    [game && GAMES[game], at[0] === 'model' ? t('Model') : (at[1] ?? t('About'))].filter(Boolean).join(', ');
 </script>
 
 <footer>
@@ -53,7 +55,6 @@
     {:else}
       <span class="good"><Icon name="good" />{t('No problems')}</span>
     {/if}
-    {#if time}<span class="dim">{t('Kept in this browser at {time}', { time })}</span>{/if}
   </div>
 </footer>
 

@@ -86,6 +86,54 @@
       "BepInEx/"
     ]
   },
+  "bepinex-5-ror2": {
+    "name": "BepInEx",
+    "version": "5.4.2122",
+    "page": "https://thunderstore.io/package/bbepis/BepInExPack/",
+    "files": [
+      {
+        "url": "https://thunderstore.io/package/download/bbepis/BepInExPack/5.4.2122/",
+        "size": 653022,
+        "sha256": "8a98c3cfa83c920d21c447e0b7606c8a26ab218c35c478394a1fb080efbdb527",
+        "unpack": "BepInExPack/"
+      }
+    ],
+    "proof": "BepInEx/core/BepInEx.dll",
+    "least": "5.4.21",
+    "mods": [
+      "BepInEx/plugins",
+      "BepInEx/patchers"
+    ],
+    "leaves": [
+      "BepInEx/config/BepInEx.cfg",
+      "BepInEx/cache",
+      "BepInEx/LogOutput.log",
+      "BepInEx/config/",
+      "BepInEx/plugins/",
+      "BepInEx/patchers/",
+      "BepInEx/"
+    ]
+  },
+  "newtonsoft-json": {
+    "name": "Newtonsoft.Json",
+    "version": "12.0.3",
+    "page": "https://www.nuget.org/packages/Newtonsoft.Json/12.0.3",
+    "files": [
+      {
+        "url": "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/12.0.3/newtonsoft.json.12.0.3.nupkg",
+        "size": 2596051,
+        "sha256": "3d21caf909f9db2b5d13249d6728c2506c55e72e2123fbe2af65a056c0a0bf9d",
+        "to": "BepInEx/core",
+        "unpack": "lib/netstandard2.0/"
+      }
+    ],
+    "proof": "BepInEx/core/Newtonsoft.Json.dll",
+    "least": "12.0",
+    "mods": [
+      "BepInEx/plugins",
+      "BepInEx/patchers"
+    ]
+  },
   "zombiebuddy": {
     "name": "ZombieBuddy",
     "version": "2.3.4",
@@ -214,6 +262,56 @@
     ],
     "leaves": [
       "mods/"
+    ]
+  },
+  "source-2-viewer": {
+    "name": "Source 2 Viewer",
+    "version": "21.2",
+    "page": "https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/21.2",
+    "files": [
+      {
+        "name": "Source 2 Viewer",
+        "url": "https://github.com/ValveResourceFormat/ValveResourceFormat/releases/download/21.2/cli-windows-x64.zip",
+        "size": 67735296,
+        "sha256": "baf2c34a5d6a7b8424a9f67444823871bdf585f3a3be8d1bd1c2e92974da41ba"
+      }
+    ],
+    "proof": "Source2Viewer-CLI.exe",
+    "room": 168610422
+  },
+  "csdk": {
+    "name": "CSDK",
+    "version": "13",
+    "page": "https://deadlockmodding.pages.dev/modding-tools/csdk-13",
+    "files": [
+      {
+        "name": "CSDK 13",
+        "url": "https://drive.usercontent.google.com/download?id=1bAM-S06aLAzX6mUOVdkhCoznj7SvwMZC&export=download&confirm=t",
+        "size": 1688801661,
+        "sha256": "32c64c4e3a6e3f17ed92e89e8941e2f0034696900d762e1370f682780f888386",
+        "unpack": "Reduced_CSDK_13/"
+      }
+    ],
+    "proof": "game/bin/win64/resourcecompiler.exe",
+    "room": 2000000000,
+    "skip": [
+      "content/citadel",
+      "csdkcfg.exe",
+      "game/_toolsettings/",
+      "game/bin_server/",
+      "game/citadel/dev/",
+      "game/citadel/maps/",
+      "game/citadel/materials/",
+      "game/citadel/models/",
+      "game/citadel/panorama/",
+      "game/citadel/particles/",
+      "game/citadel/rpt/",
+      "game/citadel/save/",
+      "game/citadel/shadercache/",
+      "game/citadel_",
+      "game/core/maps/",
+      "game/core/sounds/",
+      "game/core/tools/"
     ]
   }
 }

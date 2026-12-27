@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { blank, unusedName } from '../document';
   import type { Reaction, Trigger } from '../engine';
   import { pick } from '../files';
   import { isState, studio } from '../studio.svelte';
@@ -34,9 +33,7 @@
     studio.edit((manifest) => change(manifest.reactions[name]!), gesture);
 
   function add(trigger: string) {
-    const name = unusedName(t(TRIGGERS[trigger as Trigger]), studio.manifest!.reactions);
-    studio.edit((manifest) => void (manifest.reactions[name] = { ...blank('reactions'), on: trigger as Trigger }));
-    studio.select('reactions', name);
+    studio.add('reactions', t(TRIGGERS[trigger as Trigger]), { on: trigger as Trigger });
   }
 
   async function addSounds(name: string) {
@@ -56,7 +53,7 @@
     [name.toLowerCase() !== t(TRIGGERS[on]).toLowerCase() && t(TRIGGERS[on]), on === 'damaged' && tier && t(tier)].filter(Boolean).join(', ');
 </script>
 
-<Entries kind="reactions" title={t('Reactions')} empty={t('Looks and sounds that the game sets off, for example when you are hit.')}>
+<Entries kind="reactions" title={t('Reactions')} empty={t('Looks and sounds for events in the game, such as a hit.')}>
   {#snippet actions()}
     <Picker label={t('Add a reaction')} caption="" options={triggers} onpick={add} />
   {/snippet}
@@ -96,7 +93,7 @@
     {/if}
     <Row label={t('Preview')}>
       <button aria-pressed={studio.held === name} onclick={() => studio.hold(studio.held === name ? '' : name)}>
-        <Icon name={studio.held === name ? 'eye' : 'hidden'} />{t('Keep on while editing')}
+        <Icon name={studio.held === name ? 'eye' : 'hidden'} />{t('Show while editing')}
       </button>
     </Row>
     {#each reaction.play as path (path)}

@@ -8,6 +8,7 @@
 
 <script lang="ts">
   // A list to choose from, with a filter when it is long.
+  import { flushSync, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import { t } from '../words.svelte';
 
@@ -19,8 +20,12 @@
     caption?: string;
     onpick: (value: string) => void;
     onpoint?: (value?: string) => void;
+    /** Gets a way to choose from elsewhere, and leaves the list open while the author clicks in the viewport. */
+    onopen?: (choose: (value: string) => void) => void;
+    /** Looks like plain text with this in it, instead of like a field. */
+    children?: Snippet;
   }
-  let { label, options, value, caption, onpick, onpoint }: Props = $props();
+  let { label, options, value, caption, onpick, onpoint, onopen, children }: Props = $props();
 
   let button: HTMLButtonElement;
   let list = $state<HTMLElement>();
@@ -37,7 +42,10 @@
     open = event.newState === 'open';
     if (!open) return onpoint?.();
     filter = '';
+    onopen?.((value) => pick({ value }));
     active = Math.max(0, options.findIndex((option) => option.value === value));
+    // The place depends on the size, and that on the options.
+    flushSync();
     const anchor = button.getBoundingClientRect();
     const popup = list!.getBoundingClientRect();
     const below = innerHeight - anchor.bottom > Math.min(popup.height, 260) || anchor.top < popup.height;
@@ -52,9 +60,19 @@
     if (option) onpick(option.value);
   }
 
+  /** A list that stays open during clicks in the viewport closes with any other click, and with Escape. */
+  function onpointerdown({ target }: PointerEvent) {
+    if (open && onopen && !(target instanceof HTMLCanvasElement) && !list!.contains(target as Node) && !button.contains(target as Node)) list!.hidePopover();
+  }
+  function onescape(event: KeyboardEvent) {
+    if (!open || !onopen || event.key !== 'Escape') return;
+    event.stopPropagation();
+    pick();
+  }
+
   function point(index: number) {
     active = index;
-    onpoint?.(shown[index]?.value);
+    onpoint?.(shown[index]?.value ?? '');
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -69,15 +87,19 @@
   }
 </script>
 
+<svelte:window onpointerdowncapture={onpointerdown} onkeydowncapture={onescape} />
+
 <button
   bind:this={button}
-  class={{ field: caption === undefined, icon: caption === '' }}
+  class={{ field: caption === undefined && !children, icon: caption === '', line: children }}
   aria-label={label}
   aria-haspopup="listbox"
   aria-expanded={open}
   onclick={() => list!.togglePopover()}
 >
-  {#if caption !== undefined}
+  {#if children}
+    {@render children()}
+  {:else if caption !== undefined}
     <Icon name="plus" />{caption}
   {:else}
     <span class={["cut", { dim: !current }]}>{current ? title(current) : value || t('Choose')}</span><Icon name="chevron" />
@@ -85,7 +107,7 @@
 </button>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="popup" popover="auto" bind:this={list} {ontoggle} {onkeydown}>
+<div class="popup" popover={onopen ? 'manual' : 'auto'} bind:this={list} {ontoggle} {onkeydown}>
   {#if options.length > LONG}
     <input placeholder={t('Filter')} aria-label={t('Filter {label}', { label })} bind:value={filter} oninput={() => point(0)} />
   {/if}
@@ -116,6 +138,13 @@
     padding: 0 3px 0 6px;
     background: var(--field);
     box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .line {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    text-align: left;
   }
 
   .popup {

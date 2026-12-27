@@ -10,17 +10,10 @@ class Language {
 }
 export const language = new Language();
 
-const plurals = new Intl.PluralRules('ru');
-
-/** The words in the player's language. Names in braces are filled in from `values`. Russian has three forms of a word for
-    numbers: `{count|игра|игры|игр}` becomes the one that fits. */
+/** The words in the player's language. Names in braces are filled in from `values`. */
 export function t(words: Words, values: Record<string, string | number> = {}): string {
   const text = language.now === 'ru' ? russian[words] : words;
-  return text.replace(/\{(\w+)(?:\|([^|}]*)\|([^|}]*)\|([^|}]*))?\}/g, (_, name, one, few, many) => {
-    if (one === undefined) return String(values[name]);
-    const form = plurals.select(Number(values[name]));
-    return form === 'one' ? one : form === 'few' ? few : many;
-  });
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name]));
 }
 
 /** Translates a sentence of the engine, which speaks English, by the pattern that it fits. */

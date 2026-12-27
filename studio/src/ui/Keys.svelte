@@ -3,11 +3,10 @@
   import { t, type Words } from '../words.svelte';
 
   const KEYS: [keys: string, what: Words][] = [
-    ['Ctrl O', 'Open a file'],
-    ['Ctrl S', 'Save the .sona file'],
+    ['Ctrl S', 'Save'],
     ['Ctrl Z', 'Undo'],
     ['Ctrl Shift Z', 'Redo'],
-    ['Space', 'Try the selected toggle or reaction'],
+    ['Space', 'Try the selected entry'],
     ['F2', 'Rename'],
     ['Delete', 'Delete the selected entry'],
     ['Alt ↑ ↓', 'Move the entry up or down'],
@@ -15,6 +14,7 @@
     ['1 … 7', 'Poses'],
     ['V', 'Next view'],
     ['F', 'Show the whole avatar'],
+    ['B', 'Show the bones'],
     ['G R S', 'Move, rotate or scale the prop'],
     ['Shift drag', 'Change a number slowly'],
   ];

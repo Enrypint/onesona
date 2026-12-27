@@ -1,6 +1,7 @@
 <script lang="ts">
   // What a toggle or a reaction changes: parts, materials and shapes.
   import type { Snippet } from 'svelte';
+  import { groupName } from '../document';
   import type { Look } from '../engine';
   import { studio } from '../studio.svelte';
   import Choice from './Choice.svelte';
@@ -8,6 +9,7 @@
   import NumberField from './NumberField.svelte';
   import Picker, { type Option } from './Picker.svelte';
   import Row from './Row.svelte';
+  import TextField from './TextField.svelte';
   import { t } from '../words.svelte';
 
   interface Props {
@@ -39,6 +41,15 @@
 {#snippet removal(label: string, remove: () => void)}
   <button class="icon" title={t('Remove')} aria-label={t('Remove {label}', { label })} onclick={remove}><Icon name="remove" /></button>
 {/snippet}
+
+<Row label={t('Group')} path={[kind, name, 'group']}>
+  <TextField
+    label={t('Group')}
+    value={groupName(look.group)}
+    placeholder={t('Takes the place of others')}
+    onchange={(group) => edit((look) => void (look.group = group.trimStart()), `${name} group`)}
+  />
+</Row>
 
 {#each parts as { part, act } (part)}
   <Row label={part} path={[kind, name, act, part]}>
@@ -73,6 +84,10 @@
   </Row>
 {/each}
 
+{#if !parts.length && !Object.keys(look.materials).length && !Object.keys(look.shapes).length}
+  <p class="dim">{t('Choose what changes: a part of the model, a material or a shape.')}</p>
+{/if}
+
 <div class="add">
   <Picker
     label={t('Add a part')}
@@ -99,6 +114,10 @@
 </div>
 
 <style>
+  p {
+    padding: 4px var(--pad) 4px 22px;
+  }
+
   .gap {
     flex: 1;
   }

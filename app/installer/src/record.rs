@@ -9,11 +9,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::game::Line;
+use crate::install::VERSION;
 use crate::{At, Result, Trouble};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Record {
     pub folder: PathBuf,
+    /// The version of the program that installed this.
+    #[serde(default)]
+    pub version: String,
     /// False from before the first change until after the last one.
     pub finished: bool,
     pub files: Vec<Placed>,
@@ -24,6 +28,9 @@ pub struct Record {
     /// Whether the player was given the right to write into the folder.
     #[serde(default)]
     pub permission: bool,
+    /// The player switched the avatars off, so our line is missing on purpose.
+    #[serde(default)]
+    pub off: bool,
     /// Files of an older version that this one has no more. Only an unfinished record has any.
     #[serde(default)]
     pub gone: Vec<Placed>,
@@ -84,12 +91,14 @@ impl Record {
     pub fn new(folder: &Path) -> Self {
         Self {
             folder: folder.to_owned(),
+            version: VERSION.to_owned(),
             finished: false,
             files: Vec::new(),
             folders: Vec::new(),
             lines: Vec::new(),
             merges: Vec::new(),
             permission: false,
+            off: false,
             gone: Vec::new(),
             previous: None,
         }
@@ -152,7 +161,15 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut file = fs::File::create(&draft).at(path)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    written.and_then(|()| fs::rename(&draft, path)).at(path).inspect_err(|_| _ = fs::remove_file(&draft))
+    // Some players protect a file of the game from its updates. It stays protected.
+    let protected = fs::metadata(path).map(|about| about.permissions()).ok().filter(|rights| rights.readonly());
+    if let Some(mut rights) = protected.clone() {
+        #[allow(clippy::permissions_set_readonly_false)]
+        rights.set_readonly(false);
+        fs::set_permissions(path, rights).at(path)?;
+    }
+    written.and_then(|()| fs::rename(&draft, path)).at(path).inspect_err(|_| _ = fs::remove_file(&draft))?;
+    protected.map_or(Ok(()), |rights| fs::set_permissions(path, rights).at(path))
 }
 
 fn draft(path: &Path) -> PathBuf {
@@ -177,7 +194,11 @@ pub fn remove_empty(folders: &[PathBuf]) {
 }
 
 pub fn hash(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(&Sha256::digest(bytes))
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub fn hash_of(path: &Path) -> Result<Option<String>> {

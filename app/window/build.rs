@@ -68,7 +68,7 @@ fn main() {
 fn check_unity(name: &str, bytes: &[u8], description: &[u8], archive: &Path) {
     if name == "Sona.Unity.dll" {
         let has = |bytes: &[u8], text: &[u8]| bytes.windows(text.len()).any(|window| window == text);
-        let is_for_mono = has(description, b"\"bepinex-5\"");
+        let is_for_mono = has(description, b"\"bepinex-5");
         assert!(
             has(bytes, b"netstandard") == is_for_mono,
             "{} has the Sona.Unity.dll of the other kind of game",

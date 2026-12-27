@@ -1,11 +1,14 @@
 //! Reads archives from strangers. A name that could lead out of the folder makes the whole archive worthless.
 
-use std::io::{Cursor, Read};
+use std::fs::{self, File as Handle};
+use std::io::{self, Cursor, Read};
+use std::path::Path;
 
+use sevenz_rust2::{ArchiveReader, Password};
 use zip::ZipArchive;
 
 use crate::game::File;
-use crate::{Result, Trouble};
+use crate::{At, Result, Trouble};
 
 /// More than any mod loader needs, and little enough for memory.
 const MAX_BYTES: u64 = 512 << 20;
@@ -31,6 +34,60 @@ pub fn unpack(archive: &[u8], folder: &str) -> Result<Vec<File>> {
         files.push((name.to_owned(), bytes));
     }
     Ok(files)
+}
+
+/// Unpacks a zip or 7z file that is too large for memory into `to`. Like [`unpack`], it takes the files below `folder`, but
+/// not those whose names go on like one of `skip`. `tell` hears how many bytes are written and stops it by answering false.
+pub fn unpack_to(archive: &Path, folder: &str, skip: &[String], to: &Path, tell: &mut dyn FnMut(u64) -> bool) -> Result<()> {
+    let bad = |error: &dyn ToString| Trouble::failed("the archive", error.to_string());
+    let mut done = 0;
+    let mut put = |name: &str, source: &mut dyn Read| {
+        let name = name.replace('\\', "/");
+        if !is_plain(&name) {
+            return Err(bad(&format!("it has a file with the name {name:?}")));
+        }
+        let name = name.strip_prefix(folder).filter(|name| !skip.iter().any(|skip| name.starts_with(skip.as_str())));
+        if let Some(name) = name {
+            let file = to.join(name);
+            let around = file.parent().unwrap_or(to);
+            fs::create_dir_all(around).at(around)?;
+            done += io::copy(source, &mut Handle::create(&file).at(&file)?).at(&file)?;
+        } else {
+            // In a 7z file, one file begins where the one before it ends.
+            io::copy(source, &mut io::sink()).map_err(|error| bad(&error))?;
+        }
+        if tell(done) { Ok(()) } else { Err(Trouble::Cancelled) }
+    };
+
+    let mut start = [0; 2];
+    let mut handle = Handle::open(archive).at(archive)?;
+    handle.read_exact(&mut start).at(archive)?;
+    if start == *b"PK" {
+        let mut archive = ZipArchive::new(io::BufReader::new(handle)).map_err(|error| bad(&error))?;
+        for i in 0..archive.len() {
+            let mut file = archive.by_index(i).map_err(|error| bad(&error))?;
+            let name = file.name().map_err(|error| bad(&error))?.into_owned();
+            if file.is_symlink() {
+                return Err(bad(&format!("{name:?} leads somewhere else")));
+            }
+            if !file.is_dir() {
+                put(&name, &mut file)?;
+            }
+        }
+        return Ok(());
+    }
+    let mut trouble = None;
+    let mut archive = ArchiveReader::open(archive, Password::empty()).map_err(|error| bad(&error))?;
+    let end = archive.for_each_entries(|file, source| {
+        if !file.is_directory()
+            && let Err(error) = put(file.name(), source)
+        {
+            trouble = Some(error);
+            return Err(io::Error::other("stopped").into());
+        }
+        Ok(true)
+    });
+    trouble.map_or_else(|| end.map_err(|error| bad(&error)), Err)
 }
 
 /// Whether a path stays inside its folder and means a normal file on Windows, too.

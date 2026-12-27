@@ -1,6 +1,7 @@
 // The avatar as the engine built it. The stage draws it, the panels read its names.
+import { boneName } from './bones';
 import { gameIds, seenBy, type Doc, type Files, type Game } from './document';
-import { Package, Preview, type Manifest, type Material, type Model, type Problem } from './engine';
+import { Package, Preview, type Manifest, type Material, type Model, type Physics, type Problem } from './engine';
 import { restPose } from './poses';
 import { translated } from './words.svelte';
 
@@ -17,6 +18,9 @@ export const sentence = (message: string) =>
 export class Avatar {
   preview?: Preview;
   model?: Model;
+  physics: Physics = { springs: [], colliders: {} };
+  /** The bones of somebody whose proportions the avatar takes, or nothing for its own. */
+  rest?: Float32Array;
   /** Changes when indices, materials or images have to be read again. */
   version = 0;
   #package = new Package();
@@ -27,7 +31,8 @@ export class Avatar {
   load(files: Files, manifest: Manifest) {
     const replaced = this.#take(files);
     if (this.preview) this.preview.change(this.#package, JSON.stringify(manifest));
-    else this.preview = new Preview(this.#package, JSON.stringify(manifest), restPose());
+    else this.preview = new Preview(this.#package, JSON.stringify(manifest), this.rest ?? restPose(), !!this.rest);
+    this.physics = JSON.parse(this.preview.physics()) as Physics;
     const description = this.preview.describe();
     if (replaced || description !== this.#description) {
       this.#description = description;
@@ -46,7 +51,10 @@ export class Avatar {
     this.#take(doc.files);
     const check = (game: Game | ''): Problem[] => {
       const problems: Problem[] = JSON.parse(this.#package.check(JSON.stringify(seenBy(doc, game)), game));
-      return problems.map((problem) => ({ ...problem, message: sentence(problem.message) }));
+      return problems.map(({ at, message, ...problem }) => {
+        const bone = at[0] === 'model' && at[1] === 'bones' && at[2];
+        return { ...problem, at, message: sentence(bone ? message.replace(bone, boneName(bone)) : message) };
+      });
     };
     const findings: Finding[] = check('');
     const known = new Set(findings.map((problem) => JSON.stringify(problem)));

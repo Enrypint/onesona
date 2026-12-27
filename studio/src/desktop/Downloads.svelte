@@ -13,7 +13,7 @@
 </script>
 
 <section>
-  <p>{t('Sona needs programs by other people that let these games load mods. They come from their authors:')}</p>
+  <p>{t('The mod needs these loaders:')}</p>
   <table>
     <tbody>
       {#each loaders as loader (title(loader))}

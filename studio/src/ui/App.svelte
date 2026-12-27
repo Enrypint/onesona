@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount, type Component } from 'svelte';
-  import { deleteSelected, drop, openFile, saveAvatar, trySelected, type DropTarget } from '../commands';
+  import { onMount } from 'svelte';
+  import { deleteSelected, drop, trySelected, type DropTarget } from '../commands';
+  import { opening } from '../opening.svelte';
   import { POSE_NAMES, type PoseName } from '../poses';
   import { studio, type View } from '../studio.svelte';
   import ModelPanel from './ModelPanel.svelte';
@@ -11,28 +12,25 @@
   import { t, type Words } from '../words.svelte';
 
   const DROPS: [target: DropTarget, title: Words][] = [
-    ['avatar', 'Open as another avatar'],
     ['model', 'Replace the model'],
     ['prop', 'Add as a prop'],
   ];
   const POSES = Object.keys(POSE_NAMES) as PoseName[];
   const VIEWS: View[] = ['full', 'eyes', 'arms'];
 
-  /** `start` is what the viewport shows before an avatar is open. */
-  let { start }: { start?: Component } = $props();
-
   let viewport: Viewport;
-  let dragging = $state(false);
 
-  onMount(() => {
-    if (studio.host) return;
-    studio.theme = localStorage.getItem('theme') ?? '';
-    studio.resume();
-  });
+  const zone = (under: HTMLElement | null) => under?.closest<HTMLElement>('[data-drop]')?.dataset.drop as DropTarget | undefined;
+
+  onMount(() =>
+    opening.listen((paths, under) => {
+      const target = zone(under);
+      if (target) drop(paths, target);
+    }),
+  );
 
   const withControl: Record<string, () => void> = {
-    o: openFile,
-    s: saveAvatar,
+    s: () => studio.save(),
     z: () => studio.undo(),
     y: () => studio.redo(),
     'shift+z': () => studio.redo(),
@@ -43,6 +41,7 @@
     escape: () => studio.deselect(),
     v: () => (studio.view = VIEWS[(VIEWS.indexOf(studio.view) + 1) % VIEWS.length]!),
     f: () => viewport.frame(),
+    b: () => (studio.bones = !studio.bones),
     g: () => (studio.gizmo = 'translate'),
     r: () => (studio.gizmo = 'rotate'),
     s: () => (studio.gizmo = 'scale'),
@@ -64,44 +63,24 @@
     act();
   }
 
-  function ondragover(event: DragEvent) {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    dragging = true;
-  }
-
-  function ondrop(event: DragEvent) {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    dragging = false;
-    const zone = (event.target as HTMLElement).closest<HTMLElement>('[data-drop]');
-    drop(event.dataTransfer, (zone?.dataset.drop as DropTarget) ?? 'avatar');
-  }
 </script>
 
-<svelte:window
-  {onkeydown}
-  onpointerdowncapture={() => studio.settle()}
-  onfocusout={() => studio.settle()}
-  {ondragover}
-  {ondrop}
-  ondragleave={(event) => !event.relatedTarget && (dragging = false)}
-/>
+<svelte:window {onkeydown} onpointerdowncapture={() => studio.settle()} onfocusout={() => studio.settle()} />
 
 <div class={["app", { empty: !studio.model }]}>
   <TopBar />
   {#if studio.model}<ModelPanel />{/if}
-  <Viewport bind:this={viewport} {start} />
+  <Viewport bind:this={viewport} />
   {#if studio.model}
     <SettingsPanel />
     <StatusBar />
   {/if}
 </div>
 
-{#if dragging}
+{#if opening.under !== undefined}
   <div class="drops">
-    {#each studio.doc ? DROPS : DROPS.slice(0, 1) as [target, title] (target)}
-      <div data-drop={target}>{studio.doc ? t(title) : t('Drop to open')}</div>
+    {#each DROPS as [target, title] (target)}
+      <div data-drop={target} class={{ under: zone(opening.under) === target }}>{t(title)}</div>
     {/each}
   </div>
 {/if}
@@ -168,7 +147,7 @@
       line-height: 26px;
     }
 
-    div:hover {
+    .under {
       background: var(--accent);
       color: var(--on-accent);
     }

@@ -1,8 +1,7 @@
 <script lang="ts">
   import { boneName } from '../bones';
-  import { blank, unusedName } from '../document';
   import type { Prop } from '../engine';
-  import { pick } from '../files';
+  import { opening } from '../opening.svelte';
   import { studio } from '../studio.svelte';
   import BonePicker from './BonePicker.svelte';
   import Entries from './Entries.svelte';
@@ -15,28 +14,22 @@
     studio.edit((manifest) => change(manifest.props[name]!), gesture && `${name} ${gesture}`);
 
   async function add() {
-    const [file] = await pick('.glb,.vrm');
-    if (file) studio.addProp(file.name, await file.bytes());
+    if (await opening.pick()) studio.addProp(await opening.model());
   }
 
   async function replace(name: string) {
-    const [file] = await pick('.glb,.vrm');
-    const bytes = await file?.bytes();
-    if (!file || !bytes) return;
+    if (!(await opening.pick())) return;
+    const model = await opening.model();
     studio.edit((manifest, files) => {
-      files[`props/${file.name}`] = bytes;
-      manifest.props[name]!.model = `props/${file.name}`;
+      files[`props/${model.name}`] = model.bytes;
+      manifest.props[name]!.model = `props/${model.name}`;
     });
   }
 
-  function makeToggle(prop: string) {
-    const name = unusedName(prop, studio.manifest!.toggles);
-    studio.edit((manifest) => void (manifest.toggles[name] = { ...blank('toggles'), on: true, show: [prop] }));
-    studio.select('toggles', name);
-  }
+  const makeToggle = (prop: string) => studio.add('toggles', prop, { on: true, show: [prop] });
 </script>
 
-<Entries kind="props" title={t('Props')} empty={t('Separate models that a bone carries. Add a .glb file.')}>
+<Entries kind="props" title={t('Props')} empty={t('Separate models on a bone, such as a hat.')}>
   {#snippet actions()}
     <button class="icon" title={t('Add a prop')} aria-label={t('Add a prop')} onclick={add}><Icon name="plus" /></button>
   {/snippet}
@@ -67,7 +60,7 @@
       <span class="cut file">{prop.model}</span>
       <button class="last" onclick={() => replace(name)}>{t('Replace')}</button>
     </Row>
-    <div class="more"><button onclick={() => makeToggle(name)}><Icon name="plus" />{t('Toggle for this prop')}</button></div>
+    <div class="more"><button onclick={() => makeToggle(name)}><Icon name="plus" />{t('Make a toggle')}</button></div>
   {/snippet}
 </Entries>
 

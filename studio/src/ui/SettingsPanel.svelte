@@ -1,6 +1,7 @@
 <script lang="ts">
   import { GAMES, gameIds, type Game } from '../document';
   import { overrideCount, studio } from '../studio.svelte';
+  import Colliders from './Colliders.svelte';
   import Details from './Details.svelte';
   import Picker from './Picker.svelte';
   import Props from './Props.svelte';
@@ -19,20 +20,21 @@
 
 <aside aria-label={t('Settings')}>
   <header>
-    <span class="dim">{t('Settings for')}</span>
+    <span class="dim">{t('Edits for')}</span>
     <Picker label={t('Game')} value={studio.game} {options} onpick={(game) => studio.choose(game as Game | '')} />
   </header>
   {#if studio.game}
     <p>
-      <span>{count ? changes(count) : t('Edits now apply to {game} only', { game: GAMES[studio.game]! })}</span>
+      <span>{count ? changes(count) : t('For {game} only', { game: GAMES[studio.game]! })}</span>
       {#if count}<button onclick={() => studio.reset([])}>{t('Reset all')}</button>{/if}
     </p>
   {/if}
-  <Details />
   <Toggles />
   <Reactions />
   <Props />
   <Springs />
+  <Colliders />
+  <Details />
 </aside>
 
 <style>

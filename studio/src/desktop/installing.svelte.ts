@@ -1,9 +1,10 @@
 // The games on this computer and the work on them, one at a time.
 import * as computer from './computer';
 import type { Game, Loader, Step, Trouble } from './computer';
+import { chosen } from './chosen.svelte';
 
 /** Two games can need different versions of one loader. */
-export const title = (loader: Loader) => `${loader.name} ${loader.version}`;
+export const title = (loader: Pick<Loader, 'name' | 'version'>) => `${loader.name} ${loader.version}`;
 
 const WAITING = ['without', 'old', 'broken'];
 
@@ -12,6 +13,8 @@ class Games {
   /** Games that are being worked on or wait for their turn. The first one is worked on now. */
   queue = $state.raw<string[]>([]);
   step = $state.raw<Step>();
+  /** The game whose page is open. */
+  shown = $state('');
   troubles = $state.raw<Record<string, Trouble>>({});
 
   found = $derived((this.list ?? []).filter((game) => game.state !== 'notFound'));
@@ -25,8 +28,30 @@ class Games {
     ),
   );
 
+  /** Mods that did not renew themselves. The player sees why and can press the button. */
+  #stuck = new Set<string>();
+
   async look() {
     if (!this.queue.length) this.list = await computer.games();
+  }
+
+  /** Whether the mod of a game renews itself as soon as the game is closed. Nothing is downloaded without a question. */
+  renews(game: Game): boolean {
+    const isFree = game.isWritable && !game.tooOld && !game.foreign.length && !this.downloads([game]).length;
+    // An update of the game makes it forget the avatars that were built for it.
+    const isBehind = game.state === 'old' || (game.onlyBuilds && game.state === 'broken');
+    return isBehind && isFree && chosen.asksForUpdates !== false && !this.#stuck.has(game.id);
+  }
+
+  /** Renews the mods that this program has in a newer version. */
+  async renew() {
+    await this.look();
+    const games = this.found.filter((game) => !game.isRunning && this.renews(game));
+    if (this.queue.length || !games.length) return;
+    await this.install(games);
+    // A game that is just closing still holds its files.
+    this.troubles = Object.fromEntries(Object.entries(this.troubles).filter(([, trouble]) => trouble.kind !== 'running'));
+    Object.keys(this.troubles).forEach((id) => this.#stuck.add(id));
   }
 
   /** The loaders that these games still need, each of them once. */

@@ -1,41 +1,15 @@
 // The actions behind buttons, keyboard shortcuts and dropped files.
-import type { Files } from './document';
-import { dropped, forgetTarget, gather, nameOf, pick, save } from './files';
+import { opening } from './opening.svelte';
 import { studio } from './studio.svelte';
 
-export async function open(files: Promise<Files>, name: string) {
-  forgetTarget();
-  await studio.open(files, name);
-}
+export type DropTarget = 'model' | 'prop';
 
-async function choose(folder: boolean) {
-  const files = await pick('.vrm,.glb,.sona', folder);
-  if (files.length) await open(gather(files), nameOf(files));
-}
-export const openFile = () => choose(false);
-export const openFolder = () => choose(true);
-
-export type DropTarget = 'avatar' | 'model' | 'prop';
-
-export async function drop(data: DataTransfer, target: DropTarget) {
-  const name = data.files[0]?.name ?? '';
-  const files = dropped(data);
-  if (!studio.doc || target === 'avatar' || !/\.(vrm|glb)$/i.test(name)) return open(files, name);
-  const model = (await files)[name]!;
-  if (target === 'model') studio.replaceModel(name, model);
-  else studio.addProp(name, model);
-}
-
-export async function saveAvatar() {
-  const { doc } = studio;
-  if (!doc) return;
-  if (studio.host) {
-    await studio.host.save(studio.pack());
-    studio.saved = doc;
-    return;
-  }
-  const name = (doc.manifest.name || 'avatar').replace(/[\\/:*?"<>|]/g, '');
-  if (await save(`${name}.sona`, studio.pack())) studio.saved = doc;
+/** Takes in a model that was dropped on the editor. */
+export async function drop(paths: string[], target: DropTarget) {
+  if (!(await opening.open(paths))) return;
+  const model = await opening.model();
+  if (target === 'model') studio.replaceModel(model);
+  else studio.addProp(model);
 }
 
 /** Tries the selected toggle or reaction. */
@@ -47,5 +21,5 @@ export function trySelected() {
 
 export function deleteSelected() {
   const { selected } = studio;
-  if (selected) studio.edit((manifest) => void delete manifest[selected.kind][selected.name]);
+  if (selected) studio.remove(selected.kind, selected.name);
 }

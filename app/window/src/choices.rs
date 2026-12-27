@@ -5,13 +5,11 @@ use std::path::{Path, PathBuf};
 use indexmap::IndexMap;
 use onesona_installer::{Result, Trouble};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tauri::State;
 
 use crate::App;
 
 const FILE: &str = "app.json";
-const RELEASES: &str = "https://api.github.com/repos/Enrypint/onesona/releases/latest";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -22,8 +20,10 @@ pub struct Choices {
     pub language: String,
     /// `light` or `dark`, or empty for the look of the system.
     pub theme: String,
-    /// Whether to ask GitHub for a newer version when the program opens. None until the player was asked.
+    /// Whether this program and the mods renew themselves. None until the player was asked, and until then nothing asks GitHub.
     pub asks_for_updates: Option<bool>,
+    /// The SHA-256 of the sample avatars that came from here, by file.
+    pub samples: IndexMap<String, String>,
 }
 
 impl Choices {
@@ -47,18 +47,6 @@ pub fn choices(app: State<App>) -> Choices {
 #[tauri::command]
 pub fn choose(app: State<App>, language: String, theme: String, asks_for_updates: Option<bool>) -> Result<()> {
     let mut choices = app.choices();
-    *choices = Choices { language, theme, asks_for_updates, folders: choices.folders.clone() };
+    *choices = Choices { language, theme, asks_for_updates, ..choices.clone() };
     choices.save(&app.sona)
-}
-
-/// The number of a newer version, if GitHub knows one. Only asked when the player allows it.
-#[tauri::command(async)]
-pub fn newest(app: State<App>) -> Option<String> {
-    if app.choices().asks_for_updates != Some(true) {
-        return None;
-    }
-    let bytes = onesona_installer::download::ask(RELEASES)?;
-    let release: Value = serde_json::from_slice(&bytes).ok()?;
-    let version = release["tag_name"].as_str()?.trim_start_matches('v').to_owned();
-    onesona_installer::is_newer(&version, env!("CARGO_PKG_VERSION")).then_some(version)
 }

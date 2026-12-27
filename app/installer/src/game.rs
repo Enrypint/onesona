@@ -1,12 +1,15 @@
 //! What installing means for each game and each mod loader. All of it is data: `games/<game>/install.json` and `loaders.json`.
 
 use std::io::{Cursor, Read};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use zip::ZipArchive;
 
 use crate::archive::unpack;
+use crate::launcher::Apart;
 use crate::{Result, Trouble};
 
 /// `games/<game>/install.json`. Paths are relative to the game's folder.
@@ -34,6 +37,8 @@ pub struct Game {
     pub to: Option<String>,
     /// The folder that gets the engine's library, unless the mod carries its own.
     pub engine: Option<String>,
+    /// Other folders in which launchers may run the game.
+    pub apart: Option<Apart>,
     /// Files that the mod needs in more folders than one.
     pub copies: Option<Copies>,
     pub line: Option<Line>,
@@ -46,6 +51,10 @@ pub struct Game {
     /// Whether avatars are built into the game's own format.
     #[serde(default)]
     pub builds: bool,
+    /// The options of the mod that the program can also change, with what they are at first. They live in the settings under
+    /// `games.<game>`.
+    #[serde(default)]
+    pub options: Map<String, Value>,
     pub open: Text,
     pub note: Option<Text>,
 }
@@ -67,14 +76,19 @@ pub struct Copies {
     pub beside: String,
 }
 
-/// One line in a text file of the game, above or below the first line that reads like another.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+/// One line in a text file of the game: below the first line that reads like another, or at the top of a block.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Line {
     pub file: String,
     pub text: String,
-    pub above: Option<String>,
     pub below: Option<String>,
+    /// The name of a block. The line has to be the first of its kind there, because the game goes by their order.
+    #[serde(default)]
+    pub first_in: Option<String>,
+    /// Lines that come along unless the file has them.
+    #[serde(default)]
+    pub with: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -83,7 +97,7 @@ pub struct Text {
     pub ru: String,
 }
 
-/// A program by somebody else that lets a game load mods.
+/// A program by somebody else that lets a game load mods, or that builds avatars for one.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Loader {
@@ -108,11 +122,19 @@ pub struct Loader {
     /// What the loader makes while the game runs. A name with `/` at its end goes only when it is an empty folder.
     #[serde(default)]
     pub leaves: Vec<String>,
+    /// How many bytes it takes on the disk, for programs that are too large to be unpacked in memory.
+    #[serde(default)]
+    pub room: u64,
+    /// What builds do not need of it: beginnings of paths.
+    #[serde(default)]
+    pub skip: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Download {
+    /// What the file is called, where its address does not tell.
+    pub name: Option<String>,
     pub url: String,
     pub size: u64,
     pub sha256: String,
@@ -140,8 +162,12 @@ pub struct Json {
 }
 
 impl Download {
-    /// The name of the file, as its address ends.
     pub fn file_name(&self) -> String {
+        let end = || self.end_of_address();
+        self.name.clone().unwrap_or_else(end)
+    }
+
+    fn end_of_address(&self) -> String {
         self.url.trim_end_matches('/').rsplit('/').next().unwrap_or_default().replace("%2B", "+")
     }
 }
@@ -155,8 +181,9 @@ pub type File = (String, Vec<u8>);
 
 /// Our own mods as the program carries them: an archive with `<game>/install.json`, `<game>/files/...`, the engine's library
 /// and the sample avatars.
+#[derive(Clone)]
 pub struct Pack {
-    archive: Vec<u8>,
+    archive: Arc<Vec<u8>>,
     pub games: Vec<Game>,
 }
 
@@ -171,7 +198,7 @@ impl Pack {
             games.push(Game { id: id.to_owned(), ..game });
         }
         games.sort_by_key(|game| game.name.to_lowercase());
-        Ok(Self { archive, games })
+        Ok(Self { archive: archive.into(), games })
     }
 
     pub fn game(&self, id: &str) -> Result<&Game> {
@@ -192,7 +219,7 @@ impl Pack {
     }
 
     fn one(&self, path: &str) -> Result<Vec<u8>> {
-        let mut archive = ZipArchive::new(Cursor::new(&self.archive)).map_err(|error| Trouble::failed(path, error))?;
+        let mut archive = ZipArchive::new(Cursor::new(self.archive.as_slice())).map_err(|error| Trouble::failed(path, error))?;
         let mut file = archive.by_name(path).map_err(|error| Trouble::failed(path, error))?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(|error| Trouble::failed(path, error))?;

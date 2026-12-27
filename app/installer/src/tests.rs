@@ -20,6 +20,10 @@ const NO: Consent = Consent { replace: false };
 
 const BONK: &str = r#"{ "name": "Bonk", "has": ["Bonk.exe"], "runs": ["Bonk.exe"], "loaders": ["loader"], "engine": "Mods/Sona",
     "made": ["Config/Sona_*"], "leaves": ["Config/sona.cfg"], "open": { "en": "", "ru": "" } }"#;
+const HEROES: &str = r#"{ "name": "Heroes", "has": ["Heroes.exe"], "runs": ["Heroes.exe"], "builds": true, "made": ["game/onesona"],
+    "line": { "file": "game/info.gi", "first_in": "SearchPaths", "text": "Game onesona", "with": ["Mod game"] },
+    "open": { "en": "", "ru": "" } }"#;
+const INFO: &[u8] = b"// \xc8\xe3\xf0\xe0\nSearchPaths\n{\n\tGame addons\n\tGame game\n}\n";
 const ZOMBIES: &str = r#"{ "name": "Zombies", "has": ["Zombies.exe"], "loaders": ["agent"], "to": "{home}/Zombies",
     "open": { "en": "", "ru": "" } }"#;
 
@@ -34,7 +38,8 @@ fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// The program's own files. `version` is their content.
 fn pack(version: &[u8], more: &[(&str, &[u8])]) -> Pack {
-    let files: [(&str, &[u8]); 7] = [
+    let files: [(&str, &[u8]); 8] = [
+        ("heroes/install.json", HEROES.as_bytes()),
         ("sona_native.dll", version),
         ("bonk/install.json", BONK.as_bytes()),
         ("bonk/files/Mods/Sona/Bonk.dll", version),
@@ -94,11 +99,17 @@ impl Stand {
             json: None,
             mods: vec!["Mods".into()],
             leaves: vec!["Loader".into(), "Config/loader.cfg".into(), "Mods/".into()],
+            room: 0,
+            skip: Vec::new(),
         };
         let content =
             archive(&[("Pack/Loader/core.dll", &library("2.0")), ("Pack/start.dll", b"start"), ("README.md", b"read me")]);
-        let line =
-            Line { file: "start.json".into(), text: "\"-agent\",".into(), above: None, below: Some("\"vmArgs\": [".into()) };
+        let line = Line {
+            file: "start.json".into(),
+            text: "\"-agent\",".into(),
+            below: Some("\"vmArgs\": [".into()),
+            ..Line::default()
+        };
         let agent =
             Loader { files: vec![keep(&at("sona"), b"agent", None)], proof: "agent.jar".into(), least: None, ..loader.clone() };
         let agent = Loader { line: Some(line), mods: Vec::new(), leaves: Vec::new(), ..agent };
@@ -149,6 +160,7 @@ fn keep(sona: &Path, bytes: &[u8], unpack: Option<&str>) -> Download {
     fs::create_dir_all(sona.join("downloads")).unwrap();
     fs::write(sona.join("downloads").join(hash(bytes)), bytes).unwrap();
     Download {
+        name: None,
         url: "https://example.com/agent.jar".into(),
         size: bytes.len() as u64,
         sha256: hash(bytes),
@@ -167,7 +179,6 @@ fn installs_and_leaves_no_trace() {
     assert_eq!(fs::read(stand.at("games/Bonk/Mods/Sona/sona_native.dll")).unwrap(), b"one");
     assert_eq!(fs::read(stand.at("games/Bonk/start.dll")).unwrap(), b"start");
     assert!(!stand.at("games/Bonk/README.md").exists());
-    assert_eq!(fs::read_dir(stand.at("sona/avatars")).unwrap().count(), 2);
 
     // The game runs once: the loader and the mod write files of their own.
     stand.put("games/Bonk/Loader/log.txt", b"hello");
@@ -214,6 +225,56 @@ fn adds_a_line_and_takes_it_out() {
 }
 
 #[test]
+fn shows_builds_by_a_line_that_updates_take_out() {
+    let mut stand = Stand::new();
+    stand.put("games/Heroes/Heroes.exe", b"game");
+    stand.put("games/Heroes/game/info.gi", INFO);
+    stand.installer.name("heroes", &stand.at("games/Heroes")).unwrap();
+    let info = stand.at("games/Heroes/game/info.gi");
+    let before = stand.snapshot();
+    let status = stand.installer.status_of(stand.game("heroes")).unwrap();
+    assert!(status.only_builds && status.state == State::Without);
+
+    // The first avatar is there, and the game is told where. A player who protects the file keeps it protected.
+    stand.put("games/Heroes/game/onesona/pak01_dir.vpk", b"Pip");
+    assert_eq!(stand.state("heroes"), State::Broken);
+    let mut rights = fs::metadata(&info).unwrap().permissions();
+    rights.set_readonly(true);
+    fs::set_permissions(&info, rights.clone()).unwrap();
+    stand.install("heroes", NO).unwrap();
+    assert_eq!(stand.state("heroes"), State::Ready);
+    let with_line = [&INFO[..22], b"\tMod game\n\tGame onesona\n", &INFO[22..]].concat();
+    assert_eq!(fs::read(&info).unwrap(), with_line);
+    assert!(fs::metadata(&info).unwrap().permissions().readonly());
+    #[allow(clippy::permissions_set_readonly_false)]
+    rights.set_readonly(false);
+    fs::set_permissions(&info, rights).unwrap();
+
+    fs::write(&info, INFO).unwrap();
+    assert_eq!(stand.state("heroes"), State::Broken);
+    stand.installer.show_builds("heroes", true).unwrap();
+    assert_eq!(fs::read(&info).unwrap(), with_line);
+
+    // Switched off, the missing line is no fault.
+    stand.installer.show_builds("heroes", false).unwrap();
+    assert!(!String::from_utf8_lossy(&fs::read(&info).unwrap()).contains("onesona"));
+    assert_eq!(stand.state("heroes"), State::Ready);
+    assert!(stand.installer.status_of(stand.game("heroes")).unwrap().is_off);
+    stand.installer.show_builds("heroes", true).unwrap();
+    assert!(!stand.installer.status_of(stand.game("heroes")).unwrap().is_off);
+
+    fs::write(&info, "nothing").unwrap();
+    assert!(matches!(stand.install("heroes", NO), Err(Trouble::Damaged { .. })));
+    fs::remove_file(&info).unwrap();
+    assert!(matches!(stand.install("heroes", NO), Err(Trouble::Damaged { .. })));
+
+    fs::write(&info, INFO).unwrap();
+    stand.install("heroes", NO).unwrap();
+    stand.installer.remove("heroes", false).unwrap();
+    assert_eq!(stand.snapshot(), before);
+}
+
+#[test]
 fn updates_only_what_is_as_it_was_left() {
     let mut stand = Stand::new();
     stand.installer.pack = pack(b"one", &[("bonk/files/Mods/Sona/old.dll", b"old")]);
@@ -235,6 +296,41 @@ fn updates_only_what_is_as_it_was_left() {
     fs::remove_dir(stand.at("games/Bonk/Mods/Sona")).unwrap();
     fs::remove_dir(stand.at("games/Bonk/Mods")).unwrap();
     assert_eq!(stand.snapshot(), before);
+}
+
+#[test]
+fn leaves_the_mod_of_a_newer_program_alone() {
+    let mut stand = Stand::new();
+    stand.install("bonk", NO).unwrap();
+    stand.installer.pack = pack(b"another", &[]);
+    assert_eq!(stand.state("bonk"), State::Old);
+    let file = stand.at("sona/installed/bonk.json");
+    let mut record = Record::load(&file).unwrap().unwrap();
+    record.version = "999.0.0".to_owned();
+    record.save(&file).unwrap();
+    assert_eq!(stand.state("bonk"), State::Ready);
+}
+
+#[test]
+fn keeps_the_samples_new_and_the_players_changes() {
+    let mut stand = Stand::new();
+    let _ = fs::remove_dir_all(stand.at("sona/avatars"));
+    let mut known = IndexMap::new();
+    stand.installer.welcome(&mut known).unwrap();
+    assert_eq!(fs::read(stand.at("sona/avatars/pip.sona")).unwrap(), b"Pip");
+    assert_eq!(known.len(), 2);
+
+    let next = |pip: &[u8], rusk: &[u8]| Pack::read(archive(&[("avatars/pip.sona", pip), ("avatars/rusk.sona", rusk)])).unwrap();
+    stand.put("sona/avatars/rusk.sona", b"my Rusk");
+    stand.installer.pack = next(b"Pip 2", b"Rusk 2");
+    stand.installer.welcome(&mut known).unwrap();
+    assert_eq!(fs::read(stand.at("sona/avatars/pip.sona")).unwrap(), b"Pip 2");
+    assert_eq!(fs::read(stand.at("sona/avatars/rusk.sona")).unwrap(), b"my Rusk");
+
+    fs::remove_file(stand.at("sona/avatars/pip.sona")).unwrap();
+    stand.installer.pack = next(b"Pip 3", b"Rusk 3");
+    stand.installer.welcome(&mut known).unwrap();
+    assert!(!stand.at("sona/avatars/pip.sona").exists());
 }
 
 #[test]
@@ -468,6 +564,54 @@ fn a_loader_among_the_mods_goes_too() {
     assert_eq!(stand.snapshot(), before);
 }
 
+#[test]
+fn follows_a_launcher_that_keeps_versions_apart() {
+    let mut stand = Stand::new();
+    let api = keep(&stand.at("sona"), b"api", None);
+    let loader = &mut stand.installer.loaders["loader"];
+    loader.files = vec![Download { url: "https://example.com/api.jar".into(), to: "Mods".into(), ..api }];
+    (loader.proof, loader.least) = ("Mods/api*.jar".into(), None);
+    let bonk = stand.installer.pack.games.iter_mut().find(|game| game.id == "bonk").unwrap();
+    bonk.apart = serde_json::from_str(
+        r#"{ "what": "Mods", "settings": ["../launcher.cfg"], "folder": "dir", "key": "apart", "to": { "version": "home/{version}" },
+             "versions": "Versions/*-7" }"#,
+    )
+    .unwrap();
+    stand.put("games/Bonk/Versions/loader-7/loader.json", b"{}");
+    let own = "games/Bonk/home/loader-7/Mods";
+    let setting = |folder: PathBuf, way: &str| {
+        let folder = folder.to_string_lossy().replace('\\', "\\\\").replace(':', "\\:");
+        stand.put("games/launcher.cfg", format!("dir={folder}\r\napart={way}\r\n").as_bytes());
+    };
+
+    // Settings for another folder say nothing about this one.
+    setting(stand.at("games/Zombies"), "version");
+    let before = stand.snapshot();
+    stand.install("bonk", NO).unwrap();
+    assert!(stand.state("bonk") == State::Ready && !stand.at(own).exists());
+
+    setting(stand.at("games/Bonk"), "none");
+    assert_eq!(stand.state("bonk"), State::Ready);
+    setting(stand.at("games/Bonk"), "version");
+    assert_eq!(stand.state("bonk"), State::Old, "nothing is where the launcher runs the game");
+
+    // The player had put an older one there by hand.
+    stand.put(&format!("{own}/Sona/Bonk.dll"), b"older");
+    let status = stand.installer.status_of(stand.game("bonk")).unwrap();
+    assert_eq!(status.foreign, ["home/loader-7/Mods/Sona/Bonk.dll"]);
+    stand.install("bonk", YES).unwrap();
+    assert_eq!(stand.state("bonk"), State::Ready);
+    for (file, bytes) in [("Sona/Bonk.dll", b"one"), ("api.jar", b"api")] {
+        assert_eq!(fs::read(stand.at(own).join(file)).unwrap(), bytes);
+        assert_eq!(fs::read(stand.at("games/Bonk/Mods").join(file)).unwrap(), bytes);
+    }
+
+    assert!(stand.installer.remove("bonk", false).unwrap().shared_with.is_empty());
+    fs::remove_dir_all(stand.at("games/Bonk/home")).unwrap();
+    setting(stand.at("games/Zombies"), "version");
+    assert_eq!(stand.snapshot(), before);
+}
+
 /// The real descriptions of the games in this repository.
 #[test]
 fn descriptions_are_sound() {
@@ -495,8 +639,14 @@ fn descriptions_are_sound() {
             let name = pattern.rsplit('/').next().unwrap().to_lowercase();
             assert!(name.contains("sona"), "{pattern} in {} would delete files of others", file.display());
         }
+        if let Some(apart) = &game.apart {
+            assert!(game.loaders.iter().any(|loader| loaders[loader].proof == apart.versions), "{}", file.display());
+            let version = apart.versions.rsplit('-').next().unwrap();
+            let family = |to: &String| version.starts_with(to.rsplit('-').next().unwrap());
+            assert!(apart.to.values().all(|to| to.contains("{version}") || family(to)), "{}", file.display());
+        }
         for line in [&game.line].into_iter().flatten() {
-            assert!(line.above.is_some() != line.below.is_some(), "{}", file.display());
+            assert!(line.first_in.is_some() != line.below.is_some(), "{}", file.display());
         }
         count += 1;
     }

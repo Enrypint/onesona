@@ -1,18 +1,19 @@
 <script lang="ts">
+  // The games on the left, and everything about the chosen one beside them.
   import { t } from '../words.svelte';
   import { onMount } from 'svelte';
-  import type { Game } from './computer';
-  import { chosen } from './chosen.svelte';
+  import { picture, type Game } from './computer';
   import Downloads from './Downloads.svelte';
-  import GameRow from './GameRow.svelte';
+  import GamePage from './GamePage.svelte';
   import { games } from './installing.svelte';
+  import Picture from './Picture.svelte';
+  import { status } from './telling';
 
-  /** `onbuild` leads to the page where avatars are built. */
-  let { onbuild }: { onbuild: () => void } = $props();
+  /** `ondress` leads to the page with the avatars. */
+  let { ondress }: { ondress: () => void } = $props();
 
   /** Games whose downloads the player is asked about. */
   let asked = $state.raw<Game[]>([]);
-  let opened = $state('');
 
   onMount(() => void games.look());
 
@@ -23,13 +24,17 @@
     return () => clearInterval(asking);
   });
 
+  const { found, absent, waiting } = $derived(games);
+  const shown = $derived([...found, ...absent].find((game) => game.id === games.shown) ?? found[0]);
+  const isUpdate = $derived(waiting.every((game) => game.state !== 'without'));
+
   /** Asks once when something has to be downloaded, and goes ahead when not. */
   function install(list: Game[]) {
     if (games.downloads(list).length) asked = list;
     else start(list);
   }
 
-  /** The row of a game that somebody set up by hand says that its files are replaced, so one press is enough. */
+  /** The page of a game that somebody set up by hand says that its files are replaced, so one press is enough. */
   function start(list: Game[]) {
     games.install(list, list.length === 1 && list[0]!.foreign.length > 0);
   }
@@ -40,144 +45,118 @@
     start(list);
   }
 
-  const { found, having, waiting } = $derived(games);
-  const updates = $derived(waiting.every((game) => game.state !== 'without'));
-  const summary = $derived.by(() => {
-    const [all, some, game] = [found.length, having.length, found[0]?.name ?? ''];
-    if (!all) return t('No game that Sona knows was found on this computer.');
-    if (all === 1) return some ? t('Sona is in {game}.', { game }) : t('Sona is not in {game} yet.', { game });
-    if (!some) return t('Sona is in none of your {all} games yet.', { all });
-    return some === all ? t('Sona is in all of your games.') : t('Sona is in {some} of your {all} games.', { some, all });
-  });
-  const action = $derived.by(() => {
-    const [count, game] = [waiting.length, waiting[0]!.name];
-    if (count === 1) return updates ? t('Update {game}', { game }) : t('Install in {game}', { game });
-    return updates ? t('Update {count} games', { count }) : t('Install in {count} games', { count });
-  });
+  function show(game: Game) {
+    games.shown = game.id;
+    asked = [];
+  }
 </script>
 
-<svelte:window onfocus={() => games.look()} />
+{#snippet row(game: Game)}
+  <li>
+    <button class={{ selected: game === shown, absent: game.state === 'notFound' }} aria-current={game === shown} onclick={() => show(game)}>
+      <Picture load={() => picture(game.id)} name={game.name} size={game.state === 'notFound' ? 22 : 34} />
+      <span class="texts">
+        <span class="cut">{game.name}</span>
+        {#if game.state !== 'notFound'}<span class="cut dim">{games.queue.includes(game.id) ? t('Installing') : status(game)}</span>{/if}
+      </span>
+    </button>
+  </li>
+{/snippet}
 
-<main>
-  <div>
+<div class="page">
   {#if games.list}
-    <header>
-      <h1>{summary}</h1>
-      {#if waiting.length && !games.queue.length && !asked.length}
-        <button class="primary" onclick={() => install(waiting)}>{action}</button>
+    <aside aria-label={t('Games')}>
+      {#if waiting.length > 1 && !games.queue.length}
+        <div class="all">
+          <button class="primary" onclick={() => install(waiting)}>
+            {isUpdate ? t('Update all ({count})', { count: waiting.length }) : t('Install in all ({count})', { count: waiting.length })}
+          </button>
+        </div>
       {/if}
-    </header>
+      <ul>{#each found as game (game.id)}{@render row(game)}{/each}</ul>
+      {#if absent.length}
+        <details open={!found.length || absent.includes(shown!)}>
+          <summary>{t('Not found ({count})', { count: absent.length })}</summary>
+          <ul>{#each absent as game (game.id)}{@render row(game)}{/each}</ul>
+        </details>
+      {/if}
+    </aside>
     {#if asked.length > 1}
-      <Downloads games={asked} onagree={agree} oncancel={() => (asked = [])} />
-    {/if}
-    {#if chosen.asksForUpdates === null && !asked.length}
-      <p class="ask">
-        {t('May Onesona ask GitHub for a newer version when it opens? Nothing is installed by itself.')}
-        <button onclick={() => chosen.change({ asksForUpdates: true })}>{t('Yes')}</button>
-        <button onclick={() => chosen.change({ asksForUpdates: false })}>{t('No')}</button>
-      </p>
-    {/if}
-    <ul>
-      {#each found as game (game.id)}
-        <GameRow
-          {game}
-          open={opened === game.id}
-          onopen={() => (opened = opened === game.id ? '' : game.id)}
-          oninstall={() => install([game])}
-          {onbuild}
-        >
-          {#if asked.length === 1 && asked[0]!.id === game.id}
-            <Downloads games={asked} onagree={agree} oncancel={() => (asked = [])} />
-          {/if}
-        </GameRow>
-      {/each}
-    </ul>
-    {#if games.absent.length}
-      <h2>{t('Not found')}</h2>
-      <ul class="absent">
-        {#each games.absent as game (game.id)}
-          <li>
-            <span>{game.name}</span>
-            <button onclick={() => games.chooseFolder(game)}>{t('Choose its folder')}</button>
-          </li>
-          {#if games.troubles[game.id]?.kind === 'wrongFolder'}
-            <li class="wrong" role="alert">{t('The game is not in this folder. Choose the one with its program file.')}</li>
-          {/if}
-        {/each}
-      </ul>
+      <main><Downloads games={asked} onagree={agree} oncancel={() => (asked = [])} /></main>
+    {:else if shown}
+      {#key shown.id}
+        <GamePage game={shown} oninstall={() => install([shown])} {ondress}>
+          {#if asked.length}<Downloads games={asked} onagree={agree} oncancel={() => (asked = [])} />{/if}
+        </GamePage>
+      {/key}
     {/if}
   {:else}
-    <p class="dim" role="status">{t('Looking for your games')}</p>
+    <p class="dim" role="status">{t('Looking for games')}</p>
   {/if}
-  </div>
-</main>
+</div>
 
 <style>
-  main {
-    overflow-y: auto;
-    scrollbar-gutter: stable both-edges;
-  }
+  .page {
+    display: grid;
+    grid-template-columns: 244px minmax(0, 1fr);
+    min-height: 0;
 
-  main > div {
-    max-width: 780px;
-    margin: 0 auto;
-    padding: 26px 24px 40px;
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    min-height: 32px;
-    margin-bottom: 16px;
-  }
-
-  h1 {
-    font-size: var(--display);
-    font-weight: 600;
-    line-height: 26px;
-    letter-spacing: -0.01em;
-  }
-
-  .primary {
-    height: 30px;
-    padding: 0 16px;
-    font-size: var(--title);
-  }
-
-  .ask {
-    margin-bottom: 12px;
-    color: var(--dim);
-
-    button {
-      color: var(--text);
-      text-decoration: underline;
-      text-underline-offset: 2px;
+    > p {
+      padding: 24px;
     }
   }
 
-  ul {
-    border-top: 1px solid var(--line);
+  aside {
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
   }
 
-  h2 {
-    margin: 28px 0 6px;
-    color: var(--dim);
-    font-size: var(--body);
-    font-weight: 450;
+  .all {
+    padding: 12px;
   }
 
-  .absent li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .primary {
+    justify-content: center;
+    width: 100%;
+    height: 30px;
+  }
+
+  li button {
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    height: 48px;
+    padding: 0 12px;
+    border-radius: 0;
+    text-align: left;
+
+    &.selected {
+      background: var(--accent);
+      color: var(--on-accent);
+
+      .dim {
+        color: inherit;
+      }
+    }
+  }
+
+  li .absent {
     height: 32px;
-    border-bottom: 1px solid var(--line);
+  }
+
+  .texts {
+    display: grid;
+    min-width: 0;
+  }
+
+  summary {
+    padding: 14px 12px 8px;
     color: var(--dim);
   }
 
-  .absent .wrong {
-    color: var(--bad);
+  main {
+    padding: 24px 28px;
+    overflow-y: auto;
   }
 </style>

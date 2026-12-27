@@ -7,8 +7,7 @@
     "engine": "node build-engine.js",
     "dev": "npm run engine && vite",
     "build": "npm run engine && vite build",
-    "check": "npm run engine && svelte-check && vitest run",
-    "build:app": "npm run engine && vite build --mode app"
+    "check": "npm run engine && svelte-check && vitest run"
   },
   "devDependencies": {
     "@fontsource-variable/commissioner": "^5.3.1",

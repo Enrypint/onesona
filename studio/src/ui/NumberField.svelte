@@ -16,7 +16,9 @@
 
   const digits = $derived(Math.max(0, -Math.floor(Math.log10(step))));
   const [min, max] = $derived(range ?? [-Infinity, Infinity]);
-  const full = $derived(range ? ((value - min) / (max - min)) * 100 : 0);
+  /** The bar begins at zero, or at the end that is nearest to it. */
+  const zero = $derived(Math.min(max, Math.max(min, 0)));
+  const [from, full] = $derived(range ? [zero, value].sort((a, b) => a - b).map((at) => ((at - min) / (max - min)) * 100) : [0, 0]) as [number, number];
 
   function set(next: number) {
     const limited = Number(Math.min(max, Math.max(min, next)).toFixed(digits));
@@ -72,6 +74,7 @@
   aria-valuenow={value}
   value={value.toFixed(digits) + unit}
   class={{ typing }}
+  style:--from="{from}%"
   style:--full="{full}%"
   onblur={type}
   onfocus={() => input.select()}
@@ -86,7 +89,7 @@
   input {
     text-align: right;
     cursor: ew-resize;
-    background: linear-gradient(var(--fill), var(--fill)) no-repeat 0 / var(--full) 100% var(--field);
+    background: linear-gradient(90deg, transparent var(--from), var(--fill) var(--from) var(--full), transparent var(--full)) var(--field);
   }
 
   input.typing {

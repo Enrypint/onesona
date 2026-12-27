@@ -1,14 +1,11 @@
-# Sona Studio
+# The pages of Onesona
 
-The editor for avatars. It turns a `.vrm` or `.glb` model into a `.sona` package and shows it with the same engine the
-games use. It is a static page and uploads nothing.
-
-The pages of the desktop program Onesona live here too, because its avatars are edited with the same panels. The program itself
-is in [`app/`](../app).
+The window of the desktop program in [`app/`](../app): the games, the avatars, the settings, and the editor that turns a `.vrm` or
+`.glb` model into a `.sona` package. It shows avatars with the same engine that the games use.
 
 ## Run it
 
-You need Node.js 22.12 or newer and Rust 1.91 or newer:
+You need Node.js 22.12 or newer and Rust 1.93 or newer:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -16,13 +13,13 @@ npm install
 npm run dev
 ```
 
-The first run also compiles the `wasm-bindgen` tool, which takes a few minutes.
+Then run `cargo run` in `app`. Its window loads the pages from here and follows every change. The first run also compiles the
+`wasm-bindgen` tool, which takes a few minutes.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Builds the engine and serves the page. Run it again after a change in Rust. |
-| `npm run build` | Writes the finished page to `dist/`. Any web server can host it. |
-| `npm run build:app` | Writes the pages of the desktop program to `build/app/`. |
+| `npm run dev` | Builds the engine and serves the pages. Run it again after a change in Rust. |
+| `npm run build` | Writes the finished pages to `build/app/`, where the program takes them from. |
 | `npm run check` | Checks types and runs the tests. |
 
 ## Where things are
@@ -35,10 +32,7 @@ The first run also compiles the `wasm-bindgen` tool, which takes a few minutes.
 | `src/avatar.ts` | The avatar as the engine built it, and what is wrong with it. |
 | `src/stage.ts` | The viewport. It draws the engine's vertices with three.js. |
 | `src/poses.ts` | The test poses, made the way a game would report them. |
-| `src/samples.ts` | The sample avatars from `avatars/`. |
-| `src/words.svelte.ts` | `t('English text')`, the words of the page in the player's language. |
+| `src/words.svelte.ts` | `t('English text')`, the words of the window in the player's language. |
 | `src/russian.ts` | The Russian words. A missing one does not compile. |
-| `src/ui/` | One component for each thing on the screen. |
-| `src/desktop/` | The desktop program's pages: games, avatars, settings. `computer.ts` is the only file that talks to Rust. |
-
-`index.html` starts the website and `app.html` the desktop program.
+| `src/ui/` | The editor and the widgets, one component for each thing on the screen. |
+| `src/desktop/` | The pages: games, avatars, settings. `computer.ts` is the only file that talks to Rust. |

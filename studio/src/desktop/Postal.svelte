@@ -5,11 +5,22 @@
   import { explain } from './telling';
 </script>
 
-<button class="action wide" disabled={converting.running} onclick={() => converting.start()}>
-  {converting.running ? t('Converting') : t('Convert all avatars')}
-</button>
-<p class="dim">{t('Again whenever an avatar is new or changed. Clothes can be switched in the game.')}</p>
-{#each converting.done as avatar (avatar.name)}
-  <p>{avatar.error ? `${avatar.name}: ${avatar.error}` : t('{avatar} is ready.', { avatar: avatar.name })}</p>
-{/each}
-{#if converting.trouble}<p class="bad" role="alert">{explain(converting.trouble)}</p>{/if}
+<section>
+  <button class="action" disabled={converting.running} onclick={() => converting.start()}>{converting.running ? t('Converting') : t('Convert the avatars')}</button>
+  <p class="dim">{t('Needed after you add or edit an avatar.')}</p>
+  {#each converting.done as avatar (avatar.name)}
+    <p>{avatar.error ? `${avatar.name}: ${avatar.error}` : t('{avatar}: done', { avatar: avatar.name })}</p>
+  {/each}
+  {#if converting.trouble}<p class="bad" role="alert">{explain(converting.trouble)}</p>{/if}
+</section>
+
+<style>
+  section {
+    margin-bottom: 20px;
+  }
+
+  p {
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+  }
+</style>

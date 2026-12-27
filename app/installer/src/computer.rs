@@ -1,14 +1,15 @@
 //! What is on this computer: the folders that stores and installers filled, and the programs that run.
 
-use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use serde::Serialize;
 use steamlocate::SteamDir;
 
 use crate::game::Game;
 
+#[derive(Clone)]
 pub struct Computer {
     /// The player's own folder, such as `C:\Users\Robin`.
     pub home: PathBuf,
@@ -21,10 +22,14 @@ pub struct Computer {
     pub running: Vec<String>,
     /// What is in the folders one level below those of installed programs. They are many, so they are listed once
     /// and only if needed.
-    pub inner: OnceCell<Vec<(HashSet<String>, PathBuf)>>,
+    pub inner: Arc<OnceLock<Vec<Inner>>>,
 }
 
+/// The names in a folder, in lower case, and the folder.
+pub type Inner = (HashSet<String>, PathBuf);
+
 /// A folder in which some program was installed.
+#[derive(Clone)]
 pub struct Place {
     pub store: Store,
     /// The number of a game on Steam.
@@ -53,7 +58,7 @@ impl Computer {
         let mut places = steam.as_ref().map(steam_games).unwrap_or_default();
         places.extend(system::places());
         let steam = steam.map(|steam| steam.path().to_owned());
-        Self { home, appdata, sona, steam, places, running: system::running(), inner: OnceCell::new() }
+        Self { home, appdata, sona, steam, places, running: system::running(), inner: Arc::default() }
     }
 
     /// The folder of a game and how it was found. A folder that the player named comes first.

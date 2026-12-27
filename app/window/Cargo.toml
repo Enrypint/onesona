@@ -19,6 +19,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sona = { path = "../../crates/sona" }
 sona-black-mesa = { path = "../../games/black-mesa/converter" }
+sona-convert = { path = "../../crates/sona-convert" }
 sona-deadlock = { path = "../../games/deadlock/converter" }
 sona-half-life2 = { path = "../../games/half-life2/converter" }
 sona-left4dead2 = { path = "../../games/left4dead2/converter" }
@@ -34,6 +35,9 @@ trash = "5"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
 
 [build-dependencies]
 tauri-build = "2.8.1"

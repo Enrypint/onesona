@@ -1,25 +1,22 @@
 <script lang="ts">
-  import { blank, unusedName } from '../document';
+  import { groupName } from '../document';
   import { studio } from '../studio.svelte';
   import Entries from './Entries.svelte';
   import Icon from './Icon.svelte';
   import LookEditor from './LookEditor.svelte';
   import Row from './Row.svelte';
+  import Switch from './Switch.svelte';
   import { t } from '../words.svelte';
 
-  function add() {
-    const name = unusedName(t('Toggle'), studio.manifest!.toggles);
-    studio.edit((manifest) => void (manifest.toggles[name] = blank('toggles')));
-    studio.select('toggles', name);
-  }
 </script>
 
-<Entries kind="toggles" title={t('Toggles')} empty={t('Changes that players switch on and off, such as a hat or a face.')}>
+<Entries kind="toggles" title={t('Toggles')} empty={t('Clothes, props and faces that you switch in the game.')}>
   {#snippet actions()}
-    <button class="icon" title={t('Add a toggle')} aria-label={t('Add a toggle')} onclick={add}><Icon name="plus" /></button>
+    <button class="icon" title={t('Add a toggle')} aria-label={t('Add a toggle')} onclick={() => studio.add('toggles')}><Icon name="plus" /></button>
   {/snippet}
 
-  {#snippet side(name)}
+  {#snippet side(name, { group })}
+    {#if group}<span class="cut dim group">{groupName(group)}</span>{/if}
     <button
       class="icon"
       title={t('Try it (Space)')}
@@ -32,26 +29,16 @@
   {/snippet}
 
   {#snippet body(name, toggle)}
-    <Row label={t('At start')} path={['toggles', name, 'on']}>
-      <button
-        role="switch"
-        aria-checked={toggle.on}
-        aria-label={t('On at start')}
-        onclick={() => studio.edit((manifest) => void (manifest.toggles[name]!.on = !toggle.on))}>{toggle.on ? t('On') : t('Off')}</button
-      >
+    <Row label={t('By default')} path={['toggles', name, 'on']}>
+      <Switch label={t('On by default')} on={toggle.on} onchange={(on) => studio.edit((manifest) => void (manifest.toggles[name]!.on = on))} />
     </Row>
     <LookEditor kind="toggles" {name} look={toggle} />
   {/snippet}
 </Entries>
 
 <style>
-  [role='switch'] {
-    background: var(--field);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-
-  [role='switch'][aria-checked='true'] {
-    background: var(--fill);
+  .group {
+    max-width: 90px;
   }
 
   .icon[aria-pressed] {

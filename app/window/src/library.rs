@@ -13,9 +13,9 @@ use sona_native::settings::Settings;
 use tauri::State;
 use tauri::ipc::{Request, Response};
 
-use crate::App;
+use crate::{App, others, watch};
 
-const ICON: &str = "icon.png";
+pub const ICON: &str = "icon.png";
 /// Rusk, the sample avatar that suits most games.
 const FIRST: &str = "dev.sona.rusk";
 
@@ -28,8 +28,8 @@ pub struct Entry {
     name: String,
     authors: Vec<String>,
     toggles: IndexMap<String, Toggle>,
-    /// Whether the package has a small picture of the avatar.
-    has_icon: bool,
+    /// Differs after every change of the file.
+    stamp: String,
     /// Why no game can use it.
     error: Option<String>,
 }
@@ -74,27 +74,33 @@ fn avatars_in(app: &App) -> Vec<Entry> {
 
 fn describe(path: &Path) -> Entry {
     let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    match read(path).and_then(|package| Ok((package.manifest("")?, package.file(ICON).is_ok()))) {
-        Ok((Manifest { id, name, authors, toggles, .. }, has_icon)) => {
-            Entry { file, id, name, authors, toggles, has_icon, error: None }
-        }
+    let stamp = format!("{:?}", watch::stamp(path));
+    match read(path).and_then(|package| package.manifest("")) {
+        Ok(Manifest { id, name, authors, toggles, .. }) => Entry { file, id, name, authors, toggles, stamp, error: None },
         Err(error) => Entry {
             id: file.clone(),
             name: file.clone(),
             file,
             authors: Vec::new(),
             toggles: IndexMap::new(),
-            has_icon: false,
+            stamp,
             error: Some(error.to_string()),
         },
     }
 }
 
-/// The small picture in a package.
+/// The small picture in a package, or one that is drawn of its avatar. Empty if there is nothing to see.
 #[tauri::command(async)]
 pub fn icon(app: State<App>, file: String) -> Result<Response> {
-    let package = read(&place(&app, &file)?).map_err(|error| Trouble::failed(&file, error))?;
-    package.file(ICON).map(|bytes| Response::new(bytes.to_vec())).map_err(|error| Trouble::failed(file, error))
+    let path = place(&app, &file)?;
+    let key = format!("{file} {:?}", watch::stamp(&path));
+    if let Some(known) = app.icons().get(&key) {
+        return Ok(Response::new(known.clone()));
+    }
+    let package = read(&path).map_err(|error| Trouble::failed(&file, error))?;
+    let icon = package.file(ICON).map(<[u8]>::to_vec).ok().or_else(|| sona_convert::face(&package)).unwrap_or_default();
+    app.icons().insert(key, icon.clone());
+    Ok(Response::new(icon))
 }
 
 /// Dresses a player who never chose anything, so that the first game shows an avatar at once.
@@ -115,12 +121,11 @@ pub fn read_avatar(app: State<App>, file: String) -> Result<Response> {
     bytes.map(Response::new).map_err(|error| Trouble::failed(file, error))
 }
 
-/// Keeps an avatar that the page read. A newer version takes the place of the old one. Answers with the name of its file.
+/// Keeps the avatar that was opened. A newer version takes the place of the old one. Answers with the name of its file.
 #[tauri::command(async)]
-pub fn add_avatar(app: State<App>, request: Request) -> Result<String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err(Trouble::failed("the avatar", "it is empty")) };
+pub fn add_opened(app: State<App>) -> Result<String> {
     let failed = |error: sona::Error| Trouble::failed("the avatar", error);
-    let package = Package::unzip(bytes).map_err(failed)?;
+    let package = app.opened().take().ok_or_else(|| Trouble::failed("", sona_convert::Error::NoModel))?;
     let id = Avatar::load(&package, "", 1).map_err(failed)?.manifest.id;
     let known = avatars_in(&app).into_iter().find(|entry| entry.error.is_none() && entry.id == id);
     let file = known.map_or_else(
@@ -131,7 +136,7 @@ pub fn add_avatar(app: State<App>, request: Request) -> Result<String> {
     if path.is_dir() {
         return Err(Trouble::failed(file, "an unpacked avatar with the same id is there; change that one instead"));
     }
-    write(&path, bytes)?;
+    write(&path, &package.zip().map_err(failed)?)?;
     Ok(file)
 }
 
@@ -158,10 +163,12 @@ pub fn save_avatar(app: State<App>, request: Request) -> Result<()> {
     Ok(())
 }
 
-/// Moves an avatar to the recycle bin.
+/// Moves an avatar to the recycle bin, and deletes it from the relay.
 #[tauri::command(async)]
 pub fn delete_avatar(app: State<App>, file: String) -> Result<()> {
-    trash::delete(place(&app, &file)?).map_err(|error| Trouble::failed(file, error))
+    let place = place(&app, &file)?;
+    others::withdraw(&app, &place)?;
+    trash::delete(place).map_err(|error| Trouble::failed(file, error))
 }
 
 #[tauri::command]

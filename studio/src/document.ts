@@ -1,5 +1,6 @@
 // The avatar being edited, and how it turns into files and back.
-import { complete, difference, Package, type Manifest, type Patch } from './engine';
+import { complete, difference, Package, type Manifest, type Patch, type Toggle } from './engine';
+import { t } from './words.svelte';
 
 /** Names of the games by their id, as the installer describes them. */
 const described = import.meta.glob<string>('../../games/*/install.json', { eager: true, import: 'name' });
@@ -17,15 +18,28 @@ export interface Doc {
   files: Files;
 }
 
-const KINDS = ['props', 'springs', 'toggles', 'reactions'] as const;
+/** A model that the program has opened. */
+export interface NewModel {
+  /** The name of its file. */
+  name: string;
+  bytes: Uint8Array;
+  /** What its names do not tell about its bones. */
+  bones?: Manifest['bones'];
+}
+
+const KINDS = ['props', 'springs', 'colliders', 'toggles', 'reactions'] as const;
 export type Kind = (typeof KINDS)[number];
-export type Entry<K extends Kind> = Manifest[K][string];
+/** What the author changes about things in the model. These have no list of their own. */
+const CHANGES = ['parts', 'materials'] as const;
+export type Change = (typeof CHANGES)[number];
+const ALL = [...CHANGES, ...KINDS];
+export const isKind = (name: string): name is Kind => KINDS.some((kind) => kind === name);
+export type Entry<K extends Kind | Change> = Manifest[K][string];
 
 /** A new entry with the engine's defaults. */
-export const blank = <K extends Kind>(kind: K): Entry<K> =>
+export const blank = <K extends Kind | Change>(kind: K): Entry<K> =>
   complete({ [kind]: { new: kind === 'reactions' ? { on: 'damaged' } : {} } })[kind].new as Entry<K>;
 
-const isModel = (path: string) => /\.(vrm|glb)$/i.test(path);
 const text = (value: unknown) => new TextEncoder().encode(JSON.stringify(value, null, 2) + '\n');
 const parse = (path: string, bytes: Uint8Array) => {
   try {
@@ -44,10 +58,10 @@ function inPlainWords<T>(read: () => T, failure: string): T {
   }
 }
 
-/** Reads an author's folder or an unpacked package. A lone model gets a new manifest. */
+/** Reads an unpacked package. */
 export function fromFiles(files: Files): Doc {
   const { 'sona.json': written, ...rest } = files;
-  if (!written) return fromModel(rest);
+  if (!written) throw new Error('It is not a .sona package, or it is damaged.');
   const doc: Doc = { manifest: complete(parse('sona.json', written)), games: {}, files: rest };
   for (const game of gameIds) {
     const path = `games/${game}.json`;
@@ -60,23 +74,8 @@ export function fromFiles(files: Files): Doc {
   return doc;
 }
 
-function fromModel(files: Files): Doc {
-  const model = Object.keys(files).find(isModel);
-  if (!model) throw new Error('There is no .vrm, .glb or sona.json in it.');
-  const bytes = new Package();
-  bytes.write(model, files[model]!);
-  const manifest: Manifest = JSON.parse(inPlainWords(() => bytes.describe(model), 'It is not a glTF or VRM model, or it is damaged.'));
-  bytes.free();
-  const stem = model.replace(/.*\/|\.\w+$/g, '');
-  manifest.name ||= stem;
-  manifest.version ||= '1.0.0';
-  manifest.id = `local.${stem.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-  manifest.model = model;
-  return { manifest, games: {}, files };
-}
-
 /** An entry as an author would write it, without what has its default value anyway. */
-function compact<K extends Kind>(kind: K, entry: Entry<K>): Patch {
+export function compact<K extends Kind | Change>(kind: K, entry: Entry<K>): Patch {
   const changes = difference(blank(kind), entry);
   return kind === 'reactions' ? { on: (entry as Entry<'reactions'>).on, ...changes } : changes;
 }
@@ -84,7 +83,7 @@ function compact<K extends Kind>(kind: K, entry: Entry<K>): Patch {
 /** The patch that makes `edited` out of the common manifest. */
 export function changes(common: Manifest, edited: Manifest): Patch {
   const patch = difference(common, edited);
-  for (const kind of KINDS) {
+  for (const kind of ALL) {
     const entries = (patch[kind] ?? {}) as Patch;
     const added = Object.keys(entries).filter((name) => !(name in common[kind]));
     for (const name of added) entries[name] = compact(kind, edited[kind][name]!);
@@ -95,7 +94,7 @@ export function changes(common: Manifest, edited: Manifest): Patch {
 /** The files as an author would write them. */
 export function toFiles(doc: Doc): Files {
   const manifest: Record<string, unknown> = { ...doc.manifest };
-  for (const kind of KINDS) {
+  for (const kind of ALL) {
     const entries = Object.entries(doc.manifest[kind]).map(([name, entry]) => [name, compact(kind, entry)]);
     if (entries.length) manifest[kind] = Object.fromEntries(entries);
     else delete manifest[kind];
@@ -128,6 +127,29 @@ export function withoutOrphans(before: Doc, after: Doc): Doc {
   const mentions = (doc: Doc, path: string) => JSON.stringify([doc.manifest, doc.games]).includes(JSON.stringify(path));
   const files = Object.entries(after.files).filter(([path]) => mentions(after, path) || !mentions(before, path));
   return { ...after, files: Object.fromEntries(files) };
+}
+
+/** Gives an entry another name wherever it is mentioned, or takes the mentions away. */
+export function mention(manifest: Manifest, kind: Kind, from: string, to?: string) {
+  const change = (names: string[]) => names.flatMap((name) => (name !== from ? name : to === undefined ? [] : to));
+  if (kind === 'colliders') for (const spring of Object.values(manifest.springs)) spring.colliders = change(spring.colliders);
+  if (kind !== 'props') return;
+  // To the engine, a prop is a part as well.
+  const { [from]: part, ...parts } = manifest.parts;
+  manifest.parts = part && to !== undefined ? { ...parts, [to]: part } : parts;
+  for (const look of [...Object.values(manifest.toggles), ...Object.values(manifest.reactions)]) {
+    [look.show, look.hide] = [change(look.show), change(look.hide)];
+  }
+}
+
+/** The name that the program gives to the faces of a model speaks the language of the player. */
+export const groupName = (group: string) => (group === 'Emotions' ? t('Emotions') : group);
+
+/** What to switch for a toggle: itself, and the others of its group when it goes on. */
+export function switched(toggles: Record<string, Pick<Toggle, 'group'>>, name: string, on: boolean): Record<string, boolean> {
+  const group = on ? toggles[name]?.group : '';
+  const others = Object.keys(toggles).filter((other) => other !== name && group && toggles[other]!.group === group);
+  return { ...Object.fromEntries(others.map((other) => [other, false])), [name]: on };
 }
 
 /** Whether a patch says something about the setting at `path`. */

@@ -92,9 +92,12 @@ button {
     color: var(--on-accent);
     font-weight: 600;
   }
-  &.primary:hover {
+  &.primary:hover:not(:disabled) {
     background: light-dark(#f2c400, #ffdf5c);
     color: var(--on-accent);
+  }
+  &.primary:disabled {
+    opacity: 0.45;
   }
 }
 

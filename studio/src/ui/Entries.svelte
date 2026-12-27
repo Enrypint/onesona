@@ -1,7 +1,7 @@
 <script lang="ts" generics="K extends Kind">
   // A named list of the avatar, such as its toggles: select, rename, reorder, delete.
   import type { Snippet } from 'svelte';
-  import { reordered, unusedName, type Entry, type Kind } from '../document';
+  import { mention, reordered, unusedName, type Entry, type Kind } from '../document';
   import { studio } from '../studio.svelte';
   import Icon from './Icon.svelte';
   import Section from './Section.svelte';
@@ -15,8 +15,11 @@
     actions: Snippet;
     side: Snippet<[string, Entry<K>]>;
     body: Snippet<[string, Entry<K>]>;
+    /** Stands under the list. */
+    more?: Snippet;
+    onpoint?: (name?: string) => void;
   }
-  let { kind, title, empty, actions, side, body }: Props = $props();
+  let { kind, title, empty, actions, side, body, more, onpoint }: Props = $props();
 
   const entries = $derived(Object.entries(studio.manifest![kind]) as [string, Entry<K>][]);
   const names = $derived(entries.map(([name]) => name));
@@ -25,6 +28,12 @@
   const selected = $derived(studio.selected?.kind === kind ? studio.selected.name : undefined);
   let renaming = $state('');
   let dragged = $state('');
+
+  $effect(() => {
+    if (studio.unnamed?.kind !== kind) return;
+    renaming = studio.unnamed.name;
+    studio.unnamed = undefined;
+  });
 
   function toggle(name: string) {
     if (selected === name) studio.deselect();
@@ -43,13 +52,10 @@
     studio.edit((manifest) => {
       const renamed = Object.entries(manifest[kind]).map(([name, entry]) => [name === from ? to : name, entry]);
       manifest[kind] = Object.fromEntries(renamed);
-      if (kind === 'props') for (const look of looks(manifest)) for (const list of [look.show, look.hide]) replace(list, from, to);
+      mention(manifest, kind, from, to);
     });
     studio.select(kind, to);
   }
-
-  const looks = (manifest: NonNullable<typeof studio.manifest>) => [...Object.values(manifest.toggles), ...Object.values(manifest.reactions)];
-  const replace = (list: string[], from: string, to: string) => list.forEach((name, i) => name === from && (list[i] = to));
 
   function move(name: string, to: number) {
     const others = names.filter((other) => other !== name);
@@ -58,7 +64,13 @@
     studio.edit((manifest) => void (manifest[kind] = reordered<never>(manifest[kind] as never, others) as never), `move ${name}`);
   }
 
-  const remove = (name: string) => studio.edit((manifest) => void delete manifest[kind][name]);
+  const remove = (name: string) => studio.remove(kind, name);
+
+  /** Follows the pointer with the entry whose grip it holds. */
+  function drag({ clientX, clientY }: PointerEvent) {
+    const under = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-entry]');
+    if (under && under.dataset.kind === kind) move(dragged, Number(under.dataset.entry));
+  }
 
   function onkeydown(event: KeyboardEvent, name: string) {
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -69,9 +81,14 @@
     event.preventDefault();
   }
 
-  const reveal = (body: HTMLElement) => body.scrollIntoView({ block: 'nearest' });
+  function reveal(body: HTMLElement) {
+    body.closest('details')!.open = true;
+    body.scrollIntoView({ block: 'nearest' });
+  }
   const edited = (input: HTMLInputElement) => (input.focus(), input.select());
 </script>
+
+<svelte:window onpointermove={(event) => dragged && drag(event)} onpointerup={() => (dragged = '')} onblur={() => (dragged = '')} />
 
 <Section {title} count={entries.length} {actions}>
   {#each entries as [name, entry], i (name)}
@@ -79,15 +96,12 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <header
         class={{ changed: studio.overrides([kind, name]), dragged: dragged === name }}
-        ondragover={(event) => dragged in studio.manifest![kind] && (event.preventDefault(), move(dragged, i))}
+        data-kind={kind}
+        data-entry={i}
+        onpointerenter={() => onpoint?.(name)}
+        onpointerleave={() => onpoint?.()}
       >
-        <span
-          class="grip"
-          title={t('Drag to reorder, or press Alt and an arrow key')}
-          draggable={!studio.game}
-          ondragstart={(event) => ((dragged = name), (event.dataTransfer!.effectAllowed = 'move'))}
-          ondragend={() => (dragged = '')}><Icon name="grip" /></span
-        >
+        <span class="grip" title={t('Drag, or press Alt and an arrow key')} onpointerdown={() => (dragged = studio.game ? '' : name)}><Icon name="grip" /></span>
         {#if renaming === name}
           <input
             aria-label={t('New name')}
@@ -112,7 +126,7 @@
         {/if}
         {@render side(name, entry)}
         {#if studio.overrides([kind, name])}
-          <button class="icon" title={t('Use the common values again')} aria-label={t('Reset {name}', { name })} onclick={() => studio.reset([kind, name])}>
+          <button class="icon" title={t('Back to the common values')} aria-label={t('Reset {name}', { name })} onclick={() => studio.reset([kind, name])}>
             <Icon name="reset" />
           </button>
         {/if}
@@ -121,8 +135,9 @@
       {#if name === selected}<div class="body" {@attach reveal}>{@render body(name, entry)}</div>{/if}
     </div>
   {:else}
-    {#if !removed.length}<p class="dim">{empty}</p>{/if}
+    {#if !removed.length && !more}<p class="dim">{empty}</p>{/if}
   {/each}
+  {@render more?.()}
   {#each removed as name (name)}
     <header class="changed">
       <s class="cut">{name}</s>

@@ -1,21 +1,24 @@
 <script lang="ts">
-  import { openFile, openFolder, saveAvatar } from '../commands';
   import { studio } from '../studio.svelte';
   import Icon from './Icon.svelte';
   import Keys from './Keys.svelte';
   import { t } from '../words.svelte';
 
-  function switchTheme() {
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    studio.theme = (studio.theme || dark) === 'dark' ? 'light' : 'dark';
-    localStorage.setItem('theme', studio.theme);
+  /** The author wants to leave with changes that are not saved. */
+  let leaving = $state(false);
+  const isSaved = $derived(studio.doc === studio.saved);
+  const back = () => studio.host?.back();
+
+  async function saveAndLeave() {
+    leaving = false;
+    if (await studio.save()) back();
   }
 </script>
 
 <header>
-  {#if studio.host}<button onclick={studio.host.back}>{t('Back')}</button>{:else}<strong>Sona Studio</strong>{/if}
+  <button onclick={() => (isSaved ? back() : (leaving = true))}>{t('Back')}</button>
   {#if studio.doc}
-    <span class="cut name">{studio.doc.manifest.name || t('No name')}{studio.doc === studio.saved ? '' : ` (${t('not saved')})`}</span>
+    <span class="cut name">{studio.doc.manifest.name || t('No name')}{isSaved ? '' : ` (${t('not saved')})`}</span>
     <button class="icon" title={`${t('Undo')} (Ctrl Z)`} aria-label={t('Undo')} disabled={!studio.canUndo} onclick={() => studio.undo()}>
       <Icon name="undo" />
     </button>
@@ -25,13 +28,13 @@
   {/if}
   <span class="space"></span>
   <Keys />
-  <button class="icon" title={t('Light or dark')} aria-label={t('Switch between light and dark')} onclick={switchTheme}><Icon name="theme" /></button>
-  {#if studio.doc}
-    {#if !studio.host}
-      <button title="Ctrl O" onclick={openFile}>{t('Open')}</button>
-      <button onclick={openFolder}>{t('Open folder')}</button>
-    {/if}
-    <button class="primary" title="Ctrl S" onclick={saveAvatar}>{studio.host ? t('Save') : t('Save .sona')}</button>
+  {#if leaving}
+    <span>{t('Save the changes?')}</span>
+    <button class="primary" onclick={saveAndLeave}>{t('Save')}</button>
+    <button onclick={back}>{t("Don't save")}</button>
+    <button onclick={() => (leaving = false)}>{t('Cancel')}</button>
+  {:else if studio.doc}
+    <button class="primary" title="Ctrl S" disabled={isSaved} onclick={() => studio.save()}>{t('Save')}</button>
   {/if}
 </header>
 
@@ -45,12 +48,6 @@
     border-bottom: 1px solid var(--line);
   }
 
-  strong {
-    font-size: var(--title);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-  }
-
   .name {
     margin: 0 8px 0 14px;
     font-size: var(--title);
@@ -58,6 +55,11 @@
 
   .space {
     flex: 1;
+  }
+
+  .primary:disabled {
+    background: var(--fill);
+    color: var(--dim);
   }
 
   .primary {

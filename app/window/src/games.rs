@@ -8,16 +8,11 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{App, builds, library, look, picture};
-
-const VIEWER: &str = "https://github.com/ValveResourceFormat/ValveResourceFormat/releases";
-const CSDK: &str = "https://deadlockmodding.pages.dev/modding-tools/csdk-13";
+use crate::{App, builds, library, picture};
 
 #[tauri::command(async)]
 pub fn games(app: State<App>) -> Result<Vec<Status>> {
-    let mut installer = app.installer();
-    installer.computer = look(&app.sona);
-    installer.status()
+    app.fresh_installer().status()
 }
 
 /// The game's picture from the player's own files.
@@ -32,9 +27,8 @@ pub fn picture(app: State<App>, id: String) -> Result<Response> {
 #[tauri::command(async)]
 pub fn install(app: State<App>, id: String, consent: Consent, steps: Channel<Step>) -> Result<()> {
     app.cancelled.store(false, Relaxed);
-    let mut installer = app.installer();
-    installer.computer = look(&app.sona);
-    installer.install(&id, consent, &mut |step| steps.send(step).is_ok() && !app.cancelled.load(Relaxed))?;
+    let _turn = builds::turn(&app, &id);
+    app.fresh_installer().install(&id, consent, &mut |step| steps.send(step).is_ok() && !app.cancelled.load(Relaxed))?;
     library::dress_newcomer(&app)
 }
 
@@ -45,10 +39,14 @@ pub fn cancel(app: State<App>) {
 
 #[tauri::command(async)]
 pub fn remove(app: State<App>, id: String, with_settings: bool) -> Result<Takeout> {
-    builds::note_builds(&app, &id)?;
-    let mut installer = app.installer();
-    installer.computer = look(&app.sona);
-    installer.remove(&id, with_settings)
+    let _turn = builds::turn(&app, &id);
+    if app.is_running(&id) {
+        return Err(Trouble::Running);
+    }
+    builds::gather(&app, &id)?;
+    let left = app.installer().remove(&id, with_settings)?;
+    builds::drop_programs(&app, &id);
+    Ok(left)
 }
 
 /// Lets the player choose the folder of a game. Answers false when they closed the question.
@@ -56,7 +54,7 @@ pub fn remove(app: State<App>, id: String, with_settings: bool) -> Result<Takeou
 pub fn name_folder(handle: AppHandle, app: State<App>, id: String) -> Result<bool> {
     let Some(folder) = handle.dialog().file().blocking_pick_folder() else { return Ok(false) };
     let folder = folder.into_path().map_err(|error| Trouble::failed("the folder", error))?;
-    let mut installer = app.installer();
+    let mut installer = app.kept_installer();
     installer.name(&id, &folder)?;
     let mut choices = app.choices();
     choices.folders = installer.named.clone();
@@ -80,9 +78,14 @@ pub fn open(handle: AppHandle, app: State<App>, what: String) -> Result<()> {
             let _ = std::fs::create_dir_all(&folder);
             opener.open_path(folder.to_string_lossy(), None::<&str>)
         }
-        "Source 2 Viewer" => opener.open_url(VIEWER, None::<&str>),
-        "CSDK 13" => opener.open_url(CSDK, None::<&str>),
         "releases" => opener.open_url("https://github.com/Enrypint/onesona/releases", None::<&str>),
+        // Lets Steam look for damaged files of a game and get them again.
+        check if check.starts_with("check ") => {
+            let installer = app.installer();
+            let steam = installer.pack.game(&check["check ".len()..])?.steam.ok_or(Trouble::Missing)?;
+            opener.open_url(format!("steam://validate/{steam}"), None::<&str>)
+        }
+        "blender" => opener.open_url("https://www.blender.org/download/", None::<&str>),
         _ => {
             let installer = app.installer();
             match installer.loaders.values().find(|loader| format!("{} {}", loader.name, loader.version) == what) {

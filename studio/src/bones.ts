@@ -33,6 +33,14 @@ const FINGERS: Record<string, string> = {
 };
 const JOINTS = { Thumb: ['Metacarpal', 'Proximal', 'Distal'], other: ['Proximal', 'Intermediate', 'Distal'] };
 
+/** The name of the same bone on the other side of the body, or the same name if it does not say a side. */
+export function mirrored(name: string): string {
+  const words: Record<string, string> = { left: 'right', right: 'left', Left: 'Right', Right: 'Left', LEFT: 'RIGHT', RIGHT: 'LEFT', L: 'R', R: 'L', l: 'r', r: 'l' };
+  const other = name.replace(/left|right|Left|Right|LEFT|RIGHT/g, (side) => words[side]!);
+  // A letter tells the side where it stands alone, as in `Ear.L`, or at the end of a word, as in `EarL`.
+  return other === name ? name.replace(/(?<![A-Za-z])[LRlr](?![A-Za-z])|(?<=[a-z])[LR](?![a-z])/g, (side) => words[side]!) : other;
+}
+
 /** The name of a bone as people say it. Bones that are not human keep the name from the model. */
 export function boneName(bone: string): string {
   if (!humanBones().includes(bone)) return bone;

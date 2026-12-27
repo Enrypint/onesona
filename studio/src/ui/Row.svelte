@@ -17,7 +17,7 @@
   <span class="label cut">{label}</span>
   <div class="value">{@render children()}</div>
   {#if changed}
-    <button class="icon" title={t('Use the common value again')} aria-label={t('Reset {label}', { label })} onclick={() => studio.reset(path)}>
+    <button class="icon" title={t('Back to the common value')} aria-label={t('Reset {label}', { label })} onclick={() => studio.reset(path)}>
       <Icon name="reset" />
     </button>
   {/if}
@@ -28,7 +28,7 @@
   .row {
     position: relative;
     display: grid;
-    grid-template-columns: 76px minmax(0, 1fr) auto;
+    grid-template-columns: var(--label, 76px) minmax(0, 1fr) auto;
     align-items: center;
     min-height: var(--row);
     padding: 1px var(--pad);
@@ -50,7 +50,7 @@
   }
 
   p {
-    margin: 1px var(--pad) 5px calc(76px + var(--pad));
+    margin: 1px var(--pad) 5px calc(var(--label, 76px) + var(--pad));
     font-size: var(--small);
     line-height: 14px;
     user-select: text;

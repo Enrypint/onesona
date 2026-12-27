@@ -1,5 +1,6 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeAll, beforeEach, expect, test } from 'vitest';
+import { chosen } from '../src/desktop/chosen.svelte';
 import type { Game, Loader } from '../src/desktop/computer';
 import { games, title } from '../src/desktop/installing.svelte';
 import { russian } from '../src/russian';
@@ -21,8 +22,10 @@ const game = (id: string, more: Partial<Game> = {}): Game => ({
   leaves: [],
   builds: false,
   onlyBuilds: false,
+  isOff: false,
   open: { en: '', ru: '' },
   note: null,
+  options: {},
   ...more,
 });
 
@@ -72,6 +75,24 @@ test('goes on with the next game when one fails', async () => {
   expect(games.queue).toEqual([]);
 });
 
+test('renews mods by itself when nothing is in the way', async () => {
+  const old = (id: string, more: Partial<Game> = {}) => game(id, { state: 'old', ...more });
+  // An update of a game took out the line that leads to the avatars built for it. Other broken mods wait for the player.
+  const [forgetful, broken] = [game('forgetful', { state: 'broken', builds: true, onlyBuilds: true }), game('broken', { state: 'broken' })];
+  list = [old('plain'), old('playing', { isRunning: true }), old('strange', { foreign: ['x.dll'] }), old('large', { loaders: [loader('Loader', 20)] }), forgetful, broken, game('without')];
+  await games.renew();
+  expect(calls).toEqual(['install plain', 'install forgetful']);
+  expect(games.list!.filter((game) => games.renews(game)).map((game) => game.id)).toEqual(['playing']);
+
+  // Closed, but its files are still open for a moment.
+  list = [old('stuck')];
+  await games.renew();
+  expect([games.troubles, games.renews(games.list![0]!)]).toEqual([{}, true]);
+  chosen.asksForUpdates = false;
+  expect(games.renews(games.list![0]!)).toBe(false);
+  chosen.asksForUpdates = null;
+});
+
 test('stops after the running one when cancelled', async () => {
   const work = games.install(games.waiting);
   games.cancel();
@@ -90,14 +111,7 @@ test('knows the Russian words for what the converters say', () => {
 
 test('speaks Russian, also for the engine', () => {
   language.chosen = 'ru';
-  const summary = (some: number) => t('Sona is in {some} of your {all} games.', { some, all: 25 });
-  expect([1, 3, 7, 21].map(summary)).toEqual([
-    'Sona стоит в 1 игре из 25.',
-    'Sona стоит в 3 играх из 25.',
-    'Sona стоит в 7 играх из 25.',
-    'Sona стоит в 21 игре из 25.',
-  ]);
-  expect([1, 2, 5].map((count) => t('Update {count} games', { count }))).toEqual(['Обновить 1 игру', 'Обновить 2 игры', 'Обновить 5 игр']);
+  expect(t('Update all ({count})', { count: 3 })).toBe('Обновить все (3)');
   expect(translated('No part is named “Cape”. Remove it or choose another.')).toBe('Нет части «Cape». Уберите её или выберите другую.');
   expect(translated('The avatar has too many bones, the limit is 10,000')).toBe('Для аватара слишком много: кости. Предел: 10,000');
   expect(translated('Portal 2 needs Valve\'s model compiler, studiomdl.exe. Something new.')).toBe(

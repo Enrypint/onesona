@@ -8,7 +8,7 @@
   const manifest = $derived(studio.manifest!);
 </script>
 
-<Section title={t('Details')}>
+<Section title={t('About')}>
   {#each [['name', 'Name', 'Robin'], ['id', 'Id', 'com.example.robin'], ['version', 'Version', '1.0.0']] as const as [key, label, placeholder] (key)}
     <Row label={t(label)} path={[key]}>
       <TextField label={t(label)} {placeholder} value={manifest[key]} onchange={(value) => studio.edit((m) => void (m[key] = value), key)} />
@@ -17,7 +17,7 @@
   <Row label={t('Authors')} path={['authors']}>
     <TextField
       label={t('Authors, separated by commas')}
-      placeholder={t('You, a friend')}
+      placeholder={t('Names, separated by commas')}
       value={manifest.authors.join(', ')}
       onchange={(value) => studio.edit((m) => void (m.authors = value ? value.split(/,\s*/) : []), 'authors')}
     />
