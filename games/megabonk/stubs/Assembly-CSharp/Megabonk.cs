@@ -32,6 +32,13 @@ public class PlayerMovement : MonoBehaviour
     public extern Vector3 GetVelocity();
 }
 
+public class PlayerInput : MonoBehaviour
+{
+    public extern bool aiming { get; set; }
+    public extern void ManualRotation();
+    public extern void MovementInput();
+}
+
 public class PlayerInventory : Il2CppSystem.Object
 {
     public extern PlayerHealth playerHealth { get; set; }
@@ -42,6 +49,21 @@ public class UiManager : MonoBehaviour
     public static extern UiManager Instance { get; set; }
     public extern GameObject hud { get; set; }
     public extern CanvasGroup hudGroup { get; set; }
+    public extern PauseUi pause { get; set; }
+}
+
+public class PauseUi : MonoBehaviour
+{
+    public extern bool CanPause();
+    public extern bool IsPaused();
+    public extern void Pause();
+    public extern void Resume();
+}
+
+public class GameManager : MonoBehaviour
+{
+    public static extern GameManager Instance { get; set; }
+    public extern bool isGameOver { get; set; }
 }
 
 public class MyButton : MonoBehaviour { }

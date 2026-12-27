@@ -2,7 +2,7 @@ using MelonLoader;
 using Sona.Unity;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Sona.ScheduleOne.Mod), "Sona", "0.1.0", "Onesona contributors")]
+[assembly: MelonInfo(typeof(Sona.ScheduleOne.Mod), "Sona", "0.1.0", "Onesona")]
 [assembly: MelonGame("TVGS", "Schedule I")]
 
 namespace Sona.ScheduleOne;

@@ -20,6 +20,7 @@ public sealed class Mod : GameMod
     protected override MenuWindow? MakeMenu()
     {
         if (EscapeMenu.Instance == null) return null;
+        (Sona.Unity.Menu.HasVoices, Sona.Unity.Menu.FollowsBodies) = (true, true);
         var look = new GameLook(EscapeMenu.Instance.GetComponentsInChildren<Button>(true), Background);
         // Health, oxygen and items are on the left and at the bottom.
         return new MenuWindow(look, People.Paint, StageLayer, "topRight", dollOn: true);
@@ -41,4 +42,6 @@ public sealed class Mod : GameMod
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
+
+    protected override void HoldMouse(bool held) => People.WheelOpen = held;
 }

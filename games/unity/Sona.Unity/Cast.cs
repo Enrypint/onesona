@@ -9,6 +9,7 @@ public sealed class Cast
     /// <summary>The part of a player who is only named, and never updated or drawn.</summary>
     const int Unseen = -1;
     const float AnyHeight = 1.75f;
+    static readonly Paint NoPaint = new();
 
     readonly Dictionary<(int, int), Character> known = new();
     readonly HashSet<(int, int)> here = new();
@@ -33,7 +34,7 @@ public sealed class Cast
     /// about each other only while the games of both name the other, so without this that player would not see ours.</summary>
     public void Name(int who, string player, Transform body)
     {
-        if (Find(who, Unseen) == null) Add(who, Unseen, Character.Player(player, new Skeleton(body, AnyHeight), null!));
+        if (Find(who, Unseen) == null) Add(who, Unseen, Character.Player(player, new Skeleton(body, AnyHeight), NoPaint));
     }
 
     /// <summary>Call at the end of every frame. Who was not asked for has left.</summary>

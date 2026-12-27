@@ -7,7 +7,7 @@ namespace Sona.Unity;
 
 /// <summary>The player's avatar in a corner of the screen, doing what the player does. The avatar in the world is computed anyway, so this
 /// only draws it and what its hands hold once more, on a stage.</summary>
-sealed class Doll
+public sealed class Doll
 {
     /// <summary>In units of a <see cref="Look.Layer"/>.</summary>
     const float Margin = 16;
@@ -15,7 +15,7 @@ sealed class Doll
     /// <summary>Below everything that the game draws itself.</summary>
     const int Order = -100;
     static readonly string?[] Corners = { null, "topLeft", "topRight", "bottomLeft", "bottomRight" };
-    static readonly int[] Sizes = { 15, 20, 25, 30, 35, 40, 45 };
+    static readonly int[] Sizes = { 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80 };
 
     /// <summary>What a player gets who has chosen nothing yet. A game without a doll leaves it null.</summary>
     public static (bool On, string Corner)? AtFirst;

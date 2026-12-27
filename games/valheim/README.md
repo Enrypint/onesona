@@ -13,16 +13,19 @@ Nobody has played with this mod yet. It is built and checked against the game's 
 ## Use
 
 - Put `.sona` files or avatar folders into the avatars folder. A button in the menu opens it.
-- Drag the avatar in the menu to turn it.
+- Drag the avatar in the menu to turn it. The wheel of the mouse brings it closer.
 - Press **F7**, or the **Avatars** button in the pause menu.
-- Hold **Z** for a wheel with the avatar's toggles. Point with the mouse and let go.
-- **Paper doll** under **Settings** shows your avatar small in a corner of the screen as well. It is off at first.
+- Hold **Z** for a wheel with the avatar's toggles and reactions. Point with the mouse and let go.
+  Or press **Z** shortly: the wheel stays, a click switches one thing after the other, a right click goes back, and **Z** or Escape closes
+  it. You stand still meanwhile.
+- **Doll on the screen** under **Settings** shows your avatar small in a corner of the screen as well. It is off at first.
+- **Mouth moves with my microphone** under **Settings** does what it says. It is off at first.
 - Both keys can be changed in `BepInEx/config/dev.sona.valheim.cfg`.
 
 ## Multiplayer
 
-Players who enter the same relay address see each other's avatars. They recognise each other by the id of their
-platform, for example Steam. Players without Sona see the normal Viking. A dedicated server needs nothing. [More about relays](../../docs/multiplayer.md).
+Players with Sona see each other's avatars. They recognise each other by the id of their platform, for example Steam. Players
+without Sona see the normal Viking. A dedicated server needs nothing. [More about multiplayer](../../docs/multiplayer.md).
 
 ## Build
 

@@ -9,7 +9,16 @@ namespace Il2CppScheduleOne
     {
         public static extern bool IsTyping { get; set; }
         public static extern Vector2 MouseDelta { get; }
+        public static extern float MouseScrollDelta { get; }
+
+        public static extern bool GetButton(ButtonCode buttonCode);
+        public static extern bool GetButtonDown(ButtonCode buttonCode);
+        public extern void Exit(ExitType type);
+
+        public enum ButtonCode { PrimaryClick, SecondaryClick }
     }
+
+    public enum ExitType { }
 }
 
 namespace Il2CppScheduleOne.DevUtilities

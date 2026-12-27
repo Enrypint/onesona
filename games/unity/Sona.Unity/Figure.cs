@@ -11,13 +11,16 @@ namespace Sona.Unity;
 /// the renderer that belongs to them. Games compiled with IL2CPP do without it, see <see cref="Stage"/>.</summary>
 static class Figure
 {
-    static readonly Shader? shader = Load();
+    static readonly Shader? shader = Load("figure");
     static readonly Dictionary<Material, Material> materials = new();
     static readonly List<Material> originals = new();
     static CommandBuffer? orders;
     static readonly string[] Colors = { "_BaseColor", "_Color" };
 
     public static bool Ready => shader != null;
+
+    /// <summary>What an avatar can wear when no camera of the game ever sees it.</summary>
+    public static Material Blank() => new(shader) { hideFlags = HideFlags.DontUnloadUnusedAsset };
 
     /// <summary>Says how to draw a material of an avatar. Others are drawn with their main texture and colour.</summary>
     public static void Learn(Material original, Texture texture, Color color, float cutoff, Texture glowTexture, Color glow)
@@ -57,7 +60,7 @@ static class Figure
         Graphics.ExecuteCommandBuffer(orders);
     }
 
-    static Material Own(Material original)
+    public static Material Own(Material original)
     {
         if (!materials.ContainsKey(original))
         {
@@ -67,9 +70,10 @@ static class Figure
         return materials[original];
     }
 
-    static Shader? Load()
+    /// <summary>Loads one of the shaders in the folder <c>figure</c>.</summary>
+    public static Shader? Load(string name)
     {
-        using Stream file = typeof(Figure).Assembly.GetManifestResourceStream("figure");
+        using Stream file = typeof(Figure).Assembly.GetManifestResourceStream(name);
         using var bytes = new MemoryStream();
         file.CopyTo(bytes);
         AssetBundle bundle = AssetBundle.LoadFromMemory(bytes.ToArray());

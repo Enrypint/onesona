@@ -25,11 +25,11 @@ sealed class GameLook : Look
     public GameLook(IEnumerable<Button> buttons, Color background)
     {
         this.background = background;
-        Button? sample = buttons.FirstOrDefault(button => button.GetComponent<Image>() != null && button.GetComponentInChildren<TextMeshProUGUI>(true) != null);
+        Button? sample = buttons.FirstOrDefault(button => button.GetComponent<Image>() != null && Words(button) != null);
         if (sample == null) return;
         Image image = sample.GetComponent<Image>();
         (shape, type, color, reaction) = (image.sprite, image.type, image.color, sample.colors);
-        font = sample.GetComponentInChildren<TextMeshProUGUI>(true).font;
+        font = Words(sample)!.font;
         // A grey button has no colour to offer.
         (Color best, float strength) = new[] { color, sample.colors.normalColor, sample.colors.highlightedColor }.Select(one => (one, Saturation(one))).OrderBy(one => one.Item2).Last();
         if (strength > 0.3f) Accent = new Color(best.r, best.g, best.b) / best.maxColorComponent;
@@ -39,6 +39,10 @@ sealed class GameLook : Look
             if (asset != null) asset.hideFlags |= HideFlags.DontUnloadUnusedAsset;
         }
     }
+
+    /// <summary>Some games leave out the method that looks for one component among the children, and what the mod loader puts in its place
+    /// does not work. The one that looks for all of them is always there.</summary>
+    static TextMeshProUGUI? Words(Button button) => button.GetComponentsInChildren<TextMeshProUGUI>(true).FirstOrDefault();
 
     protected override Color Accent { get; } = Color.white;
 

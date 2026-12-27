@@ -25,6 +25,7 @@ static class People
 
     /// <summary>While the menu is open.</summary>
     public static bool Frozen;
+    public static bool WheelOpen;
 
     public static void Update(float seconds)
     {
@@ -66,7 +67,7 @@ static class People
             if (inside == null)
             {
                 inside = Cast.Add(id, Inside, Enter(player, null));
-                inside.View = View.Headless;
+                inside.View = View.Open;
             }
             inside.LookOut(body, !player.data.dead, seconds);
         }
@@ -92,6 +93,24 @@ static class People
         static void Postfix(Player.PlayerInput __instance)
         {
             if (Frozen) __instance.ResetInput();
+            if (!WheelOpen) return;
+            __instance.lookInput = Vector2.zero;
+            __instance.clickWasPressed = __instance.clickIsPressed = __instance.clickWasReleased = false;
+            __instance.aimWasPressed = __instance.aimIsPressed = false;
         }
+    }
+
+    /// <summary>Items ask here before they listen to anything else, such as the camera to the wheel of the mouse.</summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.HasLockedInput))]
+    static class Locked
+    {
+        static void Postfix(ref bool __result) => __result |= WheelOpen;
+    }
+
+    /// <summary>Escape closes the wheel.</summary>
+    [HarmonyPatch(typeof(EscapeMenu), nameof(EscapeMenu.Toggle))]
+    static class Escape
+    {
+        static bool Prefix() => !WheelOpen;
     }
 }

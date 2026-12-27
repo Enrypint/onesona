@@ -26,20 +26,29 @@ public static class Menu
     /// <summary>One line with a value: a switch when <see cref="On"/> is set, else something to step through.</summary>
     public sealed class Row
     {
-        public readonly string Label, Value;
-        /// <summary>A smaller second line, or empty. A row with one does not step, it has a single action.</summary>
-        public string Detail { get; internal set; } = "";
+        public readonly string Label, Value, Detail;
         public readonly bool? On;
         readonly Action<int> step;
 
-        internal Row(string label, string value, Action<int> step) => (Label, Value, this.step) = (label, value, step);
+        public Row(string label, string value, Action<int> step, string detail = "") => (Label, Value, this.step, Detail) = (label, value, step, detail);
 
-        internal Row(string label, bool on, Action<bool> set)
-            : this(label, Texts.Get(on ? "on" : "off"), _ => set(!on)) => On = on;
+        public Row(string label, bool on, Action<bool> set, string detail = "")
+            : this(label, Texts.Get(on ? "on" : "off"), _ => set(!on), detail) => On = on;
 
         /// <summary><paramref name="direction"/> is 1 or -1.</summary>
         public void Step(int direction = 1) => step(direction);
     }
+
+    /// <summary>Set by a game that tells how loud its players speak. The microphone is not needed there.</summary>
+    public static bool HasVoices;
+    /// <summary>Set by a game whose bodies hold the joints of avatars, so that avatars have no size of their own.</summary>
+    public static bool FollowsBodies;
+
+    /// <summary>Set by a game without other players.</summary>
+    public static bool IsAlone;
+
+    /// <summary>Set by a game that has settings of its own.</summary>
+    public static Func<IEnumerable<Row>>? More;
 
     static readonly string[] Heights = { "own", "game" };
     static readonly int[] TextureSizes = { 512, 1024, 2048, 4096 };
@@ -58,16 +67,23 @@ public static class Menu
         get
         {
             State state = Engine.State;
-            yield return new Row(Texts.Get("height"), Texts.Get("height." + state.Height), Pick(Heights, state.Height, "height"));
-            foreach (Row row in Doll.Settings) yield return row;
-            int volume = Mathf.RoundToInt(state.Volume * 5);
-            yield return new Row(Texts.Get("volume"), $"{volume * 20}%", by => Engine.Set("volume", (volume + by + 6) % 6 / 5f));
-            yield return new Row(Texts.Get("textures"), $"{state.MaxTexture} px", Pick(TextureSizes, state.MaxTexture, "maxTexture"));
-            yield return new Row(Texts.Get("others"), state.ShowOthers, on => Engine.Set("showOthers", on));
-            yield return new Row(Texts.Get("relay"), Texts.Get("relay." + (state.Relay == "" ? "none" : state.Network)), _ => Engine.Set("relay", Pasted() == state.Relay ? "" : Pasted()))
+            if (!FollowsBodies)
             {
-                Detail = state.Relay == "" ? Texts.Get("relay.paste") : state.Relay,
-            };
+                yield return new Row(Texts.Get("height"), Texts.Get("height." + state.Height), Pick(Heights, state.Height, "height"));
+                yield return Share("size", state.Size, Engine.SetBody, 50, 200, 10);
+            }
+            yield return Share("head", state.Head, Engine.SetBody, 50, 200, 10);
+            yield return Share("swing", state.Swing, Engine.SetBody, 0, 100, 20);
+            foreach (Row row in Doll.Settings) yield return row;
+            foreach (Row row in More?.Invoke() ?? Enumerable.Empty<Row>()) yield return row;
+            yield return Share("volume", state.Volume, (setting, value) => Engine.Set(setting, value), 0, 100, 20);
+            yield return new Row(Texts.Get("textures"), $"{state.MaxTexture} px", Pick(TextureSizes, state.MaxTexture, "maxTexture"));
+            if (!IsAlone)
+            {
+                yield return new Row(Texts.Get("others"), state.ShowOthers, on => Engine.Set("showOthers", on));
+                yield return new Row(Texts.Get("online"), state.Online, on => Engine.Set("online", on), Audience);
+            }
+            if (!HasVoices) yield return new Row(Texts.Get("microphone"), state.Microphone, on => Engine.Set("microphone", on), state.Deaf ? Texts.Get("microphone.none") : "");
         }
     }
 
@@ -79,20 +95,28 @@ public static class Menu
         _ => null,
     };
 
-    public static string RelayStatus => Texts.Get("relay." + (Engine.State.Relay == "" ? "unset" : Engine.State.Network));
+    /// <summary>Who sees the avatar. Without a session there is no connection, and none is missing.</summary>
+    public static string Audience
+    {
+        get
+        {
+            State state = Engine.State;
+            bool shown = state.Audience is "everybody" or "friends", connected = !Engine.Joined || state.Network == "online";
+            return Texts.Get(shown && !connected ? "network." + state.Network : "audience." + state.Audience);
+        }
+    }
 
     public static void OpenFolder() => Application.OpenURL(new Uri(Engine.State.Folder).AbsoluteUri);
 
-    /// <summary>The address in the clipboard, or nothing. Players get it from a friend, and typing it would need a text field that each game
-    /// treats differently. Pasting the same address again turns the relay off.</summary>
-    static string Pasted()
+    /// <summary>A setting that the engine counts from 0 to 1, in percent. After the last value comes the first.</summary>
+    static Row Share(string setting, float value, Action<string, float> set, int least, int most, int step)
     {
-        string text = GUIUtility.systemCopyBuffer.Trim();
-        return Uri.TryCreate(text, UriKind.Absolute, out _) ? text : "";
+        int count = (most - least) / step + 1, now = Mathf.Clamp(Mathf.RoundToInt((value * 100 - least) / step), 0, count - 1);
+        return new Row(Texts.Get(setting), $"{Mathf.RoundToInt(value * 100)}%", by => set(setting, (least + (now + by + count) % count * step) / 100f));
     }
 
     static Action<int> Pick<T>(T[] values, T now, string setting) where T : notnull =>
         by => Engine.Set(setting, Next(values, now, by));
 
-    internal static T Next<T>(T[] values, T now, int by) => values[(Array.IndexOf(values, now) + by + values.Length) % values.Length];
+    public static T Next<T>(T[] values, T now, int by) => values[(Array.IndexOf(values, now) + by + values.Length) % values.Length];
 }

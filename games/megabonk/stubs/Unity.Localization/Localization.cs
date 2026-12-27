@@ -5,7 +5,8 @@ namespace UnityEngine.Localization
         public extern LocaleIdentifier Identifier { get; set; }
     }
 
-    public struct LocaleIdentifier
+    // A struct in Unity. The loader makes classes of structs that hold a string or another object.
+    public class LocaleIdentifier
     {
         public extern string Code { get; }
     }

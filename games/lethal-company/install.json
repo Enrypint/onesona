@@ -6,12 +6,17 @@
   "loaders": ["bepinex-5"],
   "engine": "BepInEx/plugins/Sona",
   "leaves": ["BepInEx/config/dev.sona.lethalcompany.cfg"],
+  "options": {
+    "doll": true,
+    "dollCorner": "topRight",
+    "dollSize": 25
+  },
   "open": {
-    "en": "Press F7, or Avatars in the pause menu. Hold Z for the wheel.",
-    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в меню паузы. Удерживайте Z, чтобы открыть колесо."
+    "en": "F7: the avatars. Hold Z: the toggle wheel.",
+    "ru": "F7: аватары. Удерживать Z: колесо переключателей."
   },
   "note": {
-    "en": "Friends recognise each other by Steam id, so avatars are not shared in LAN games.",
-    "ru": "Друзья узнают друг друга по Steam, поэтому в играх по локальной сети чужих аватаров не видно."
+    "en": "LAN games do not show the avatars of others.",
+    "ru": "В игре по локальной сети чужие аватары не видны."
   }
 }

@@ -10,12 +10,18 @@
   "loaders": ["bepinex-6"],
   "engine": "BepInEx/plugins/Sona",
   "leaves": ["BepInEx/config/dev.sona.megabonk.cfg"],
+  "options": {
+    "holdScore": true,
+    "doll": false,
+    "dollCorner": "bottomRight",
+    "dollSize": 25
+  },
   "open": {
-    "en": "Press F7, or Avatars in the main menu and in the pause menu. Hold Z during a run for the wheel.",
-    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в главном меню или на паузе. В забеге удерживайте Z, чтобы открыть колесо."
+    "en": "F7: the avatars. Hold Z during a run: the toggle wheel.",
+    "ru": "F7: аватары. Удерживать Z в забеге: колесо переключателей."
   },
   "note": {
-    "en": "The first start takes half a minute and needs the internet. Runs with an avatar do not count for the leaderboards.",
-    "ru": "Первый запуск длится полминуты и требует интернета. Забеги с аватаром не попадают в таблицы рекордов."
+    "en": "The first start needs the internet.",
+    "ru": "Для первого запуска нужен интернет."
   }
 }

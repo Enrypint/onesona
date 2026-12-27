@@ -14,8 +14,12 @@ public sealed unsafe class Character : IDisposable
     readonly uint id;
     readonly Skeleton skeleton;
     readonly AvatarMesh mesh;
-    readonly List<(Bone Hand, Transform Socket, Vector3 Place)> sockets = new();
+    readonly Paint paint;
+    readonly List<(Vector3 Place, Vector3 Direction, float Size, bool Cut)> hits = new();
+    readonly List<Socket> sockets = new();
     const float LowHealth = 0.25f, VoiceMemory = 3;
+    /// <summary>In a radian. Some games lack Unity's own constant.</summary>
+    const float Degrees = 57.29578f;
     /// <summary>In metres per second. Faster than that nobody walks, the game has put them somewhere else.</summary>
     const float TooFast = 15, Steadiness = 10;
 
@@ -23,6 +27,7 @@ public sealed unsafe class Character : IDisposable
     static readonly List<MeshRenderer> Parts = new();
 
     Renderer[] originals = new Renderer[0];
+    Blood? blood;
     GameObject? replaced;
     Predicate<Renderer>? stays;
     float health, usualVoice, speed;
@@ -33,15 +38,33 @@ public sealed unsafe class Character : IDisposable
     public View View = View.Full;
     /// <summary>Only the head is left, and it lies here.</summary>
     public Transform? HeadAt;
+    /// <summary>For the player's own muzzle: only that is left, and this camera looks over it. Its tip is so many degrees below the middle of
+    /// the view.</summary>
+    public (Transform Camera, float Below)? LookOver;
     public int Layer;
     /// <summary>With <see cref="ShadowCastingMode.ShadowsOnly"/> the avatar itself is invisible.</summary>
     public ShadowCastingMode Shadows = ShadowCastingMode.On;
     /// <summary>Set to false while the game itself does not show the character.</summary>
     public bool Visible = true;
+    /// <summary>What the whole avatar wears instead of its own materials, such as the game's shimmer for somebody invisible.</summary>
+    public Material? Disguise { set => mesh.Disguise = value; }
+    /// <summary>For a game with blood. Null when the character does not bleed.</summary>
+    public Wounds? Wounds;
+
+    /// <summary>Something of the game's that goes along with a bone of the avatar.</summary>
+    sealed class Socket
+    {
+        public Bone Bone;
+        public Transform Thing = null!;
+        /// <summary>Whether the hands can pass it on.</summary>
+        public bool IsHeld;
+        /// <summary>Where the game puts it, and where it was put instead, both next to its parent.</summary>
+        public Vector3 Place, Moved;
+    }
 
     Character(uint kind, string? name, Skeleton skeleton, Paint paint)
     {
-        this.skeleton = skeleton;
+        (this.skeleton, this.paint) = (skeleton, paint);
         id = Native.sona_add(skeleton.Rig, kind, name);
         mesh = new AvatarMesh(paint);
         All.Add(this);
@@ -59,9 +82,17 @@ public sealed unsafe class Character : IDisposable
     /// <summary>True while an avatar is drawn instead of <see cref="Originals"/>.</summary>
     public bool Dressed { get; private set; }
 
+    /// <summary>What the engine said in the last <see cref="Update"/>, or null without an avatar.</summary>
+    internal Native.Frame* Frame { get; private set; }
+
+    internal uint Id => id;
+
     internal float Top => mesh.Top;
 
-    internal MeshRenderer Renderer => mesh.Renderer;
+    /// <summary>In units of the game, from the feet to whatever is highest on the avatar.</summary>
+    public float Height => mesh.Top * skeleton.Place.lossyScale.y;
+
+    internal MeshRenderer[] Renderers => mesh.Renderers;
 
     /// <summary>Changes when the avatar gets other materials.</summary>
     internal int Outfit => mesh.Changes;
@@ -76,10 +107,11 @@ public sealed unsafe class Character : IDisposable
     internal void Collect(List<(MeshRenderer, Matrix4x4)> shown)
     {
         shown.Clear();
-        shown.Add((mesh.Renderer, mesh.Renderer.transform.localToWorldMatrix));
-        foreach ((_, Transform socket, _) in sockets)
+        foreach (MeshRenderer renderer in Renderers) shown.Add((renderer, renderer.transform.localToWorldMatrix));
+        if (blood != null && blood.Renderer.enabled) shown.Add((blood.Renderer, blood.Renderer.transform.localToWorldMatrix));
+        foreach (Socket socket in sockets)
         {
-            if (socket != null) Collect(shown, socket.gameObject, Matrix4x4.identity);
+            if (socket.Thing != null) Collect(shown, socket.Thing.gameObject, Matrix4x4.identity);
         }
         if (Held is { } held && held.Thing != null) Collect(shown, held.Thing, held.Hand.localToWorldMatrix * held.At.worldToLocalMatrix);
     }
@@ -104,8 +136,18 @@ public sealed unsafe class Character : IDisposable
 #endif
     }
 
-    /// <summary>Wears these toggles, one bit each, without saving or telling anybody.</summary>
-    internal void TryOn(ulong toggles) => Native.sona_try_on(id, toggles);
+    /// <summary>Looks as the avatar would after a click on the open wheel, without saving or telling anybody.</summary>
+    internal void TryOn() => Native.sona_wheel_try_on(id);
+
+    /// <summary>Whether the avatar has something for <see cref="LookOver"/>. Flat faces have not.</summary>
+    public bool HasMuzzle
+    {
+        get
+        {
+            float* sight = stackalloc float[4];
+            return Dressed && Native.sona_muzzle(id, sight);
+        }
+    }
 
     /// <summary>True when the game has destroyed the character. Dispose it then.</summary>
     public bool Gone => skeleton.Gone;
@@ -141,10 +183,11 @@ public sealed unsafe class Character : IDisposable
     /// <summary>Poses and draws the avatar. Call once per frame.</summary>
     public void Update(float seconds)
     {
-        if (Gone) return;
+        Frame = null;
+        if (Gone || mesh.Gone) return;
         Matrix4x4* pose = stackalloc Matrix4x4[Native.Bones];
         Matrix4x4 stand = skeleton.Place;
-        Native.Frame* frame = Native.sona_pose(id, skeleton.Read(pose) ? pose : null, &stand, seconds);
+        Native.Frame* frame = Frame = Native.sona_pose(id, skeleton.Read(pose) ? pose : null, &stand, seconds);
         if (Dressed != (frame != null))
         {
             Dressed = frame != null;
@@ -157,22 +200,78 @@ public sealed unsafe class Character : IDisposable
         mesh.Visible = Dressed && Visible;
         Matrix4x4 head;
         if (HeadAt != null && Native.sona_bone(id, Bone.Head, &head)) stand = Matrix4x4.TRS(HeadAt.position, HeadAt.rotation, Vector3.one) * head.inverse;
-        if (mesh.Visible) mesh.Draw(id, frame, HeadAt == null ? View : View.Head, Layer, Shadows, stand);
-        foreach ((Bone hand, Transform socket, Vector3 place) in sockets)
+        if (LookOver is { } eyes)
         {
-            socket.localPosition = place;
-            if (Find(hand) is { } own) socket.position += (Vector3)own.GetColumn(3) - skeleton.Find(hand);
+            float* sight = stackalloc float[4];
+            if (eyes.Camera == null || !Native.sona_muzzle(id, sight) || !Native.sona_bone(id, Bone.Head, &head))
+            {
+                mesh.Visible = false;
+                return;
+            }
+            Quaternion up = Quaternion.Euler(eyes.Below - sight[3] * Degrees, 0, 0);
+            stand = Matrix4x4.TRS(eyes.Camera.position, eyes.Camera.rotation * up, stand.lossyScale) * Matrix4x4.Translate(-new Vector3(sight[0], sight[1], sight[2])) * head.inverse;
+        }
+        if (mesh.Visible) mesh.Draw(id, frame, LookOver != null ? View.Muzzle : HeadAt != null ? View.Head : View, Layer, Shadows, stand);
+        // A headset moves the camera once more before it draws. What is this close to the eyes has to go along.
+        mesh.Hold(LookOver?.Camera);
+        if (Wounds != null) Bleed(Wounds, frame, stand);
+        sockets.RemoveAll(socket => socket.Thing == null);
+        foreach (Socket socket in sockets)
+        {
+            // Some things have joints that the game moves in every frame, others stay where we put them.
+            if (socket.Thing.localPosition != socket.Moved) socket.Place = socket.Thing.localPosition;
+            socket.Thing.localPosition = socket.Place;
+            if (socket.IsHeld) socket.Bone = skeleton.Holder(socket.Thing, socket.Bone);
+            if (Find(socket.Bone) is { } own) socket.Thing.position += (Vector3)own.GetColumn(3) - skeleton.Find(socket.Bone);
+            socket.Moved = socket.Thing.localPosition;
         }
     }
 
-    /// <summary>Moves what hangs on <paramref name="socket"/>, a child of the game's hand, to the hand of the avatar.</summary>
-    public void Carry(Bone hand, Transform socket)
+    /// <summary>Leaves a wound of this <paramref name="size"/> in metres where something hit the body of the game from this
+    /// <paramref name="direction"/>. Others with the same <see cref="Wounds"/> get it, too.</summary>
+    public void Hit(Vector3 place, Vector3 direction, float size, bool cut) => hits.Add((place, direction.normalized, size, cut));
+
+    void Bleed(Wounds wounds, Native.Frame* frame, Matrix4x4 stand)
     {
-        if (skeleton.Has(hand)) sockets.Add((hand, socket, socket.localPosition));
+        if (frame != null)
+        {
+            wounds.Follow(frame->Model);
+            Matrix4x4 into = stand.inverse;
+            foreach ((Vector3 place, Vector3 direction, float size, bool cut) in hits)
+            {
+                wounds.Add(frame, Native.sona_model(id)->Indices, into.MultiplyPoint3x4(place), into.MultiplyVector(direction).normalized, size / stand.lossyScale.x, cut);
+            }
+        }
+        hits.Clear();
+        if (mesh.Visible && wounds.All.Count > 0) (blood ??= new Blood(paint)).Draw(wounds, frame, View, Layer, Shadows, stand);
+        else if (blood != null) blood.Renderer.enabled = false;
     }
 
+    /// <summary>Moves <paramref name="thing"/>, for example what a hand holds, as far as the bone of the avatar is from the game's.</summary>
+    public void Carry(Bone bone, Transform thing)
+    {
+        if (!skeleton.Has(bone) || sockets.Any(socket => socket.Thing == thing)) return;
+        sockets.Add(new Socket { Bone = bone, Thing = thing, Place = thing.localPosition, Moved = thing.localPosition });
+    }
+
+    /// <summary>The same for something that hangs on any bone of the game's character.</summary>
+    public void Carry(Transform thing)
+    {
+        if (skeleton.Above(thing) is { } bone) Carry(bone, thing);
+    }
+
+    /// <summary>The same for a weapon, which goes with the hand that holds it at the moment.</summary>
+    public void Hold(Transform thing)
+    {
+        Carry(skeleton.Holder(thing, Bone.RightHand), thing);
+        if (sockets.Find(socket => socket.Thing == thing) is { } held) held.IsHeld = true;
+    }
+
+    /// <summary>The bone of the game's character on which something hangs. Null for what follows the root.</summary>
+    public Bone? Above(Transform thing) => skeleton.Above(thing);
+
     /// <summary>What a character without human bones does: it stands, walks or runs at this many metres per second, or falls.</summary>
-    public void Move(float speed, bool airborne) => Native.sona_stance(id, speed, airborne);
+    public void Move(float speed, bool airborne) => Native.sona_stance(id, speed, airborne ? Native.Posture.Airborne : Native.Posture.Upright);
 
     /// <summary>The same for a character that the game moves around: the speed is what its root really does.</summary>
     public void Walk(bool airborne, float seconds)
@@ -207,6 +306,12 @@ public sealed unsafe class Character : IDisposable
         Native.sona_speak(id, loudness > noise ? Mathf.Min(Mathf.Sqrt(loudness / usualVoice) / 2, 1) : 0);
     }
 
+    /// <summary>Opens the mouth, from 0 to 1, until the next call.</summary>
+    public void Mouth(float open) => Native.sona_speak(id, open);
+
+    /// <summary>Says what the face shows, for as long as neither the player nor a reaction chose another one.</summary>
+    public void Feel(Mood mood) => Native.sona_feel(id, mood);
+
     /// <summary>Call every frame to be seen by whom the game's own <paramref name="skin"/> would be, for example only as a shadow while the
     /// player looks out of its eyes.</summary>
     public void Follow(Renderer skin)
@@ -227,12 +332,13 @@ public sealed unsafe class Character : IDisposable
     {
         if (!All.Remove(this)) return;
         Hide(false);
-        foreach ((_, Transform socket, Vector3 place) in sockets)
+        foreach (Socket socket in sockets)
         {
-            if (socket != null) socket.localPosition = place;
+            if (socket.Thing != null) socket.Thing.localPosition = socket.Place;
         }
         Native.sona_remove(id);
         mesh.Dispose();
+        blood?.Dispose();
     }
 
     internal static void RemoveAll() => All.ToList().ForEach(character => character.Dispose());

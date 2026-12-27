@@ -9,12 +9,17 @@
   },
   "loaders": ["melonloader"],
   "engine": "UserLibs",
+  "options": {
+    "doll": true,
+    "dollCorner": "bottomLeft",
+    "dollSize": 25
+  },
   "open": {
-    "en": "Press F7, or Avatars in the main menu and in the pause menu. Hold Z for the wheel.",
-    "ru": "Нажмите F7 или кнопку «Аватары» (Avatars) в главном меню или на паузе. Удерживайте Z, чтобы открыть колесо."
+    "en": "F7: the avatars. Hold Z: the toggle wheel.",
+    "ru": "F7: аватары. Удерживать Z: колесо переключателей."
   },
   "note": {
     "en": "The first start takes a few minutes and needs the internet.",
-    "ru": "Первый запуск длится несколько минут и требует интернета."
+    "ru": "Первый запуск идёт несколько минут, нужен интернет."
   }
 }

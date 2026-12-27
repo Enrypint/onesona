@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace Sona.Unity;
@@ -15,8 +16,11 @@ sealed class Json
 
     public static Dictionary<string, object?> Parse(string text) => (Dictionary<string, object?>)new Json(text).Value()!;
 
-    public static string Write(object value) => value switch
+    public static string Write(object? value) => value switch
     {
+        null => "null",
+        Dictionary<string, object?> fields => "{" + string.Join(",", fields.Select(field => $"{Quote(field.Key)}:{Write(field.Value)}")) + "}",
+        List<object?> items => "[" + string.Join(",", items.Select(Write)) + "]",
         bool on => on ? "true" : "false",
         string words => Quote(words),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture)!,

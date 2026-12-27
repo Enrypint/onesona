@@ -15,43 +15,46 @@ public struct Moment
     public bool InMenu;
     /// <summary>Keys are letters now.</summary>
     public bool Typing;
-    /// <summary>How the mouse moved, 1 being the way from the middle of the wheel to its edge.</summary>
+    /// <summary>How far the mouse moved, in pixels.</summary>
     public Vector2 Mouse;
     /// <summary>Whom the doll copies, or null while the game hides its own displays or shows the player anyway.</summary>
     public Character? Player;
 }
 
-/// <summary>The avatar menu, the button that opens it, the toggle wheel and the doll. A game says when each may appear and how it looks.</summary>
+/// <summary>The avatar menu, the button that opens it, the wheel and the doll. A game says when each may appear and how it looks.</summary>
 public sealed class MenuWindow
 {
     const float MinMargin = 60, MaxWidth = 1680, Column = 440, Top = 96, ListTop = 180, ListHeight = 716;
-    const float PictureTop = 60, PictureHeight = 860, ButtonWidth = 280;
+    const float PictureTop = 60, PictureHeight = 860, PictureGap = 30, ButtonWidth = 280;
 
     readonly Look look;
     readonly Paint paint;
     readonly int stageLayer;
-    readonly string remark;
     readonly Wheel wheel;
     readonly Doll doll;
     RectTransform? window, picture, words, list, toggles, opener;
     Preview? preview;
     bool settings, spinning;
 
-    /// <summary>Called when the wheel opens and closes, during which the mouse should not turn the camera.</summary>
+    /// <summary>Called when the wheel opens and closes. Meanwhile the mouse belongs to it and must neither turn the camera nor shoot.</summary>
     public event Action<bool>? Spun;
     /// <summary>Called after the menu opened or closed, for example to free the mouse.</summary>
     public event Action<bool>? Shown;
 
     /// <summary><paramref name="stageLayer"/> is for <see cref="Preview"/>. <paramref name="corner"/> is where the doll stands in a game that
-    /// leaves this corner free, and <paramref name="dollOn"/> whether it is there before the player chooses. <paramref name="remark"/> is
-    /// something this game's players should know.</summary>
-    public MenuWindow(Look look, Paint paint, int stageLayer, string corner, bool dollOn, string? remark = null)
+    /// leaves this corner free, and <paramref name="dollOn"/> whether it is there before the player chooses.</summary>
+    public MenuWindow(Look look, Paint paint, int stageLayer, string corner, bool dollOn)
     {
         Doll.AtFirst = (dollOn, corner);
-        (this.look, this.paint, this.stageLayer, this.remark) = (look, paint, stageLayer, remark ?? "");
+        (this.look, this.paint, this.stageLayer) = (look, paint, stageLayer);
         wheel = new Wheel(look, paint, stageLayer);
         doll = new Doll(stageLayer);
         Engine.Changed += Refresh;
+        Engine.Stopped += () =>
+        {
+            Show(false);
+            Spin(wheel.Update(false, false, default, 0));
+        };
     }
 
     public bool IsOpen => window != null;
@@ -78,14 +81,18 @@ public sealed class MenuWindow
     {
         if (!now.Typing && Keys.Pressed(menuKey)) Show(!IsOpen);
         else if (IsOpen && Keys.Pressed(KeyCode.Escape)) Show(false);
-        preview?.Drag(picture!, Keys.Pointer(), Keys.Click());
+        preview?.Drag(picture!, Keys.Pointer(), Keys.Click(0), Keys.Scroll());
         preview?.Show(Engine.State.Avatar, seconds);
         Offer(now.InMenu && !IsOpen, menuKey);
 
         bool playing = now.Playing && !IsOpen;
-        bool open = wheel.Update(playing && !now.Typing && Keys.Held(wheelKey), now.Mouse, seconds);
-        if (open != spinning) Spun?.Invoke(spinning = open);
+        Spin(wheel.Update(playing && !now.Typing, Keys.Held(wheelKey), now.Mouse, seconds));
         doll.Update(playing ? now.Player : null, seconds);
+    }
+
+    void Spin(bool open)
+    {
+        if (open != spinning) Spun?.Invoke(spinning = open);
     }
 
     void Offer(bool wanted, KeyCode key)
@@ -109,7 +116,7 @@ public sealed class MenuWindow
         float margin = Mathf.Max(MinMargin, (Look.Width - MaxWidth) / 2), right = Look.Width - margin - Column, bottom = Look.Height - Top - look.RowHeight;
         window = Look.Layer("Sona Menu");
         RectTransform all = look.Window(window, 0, 0, Look.Width, Look.Height);
-        picture = Look.Box(all, margin + Column, PictureTop, right - margin - Column, PictureHeight);
+        picture = Look.Box(all, margin + Column + PictureGap, PictureTop, right - margin - Column - PictureGap * 2, PictureHeight);
         preview = new Preview(paint, stageLayer, Look.Pixels(picture.sizeDelta.x), Look.Pixels(PictureHeight));
         picture.gameObject.AddComponent<RawImage>().texture = preview.Picture;
 
@@ -132,7 +139,6 @@ public sealed class MenuWindow
         look.Heading(words, right, Top, Column, state.Avatars.FirstOrDefault(avatar => avatar.Id == state.Avatar)?.Name ?? "");
         if (state.Wearing == "ready" && state.Toggles.Count == 0) look.Text(words, right, ListTop, Column, Texts.Get("toggles.none"), faint: true);
         look.Text(words, Column, Look.Height / 2, between, state.Avatar == "" ? Texts.Get("none.detail") : Menu.Note ?? "", faint: true, TextAnchor.MiddleCenter);
-        look.Text(words, Column, Look.Height - Top - look.RowHeight, between, settings && state.Relay == "" ? Texts.Get("relay.unset") : remark, faint: true, TextAnchor.MiddleCenter);
         if (settings) look.Settings(list!);
         else look.Avatars(list!);
         look.Toggles(toggles!);

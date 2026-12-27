@@ -8,6 +8,6 @@
   <Import Project="../Unity.props" />
   <ItemGroup>
     <ProjectReference Include="../stubs/UnityEngine.UI/UnityEngine.UI.csproj" Private="false" />
-    <EmbeddedResource Include="../figure/figure.bundle" LogicalName="figure" Condition="'$(TargetFramework)' == 'netstandard2.1'" />
+    <EmbeddedResource Include="../figure/*.bundle" LogicalName="%(Filename)" Condition="'$(TargetFramework)' == 'netstandard2.1'" />
   </ItemGroup>
 </Project>

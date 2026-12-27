@@ -21,8 +21,12 @@ public sealed class Mod : GameMod
     protected override void UpdatePeople(float seconds) => People.Update(seconds);
 
     /// <summary>The game's menus are made of letters without buttons under them, so ours has plain ones.</summary>
-    protected override MenuWindow? MakeMenu() => MenuManager.instance == null ? null
-        : new MenuWindow(new GameLook(Enumerable.Empty<Button>(), Background), People.Paint, StageLayer, "bottomLeft", dollOn: true);
+    protected override MenuWindow? MakeMenu()
+    {
+        if (MenuManager.instance == null) return null;
+        Sona.Unity.Menu.HasVoices = true;
+        return new MenuWindow(new GameLook(Enumerable.Empty<Button>(), Background), People.Paint, StageLayer, "bottomLeft", dollOn: true);
+    }
 
     protected override Moment Look()
     {

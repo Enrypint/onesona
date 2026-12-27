@@ -26,6 +26,8 @@ public abstract class TMP_Text : MaskableGraphic
 
 public class TextMeshProUGUI : TMP_Text { }
 
+public class TMP_InputField : Selectable { }
+
 public enum TextAlignmentOptions { Left = 513, Center = 514, Right = 516 }
 
 public enum TextOverflowModes { Overflow, Ellipsis }

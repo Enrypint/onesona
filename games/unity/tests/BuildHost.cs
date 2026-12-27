@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
@@ -30,15 +31,15 @@ public static class BuildHost
         EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
     }
 
-    /// <summary>Makes <c>figure/figure.bundle</c>. It is in the repository, because the mods are built without Unity. This has to be done
-    /// again only when the shader changes.</summary>
+    /// <summary>Makes the bundles in <c>figure</c>. They are in the repository, because the mods are built without Unity. This has to be
+    /// done again only when a shader changes.</summary>
     public static void Figure()
     {
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11, GraphicsDeviceType.Direct3D12, GraphicsDeviceType.Vulkan });
-        var bundle = new AssetBundleBuild { assetBundleName = "figure.bundle", assetNames = new[] { "Assets/Figure.shader" } };
+        var bundles = new[] { "Figure", "Flat" }.Select(name => new AssetBundleBuild { assetBundleName = name.ToLowerInvariant() + ".bundle", assetNames = new[] { $"Assets/{name}.shader" } });
         Directory.CreateDirectory("Bundles");
-        var made = BuildPipeline.BuildAssetBundles("Bundles", new[] { bundle }, BuildAssetBundleOptions.None, BuildTarget.StandaloneWindows64);
+        var made = BuildPipeline.BuildAssetBundles("Bundles", bundles.ToArray(), BuildAssetBundleOptions.None, BuildTarget.StandaloneWindows64);
         EditorApplication.Exit(made != null ? 0 : 1);
     }
 

@@ -56,6 +56,8 @@ sealed class PanelLook : Look
         words.color = new Color(1, 1, 1, faint ? 0.55f : 1);
         words.alignment = align == TextAnchor.MiddleLeft ? TextAlignmentOptions.Left : TextAlignmentOptions.Center;
         words.enableWordWrapping = false;
+        // Long words get smaller before they are cut off.
+        (words.enableAutoSizing, words.fontSizeMin, words.fontSizeMax) = (true, size * 0.6f, size);
         words.overflowMode = TextOverflowModes.Ellipsis;
         words.raycastTarget = false;
     }

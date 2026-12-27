@@ -25,6 +25,7 @@ public sealed class Mod : GameMod
     {
         // The first player brings the material, and by then the pause menu is there, too.
         if (People.Paint == null || Me == null) return null;
+        Sona.Unity.Menu.HasVoices = true;
         var look = new GameLook(Me.quickMenuManager.menuContainer.GetComponentsInChildren<Button>(true), Background);
         // The clock, the items and the chat leave this corner free.
         return new MenuWindow(look, People.Paint, StageLayer, "topRight", dollOn: true);

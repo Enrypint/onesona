@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Il2CppSLZ.Marrow;
 using Il2CppSLZ.Marrow.AI;
 using Sona.Unity;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Sona.Bonelab;
 
@@ -24,6 +26,9 @@ static class Npcs
         get => Engine.State.Option(Option, "");
         set => Engine.SetOption(Option, value);
     }
+
+    /// <summary>The one that a part of the game's belongs to, among those that wear an avatar.</summary>
+    public static Npc? Of(Transform part) => Chosen.Find(npc => npc.Brain != null && part.IsChildOf(npc.Brain.transform));
 
     /// <summary>The game keeps dead and unused NPCs for later and switches them off meanwhile.</summary>
     public static List<Npc> Choose(RigManager me)
@@ -47,6 +52,9 @@ static class Npcs
         /// <summary>The bones that the NPC's skin hangs on. They follow its ragdoll, too.</summary>
         public readonly Animator Human;
         float health;
+
+        /// <summary>What identifies the body. With another avatar it is another one.</summary>
+        public int Key => HashCode.Combine(Brain.GetInstanceID(), Avatar);
 
         public Npc(AIBrain brain) => (Brain, Human, health) = (brain, brain.puppetMaster.targetAnimator, brain.behaviour.health.cur_hp);
 

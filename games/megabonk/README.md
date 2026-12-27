@@ -3,7 +3,7 @@
 Wear your own avatar instead of the character you picked. The character keeps its stats, weapon and hitbox. For version 1.0.49
 and later.
 
-Nobody has played with this mod yet. It is built and checked against the game's files only.
+Avatars were tried in real runs. Nobody has played with the mod for long yet.
 
 ## Install
 
@@ -16,16 +16,20 @@ On Linux, use the Windows version of the game with Proton.
 ## Use
 
 - Put `.sona` files or avatar folders into the avatars folder. A button in the menu opens it.
-- Drag the avatar in the menu to turn it.
-- Press **F7** or the **Avatars** button in the main menu or while the game is paused.
-- Hold **Z** during a run for a wheel with the avatar's toggles. Point with the mouse and let go.
-- **Paper doll** under **Settings** shows your avatar small in a corner of the screen as well. It is off at first.
+- Drag the avatar in the menu to turn it. The wheel of the mouse brings it closer.
+- Press **F7**, which pauses a run, or the **Avatars** button in the main menu and in the pause menu.
+- Hold **Z** during a run for a wheel with the avatar's toggles and reactions. Point with the mouse and let go.
+  Or press **Z** shortly: the wheel stays, a click switches one thing after the other, a right click goes back, and **Z** or Escape closes
+  it.
+- **Doll on the screen** under **Settings** shows your avatar small in a corner of the screen as well. It is off at first.
+- **Mouth moves with my microphone** under **Settings** does what it says. It is off at first.
 - Both keys can be changed in `BepInEx/config/dev.sona.megabonk.cfg`.
 
 ## Leaderboards
 
-Runs in which you wore an avatar are not sent to the leaderboards. An avatar gives no advantage, but players report bans
-for scores sent with mods. Sona does not touch your upload setting or the game's own check for mods.
+Sending scores with a mod can get you banned, even though an avatar gives no advantage. So runs in which you wore one are
+not sent to the leaderboards. To send them anyway, switch off **Do not send scores with an avatar** under **Settings**. Sona
+does not touch the game's own upload setting or its check for mods.
 
 ## Build
 
@@ -47,4 +51,5 @@ dotnet run --project ../unity/tools -- check bin/Release/net6.0/Sona.Megabonk.dl
 - Hats are hidden while you wear an avatar.
 - The flash of a hit and the colours of status effects do not show on the avatar. Reactions of the avatar do.
 - Attacks and kills trigger no reactions, because weapons fire all the time.
+- Escape closes the wheel and pauses the run at once.
 - The mod knows nothing about multiplayer mods. Other players look as those mods show them.

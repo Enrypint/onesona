@@ -17,14 +17,12 @@ static class Fusion
     static readonly List<(string Id, RigManager Rig, float Loudness)> Nobody = new();
     static bool? installed;
 
+    public static bool IsInstalled => installed ??= MelonBase.RegisteredMelons.Any(melon => melon.MelonAssembly.Assembly.GetName().Name == "LabFusion");
+
     /// <summary>How loud the player on this computer speaks, from 0 to 1.</summary>
     public static float Loudness { get; private set; }
 
-    public static List<(string Id, RigManager Rig, float Loudness)> Others(RigManager me)
-    {
-        installed ??= MelonBase.RegisteredMelons.Any(melon => melon.MelonAssembly.Assembly.GetName().Name == "LabFusion");
-        return installed.Value ? Ask(me) : Nobody;
-    }
+    public static List<(string Id, RigManager Rig, float Loudness)> Others(RigManager me) => IsInstalled ? Ask(me) : Nobody;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static List<(string Id, RigManager Rig, float Loudness)> Ask(RigManager me)

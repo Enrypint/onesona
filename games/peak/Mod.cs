@@ -23,6 +23,7 @@ public sealed class Mod : GameMod
     protected override Sona.Unity.MenuWindow? MakeMenu()
     {
         if (GUIManager.instance == null) return null;
+        (Sona.Unity.Menu.HasVoices, Sona.Unity.Menu.FollowsBodies) = (true, true);
         var look = new GameLook(GUIManager.instance.pauseMenu.GetComponentsInChildren<Button>(true), Background);
         // Stamina, items and what hurts take the lower edge.
         return new Sona.Unity.MenuWindow(look, People.Paint, StageLayer, "topRight", dollOn: true);

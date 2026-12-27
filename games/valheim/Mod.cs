@@ -42,10 +42,33 @@ public sealed class Mod : GameMod
 
     protected override void Hold(bool held) => Mod.held = held;
 
+    protected override void HoldMouse(bool held) => Mod.held = held;
+
     /// <summary>The game asks here whether the player may walk, look and hit.</summary>
     [HarmonyPatch(typeof(PlayerController), nameof(PlayerController.TakeInput))]
     static class Listening
     {
         static void Postfix(ref bool __result) => __result &= !held;
+    }
+
+    /// <summary>And here whether they may build and use things.</summary>
+    [HarmonyPatch(typeof(Player), nameof(Player.TakeInput))]
+    static class Building
+    {
+        static void Postfix(ref bool __result) => __result &= !held;
+    }
+
+    /// <summary>The distance of the camera.</summary>
+    [HarmonyPatch(typeof(ZInput), nameof(ZInput.GetMouseScrollWheel))]
+    static class Zooming
+    {
+        static void Postfix(ref float __result) => __result = held ? 0 : __result;
+    }
+
+    /// <summary>Escape closes what is open of ours.</summary>
+    [HarmonyPatch(typeof(Menu), nameof(Menu.Show))]
+    static class Pausing
+    {
+        static bool Prefix() => !held;
     }
 }

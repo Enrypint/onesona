@@ -4,6 +4,12 @@ using UnityEngine.EventSystems;
 namespace UnityEngine.EventSystems
 {
     public abstract class UIBehaviour : MonoBehaviour { }
+
+    public class EventSystem : UIBehaviour
+    {
+        public static extern EventSystem current { get; set; }
+        public extern GameObject currentSelectedGameObject { get; }
+    }
 }
 
 namespace UnityEngine.UI
@@ -12,6 +18,8 @@ namespace UnityEngine.UI
     {
         public virtual extern Color color { get; set; }
         public virtual extern bool raycastTarget { get; set; }
+        public extern RectTransform rectTransform { get; }
+        public extern CanvasRenderer canvasRenderer { get; }
     }
 
     public abstract class MaskableGraphic : Graphic { }

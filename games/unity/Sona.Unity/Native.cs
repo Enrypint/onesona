@@ -21,6 +21,14 @@ static unsafe class Native
         public uint Look;
     }
 
+    /// <summary>What <see cref="Frame.Vertices"/> consist of.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Vertex
+    {
+        public UnityEngine.Vector3 Place, Normal;
+        public UnityEngine.Vector2 Texture;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct Draw
     {
@@ -56,6 +64,8 @@ static unsafe class Native
     }
 
     public enum Alpha { Opaque, Cutout, Blended }
+
+    public enum Posture : uint { Upright, Airborne }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Image
@@ -93,13 +103,40 @@ static unsafe class Native
     public static extern void sona_toggle([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.I1)] bool on);
 
     [DllImport(Library)]
-    public static extern void sona_try_on(uint character, ulong on);
+    public static extern void sona_play([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [DllImport(Library)]
-    public static extern Image* sona_wheel(uint size, uint count, int chosen, ulong on);
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool sona_wheel_open();
 
     [DllImport(Library)]
-    public static extern int sona_wheel_at(uint count, float x, float y);
+    public static extern uint sona_wheel_point(float x, float y);
+
+    [DllImport(Library)]
+    public static extern IntPtr sona_wheel_view();
+
+    [DllImport(Library)]
+    public static extern Image* sona_wheel_picture(uint size);
+
+    [DllImport(Library)]
+    public static extern void sona_wheel_try_on(uint character);
+
+    [DllImport(Library)]
+    public static extern void sona_wheel_press();
+
+    [DllImport(Library)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool sona_wheel_back();
+
+    [DllImport(Library)]
+    public static extern void sona_wheel_turn(int pages);
+
+    [DllImport(Library)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool sona_wheel_release();
+
+    [DllImport(Library)]
+    public static extern void sona_wheel_close();
 
     [DllImport(Library)]
     public static extern uint sona_rig(float* axes, float metersPerUnit, [MarshalAs(UnmanagedType.I1)] bool followJoints, UnityEngine.Matrix4x4* rest);
@@ -113,8 +150,18 @@ static unsafe class Native
     [DllImport(Library)]
     public static extern Frame* sona_pose(uint character, UnityEngine.Matrix4x4* pose, UnityEngine.Matrix4x4* root, float seconds);
 
+    /// <summary>Writes for each vertex how much of it hangs on the bones that have a 1 in <paramref name="bones"/>, from 0 to 255.</summary>
     [DllImport(Library)]
-    public static extern void sona_stance(uint character, float speed, [MarshalAs(UnmanagedType.I1)] bool airborne);
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool sona_shares(uint character, ulong bones, byte* shares, IntPtr count);
+
+    /// <summary>Writes the three numbers of the way from the joint of the head, and an angle in radians.</summary>
+    [DllImport(Library)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool sona_muzzle(uint character, float* sight);
+
+    [DllImport(Library)]
+    public static extern void sona_stance(uint character, float speed, Posture posture);
 
     [DllImport(Library)]
     public static extern Model* sona_model(uint character);
@@ -128,6 +175,13 @@ static unsafe class Native
 
     [DllImport(Library)]
     public static extern void sona_trigger(uint character, Trigger trigger, float value);
+
+    [DllImport(Library)]
+    public static extern void sona_feel(uint character, Mood mood);
+
+    [DllImport(Library)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool sona_strike(uint character, [MarshalAs(UnmanagedType.LPUTF8Str)] string? pose);
 
     [DllImport(Library)]
     public static extern void sona_speak(uint character, float loudness);
@@ -146,13 +200,20 @@ static unsafe class Native
 /// From <see cref="Dead"/> on these are states: 1 while they last, then 0.</summary>
 public enum Trigger { Damaged, Dying, Attacking, Killing, Dead, LowHealth, Burning, Sleeping }
 
+/// <summary>What a face shows, in the order of <c>Mood</c> in <c>crates/sona/src/instance.rs</c>.</summary>
+public enum Mood { Calm, Happy, Sad, Scared, Focused, Tired, Asleep, Amazed }
+
 /// <summary>The part of an avatar a camera should see.</summary>
 [Flags]
 public enum View
 {
     Full = 1, Headless = 2, Arms = 4, LeftArm = 8, RightArm = 16,
+    /// <summary>As <see cref="Headless"/>, but without scarves and collars, for a camera that is not at the avatar's own eyes.</summary>
+    Open = 32,
+    /// <summary>What somebody sees of their own muzzle, see <see cref="Character.LookOver"/>.</summary>
+    Muzzle = 64,
     /// <summary>What <see cref="Headless"/> leaves out. The engine does not know this one, <see cref="AvatarMesh"/> does.</summary>
-    Head = 32,
+    Head = 128,
 }
 
 /// <summary>The bones of an avatar, in the order of <c>crates/sona/src/human.rs</c>.</summary>

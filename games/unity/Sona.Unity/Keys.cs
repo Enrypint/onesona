@@ -7,7 +7,8 @@ namespace Sona.Unity;
 public static class Keys
 {
     public static Func<KeyCode, bool> Pressed = Input.GetKeyDown, Held = Input.GetKey;
-    public static Func<bool> Click = () => Input.GetMouseButton(0);
+    /// <summary>Whether a button of the mouse is down: 0 for the left one, 1 for the right one.</summary>
+    public static Func<int, bool> Click = Input.GetMouseButton;
     public static Func<Vector2> Pointer = () => Input.mousePosition;
     public static Func<float> Scroll = () => Input.mouseScrollDelta.y;
 }
