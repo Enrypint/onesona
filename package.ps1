@@ -2,15 +2,10 @@
 # carries all of these and installs them.
 #
 #   powershell -ExecutionPolicy Bypass -File package.ps1 -Output downloads
-#
-# Two mods need files that belong to others, so GitHub cannot build them. They are left out unless you name:
-#   -ZomboidGame <folder with projectzomboid.jar> -ZombieBuddy <path of ZombieBuddy.jar>
-#   -PostalPackage <path of Sona.u>, which games/postal2/build.ps1 makes
 param(
     [string] $Output = 'downloads',
     # One folder per platform with the engine's library, such as windows-x64/sona_native.dll. Otherwise it is built for this computer.
-    [string] $Natives,
-    [string] $ZomboidGame, [string] $ZombieBuddy, [string] $PostalPackage
+    [string] $Natives
 )
 $ErrorActionPreference = 'Stop'
 
@@ -31,8 +26,6 @@ function Pack([string] $name, [array] $layout) {
     Compress-Archive "$folder\*" "$Output\onesona-$name-$version.zip"
 }
 
-if ($ZomboidGame) { $ZomboidGame = Full $ZomboidGame; $ZombieBuddy = Full $ZombieBuddy }
-if ($PostalPackage) { $PostalPackage = Full $PostalPackage }
 $Output = Full $Output
 $work = "$Output\work"
 if (Test-Path $Output) { throw "$Output exists already" }
@@ -49,9 +42,11 @@ $env:CC_SHELL_ESCAPED_FLAGS = '1'
 $env:CFLAGS = "'/d1trimfile:$cargo\'"
 
 $replacers = 'deadlock', 'left4dead2', 'half-life2', 'portal2', 'black-mesa'
-$programs = @('cli', 'garrysmod', 'postal2') + $replacers | ForEach-Object { '-p', "sona-$_" }
+$programs = @('garrysmod', 'postal2') + $replacers | ForEach-Object { '-p', "sona-$_" }
 if (!$Natives) { $programs += '-p', 'sona-native' }
 Run cargo build --release --locked @programs
+# On its own, because it reads more formats, and the engine of the games would learn them, too.
+Run cargo build --release --locked -p sona-cli
 if (!$Natives) {
     $Natives = "$work\natives"
     New-Item "$Natives\windows-x64" -ItemType Directory | Out-Null
@@ -74,6 +69,8 @@ $mods = @{
     peak              = 'Peak', 'netstandard2.1', $bepInEx, $bepInEx
     'content-warning' = 'ContentWarning', 'netstandard2.1', $bepInEx, $bepInEx
     valheim           = 'Valheim', 'netstandard2.1', $bepInEx, $bepInEx
+    'risk-of-rain-2'  = 'RiskOfRain2', 'netstandard2.1', $bepInEx, $bepInEx
+    'casualties-unknown' = 'CasualtiesUnknown', 'netstandard2.1', $bepInEx, $bepInEx
 }
 foreach ($game in $mods.Keys) {
     $assembly, $framework, $forMod, $forLibraries = $mods[$game]
@@ -84,17 +81,14 @@ foreach ($game in $mods.Keys) {
 
 Pack garrysmod @(('games\garrysmod\addon\*', 'garrysmod\addons\sona'), ("$release\gmcl_sona_win64.dll", 'garrysmod\lua\bin'))
 foreach ($game in $replacers) { Pack $game @(, ("$release\sona-$game.exe", '.')) }
-if ($PostalPackage) {
-    Pack postal2 @(("$release\sona-postal2.exe", '.'), ($PostalPackage, 'System'), ('games\postal2\Sona\Sona.*', 'System'))
-}
-if ($ZomboidGame) {
-    Run games\project-zomboid\gradlew.bat --no-daemon -p games\project-zomboid build "-Pnatives=$Natives" "-Pgame=$ZomboidGame" "-PzombieBuddy=$ZombieBuddy"
-    Pack project-zomboid @(, ('games\project-zomboid\build\Sona', 'mods'))
-}
+Pack postal2 @(("$release\sona-postal2.exe", '.'), ('games\postal2\Sona\Sona.*', 'System'))
+
+Run games\project-zomboid\gradlew.bat --no-daemon -p games\project-zomboid build "-Pnatives=$Natives"
+Pack project-zomboid @(, ('games\project-zomboid\build\Sona', 'mods'))
 
 $env:ONESONA_DOWNLOADS = $Output
 Run npm --prefix studio ci
-Run npm --prefix studio run build:app
+Run npm --prefix studio run build
 Run cargo build --release --locked --manifest-path app\Cargo.toml -p onesona --features tauri/custom-protocol
 Copy-Item "$(if ($env:CARGO_TARGET_DIR) { $release } else { 'app\target\release' })\Onesona.exe" $Output
 

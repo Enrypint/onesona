@@ -19,12 +19,14 @@ flowchart LR
 | `crates/sona` | The engine: package format, model import, retargeting, springs, looks. No threads, no network. |
 | `crates/sona-native` | The library that games load. Adds the avatars folder, settings, sound and multiplayer behind a C ABI. |
 | `crates/sona-net` | Multiplayer: the client inside that library, and the relay. |
+| `crates/sona-convert` | Makes avatars out of FBX, Unity packages, Blender files and archives. Only for the program and the command line. |
 | `crates/sona-cli` | The `sona` command. `new` starts an avatar folder, `build` packs it. |
-| `crates/sona-wasm` | The engine for the browser. |
+| `crates/sona-wasm` | The engine for the pages of the desktop program. |
 | `app` | The desktop program: finds games, installs the mods, keeps the avatars. |
-| `studio` | The editor, and the pages of that program. |
+| `studio` | The pages of that program, the editor among them. |
 | `games/<game>` | One mod per game. A `converter` folder in it turns avatars into the game's own model format. |
 | `games/unity`, `games/java`, `games/source` | Code that the Unity mods share, that the Java mods share, and that the converters for the Source engine share. |
+| `site` | [onesona.app](https://onesona.app): the page, and how it gets onto a server together with the relay. |
 | `avatars` | The sample avatars Pip and Rusk, also used by the tests. |
 
 ## How a frame is made
@@ -33,7 +35,8 @@ flowchart LR
 2. `pose.rs` turns that into the avatar's pose. It compares both rest poses, so an A-pose rig can drive a T-pose
    avatar. It applies rotations only, so the avatar keeps its own proportions. A rig with `follow_joints` does the
    opposite: limbs stretch until the avatar's joints are where the game's are.
-3. `spring.rs` swings ears, tails and cloth at a fixed 60 steps per second.
+3. `spring.rs` swings ears, tails and cloth at a fixed 60 steps per second, as VRChat's PhysBones do. Frames in between show
+   something in between, so that nothing shakes at other frame rates. `chain.rs` finds the bones that belong to a chain.
 4. `instance.rs` applies blend shapes, skins the mesh and returns vertices in the game's space, with a list of
    index ranges and materials. The mod uploads the vertices and draws the list.
 
@@ -56,4 +59,5 @@ wins.
 
 Games do not know about avatars, so players tell each other through a [relay](multiplayer.md). It keeps packages by
 their hash. Each player names the others who are there, and when two name each other, the relay tells both what the other wears,
-with which toggles. Names are hashed before they leave the computer. A player who does not run Sona sees the game's own characters.
+with which toggles. A player's own package only goes there once that has happened. Names are hashed before they leave the computer,
+together with a code if friends share one. A player who does not run Sona sees the game's own characters.

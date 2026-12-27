@@ -48,6 +48,6 @@ jobs:
         with:
           path: natives
       - run: ./package.ps1 -Natives natives -Output downloads
-      - run: gh release create $env:GITHUB_REF_NAME --draft --title "Onesona $env:GITHUB_REF_NAME" (Get-ChildItem downloads -File)
+      - run: gh release create $env:GITHUB_REF_NAME --draft --title "Onesona $env:GITHUB_REF_NAME" --notes-file .github/release.md (Get-ChildItem downloads -File)
         env:
           GH_TOKEN: ${{ github.token }}

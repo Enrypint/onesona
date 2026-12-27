@@ -1,6 +1,7 @@
 # Running a relay
 
-A relay passes avatars between players. This page sets one up for the public, on a small rented server. For a few friends,
+A relay is the server through which players of Onesona get each other's avatars. The usual one is onesona.app, and you only need
+your own if you would rather not use it. This page sets one up for the public, on a small rented server. For a few friends,
 [one command](multiplayer.md#for-a-few-friends) is enough.
 
 You need
@@ -26,7 +27,8 @@ CONTACT=reports@example.com
 BUDGET=10
 ```
 
-`BUDGET` is how many gigabytes of avatars the relay keeps. Leave a few gigabytes of the disk free. Then start:
+`BUDGET` is how many gigabytes of avatars the relay keeps at most. Those that nobody used for 7 days go anyway. Leave a few
+gigabytes of the disk free. Then start:
 
 ```sh
 docker compose up -d
@@ -34,7 +36,7 @@ docker compose up -d
 
 [Caddy](https://caddyserver.com) stands in front of the relay and gets a certificate by itself. Open the ports 80 and 443 if the
 server has a firewall, and no others. Open `https://relay.example.com` in a browser: it says what the relay is and where to report
-an avatar. Enter the same address in Sona's settings.
+an avatar. Players [enter the same address](multiplayer.md#another-relay) in Onesona's settings file.
 
 The finished image is for Intel and AMD processors. Without one, Docker builds the relay from source, which needs about 4 GB of
 memory. Build it on your own computer then, and copy it:
@@ -54,7 +56,7 @@ start.
 | `players` | Connected now. The relay takes 10,000. |
 | `messages` | Sent to players. |
 | `uploads` | Avatars received. |
-| `packages`, `stored_bytes` | Avatars kept, and their size. |
+| `packages`, `stored_bytes` | Avatars kept, and their size, up to a minute ago. |
 | `downloaded_bytes` | Avatars sent. This is nearly all of the traffic that you pay for. |
 | `refused` | Answers that asked somebody to wait. If it grows quickly, somebody is trying too hard, or the relay is full. |
 
@@ -62,7 +64,7 @@ Let a free monitor open that page every few minutes and write to you when it fai
 
 ## Remove an avatar
 
-Strangers will upload things that have to go. An avatar's name on the relay is the name of its file in the `shared` folder of
+Sooner or later somebody uploads something that you have to delete. An avatar's name on the relay is the name of its file in the `shared` folder of
 everyone who met it. Delete it and never take it again:
 
 ```sh
@@ -83,15 +85,18 @@ docker compose run --rm relay release minecraft 069a79f4-44e9-4726-a5be-fca90e38
 git pull && docker compose pull && docker compose up -d
 ```
 
-Players return by themselves within seconds, or minutes after a long break. Update when a new version of Sona comes out: the
+Players return by themselves within seconds, or minutes after a long break. Update when a new version of Onesona comes out: the
 relay checks avatars with the same code as the games, and an old one may refuse what new ones can do.
 
-Everything is in the folder `relay` next to `compose.yaml`: `packages`, `blocked` and `claims`. Only the last two matter for a
-backup. Avatars come back with their owners. To move, copy the folder to the new server and start there.
+Everything is in the folders `relay` and `secret` next to `compose.yaml`. To move, copy both to the new server and start there.
+
+- In `relay`, only `blocked` and `claims` matter for a backup. Avatars come back with their owners.
+- `secret` hides whose the player ids in `claims` are. Keep it apart from the backup, because with both of them, somebody could find
+  out by trying all Steam ids. Without it, the relay forgets who had which id, and the next one who comes with an id gets it.
 
 ## What it costs
 
-Players cost almost nothing, their avatars do. Nearly all of the bill is traffic, so choose a host that includes a lot of it.
+Nearly all of the bill is traffic, and nearly all of the traffic is avatars. Choose a host that includes a lot of it.
 
 **Measured** on 24 December 2026, with the relay on one core of an Intel i7-12700KF and players in groups of ten, each with a
 reaction every 10 seconds and a changed toggle every 30:
@@ -102,8 +107,8 @@ reaction every 10 seconds and a changed toggle every 30:
 | 2,000 | 7 % of one core | 56 MB | 0.7 ms / 170 ms, on a busy computer |
 
 This was without Caddy and without the internet between them. Checking an uploaded avatar takes a second process for a moment:
-0.3 seconds and 15 MB for the sample avatar, and never more than 20 seconds and 512 MB. That leaves little room on a server with
-1 GB, so take 2 GB or more if the price allows it.
+0.3 seconds and 15 MB for the sample avatar, and never more than 10 seconds and 512 MB. That leaves little room on a server with
+1 GB, so take 2 GB or more if the price allows it. With more memory, `--checks 2` checks two at the same time.
 
 **Computed** from that:
 
@@ -130,11 +135,14 @@ Built in, for each internet address:
 | What | Limit |
 |---|---|
 | Connections | 64 at once, 200 new ones in 10 minutes |
-| Uploads | 60 and 512 MB in an hour |
+| Uploads | 60 and 512 MB in an hour, with 5 minutes for checking them |
 | Downloads | 4 GB in an hour |
 | New player ids | 40 in a day |
+| Messages to others | 60,000 in 10 seconds |
 
-And for each player: 256 watched players and 20 messages a second. Who hits a limit is told how long to wait, and Sona does so.
+A network of long addresses (IPv6, a /48) may use eight times as much as one address, however many of its addresses take part. And
+for each player: 256 watched players and 20 messages a second. Who hits a limit is told how long to wait, and Onesona does so.
 
 The relay reads addresses from `X-Forwarded-For`, whose last entry has to come from the proxy next to it. With another service in
-front of Caddy, such as Cloudflare, all players would share the limits of that service.
+front of Caddy, such as Cloudflare, all players would share the limits of that service. [`site/Caddyfile`](../site/Caddyfile) shows how
+to tell them apart behind a Cloudflare tunnel.
