@@ -22,9 +22,8 @@ use sona_source::game::Game;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_opener::OpenerExt;
 
-use crate::App;
+use crate::{App, open};
 
 const DEADLOCK: &str = "deadlock";
 const POSTAL: &str = "postal2";
@@ -419,10 +418,10 @@ pub fn name_programs(handle: AppHandle, app: State<App>) -> Result<bool> {
 
 /// Asks Steam for the free program that brings Valve's compiler for a game. Steam asks the player.
 #[tauri::command(async)]
-pub fn ask_steam(handle: AppHandle, game: String) -> Result<()> {
+pub fn ask_steam(game: String) -> Result<()> {
     let Maker::Source(game) = Maker::of(&game)? else { return Err(Trouble::Missing) };
     let program = game.compiler_app.ok_or(Trouble::Missing)?;
-    handle.opener().open_url(format!("steam://install/{program}"), None::<&str>).map_err(|error| Trouble::failed("Steam", error))
+    open::show(&format!("steam://install/{program}"))
 }
 
 /// Deadlock's own picture of a hero, or nothing if the game has none. The first call takes all of them out of the game.

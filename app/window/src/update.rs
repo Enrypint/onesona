@@ -18,7 +18,7 @@ use crate::App;
 
 const NEWEST: &str = "https://api.github.com/repos/Enrypint/onesona/releases/latest";
 const FILES: &str = "https://github.com/Enrypint/onesona/releases/download/";
-const FILE: &str = "Onesona.exe";
+const FILE: &str = if cfg!(windows) { "Onesona.exe" } else { "Onesona.AppImage" };
 /// Comes before the place of the window when the last version starts this one.
 const AFTER: &str = "--after";
 /// How long the last version may take to close.
@@ -28,11 +28,16 @@ const FAREWELL: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 pub struct Program {
     pub path: PathBuf,
+    /// Whether it is a file that releases have. On Linux, a program that somebody built does not become an AppImage.
+    is_released: bool,
 }
 
 impl Program {
     pub fn start() -> std::io::Result<Self> {
-        let program = Self { path: std::env::current_exe()? };
+        // The program itself lies inside of the AppImage.
+        let image = std::env::var_os("APPIMAGE").map(PathBuf::from);
+        let is_released = cfg!(windows) || image.is_some();
+        let program = Self { path: image.map_or_else(std::env::current_exe, Ok)?, is_released };
         let _ = fs::remove_file(program.beside("old"));
         Ok(program)
     }
@@ -52,6 +57,8 @@ impl Program {
     /// Windows lets a running program be renamed, but not replaced.
     fn replace(&self, new: PathBuf) -> std::io::Result<()> {
         let old = self.beside("old");
+        // Linux only starts files that are marked as programs.
+        fs::set_permissions(&new, fs::metadata(&self.path)?.permissions())?;
         fs::rename(&self.path, &old)?;
         fs::rename(new, &self.path).inspect_err(|_| _ = fs::rename(&old, &self.path))
     }
@@ -66,14 +73,14 @@ pub fn renew(app: State<App>) -> Option<String> {
     }
     let release: Value = serde_json::from_slice(&download::ask(NEWEST)?).ok()?;
     let (version, file) = newer(&release)?;
-    let done = file.filter(|_| cfg!(windows)).is_some_and(|file| {
+    let done = file.filter(|_| app.program.is_released).is_some_and(|file| {
         let new = app.program.beside("new");
         download::save(&file, &new, &mut |_| true).is_ok() && app.program.replace(new).is_ok()
     });
     (!done).then_some(version)
 }
 
-/// The number of a release that is newer than this program, and its file for Windows.
+/// The number of a release that is newer than this program, and its file for this system.
 fn newer(release: &Value) -> Option<(String, Option<Download>)> {
     let version = release["tag_name"].as_str()?.trim_start_matches('v').to_owned();
     let file =
@@ -93,8 +100,8 @@ pub fn restart(handle: AppHandle, app: State<App>, window: WebviewWindow) -> Res
     let is = |state: tauri::Result<bool>| u32::from(state.unwrap_or(false));
     let place =
         format!("{},{},{},{},{},{}", at.x, at.y, size.width, size.height, is(window.is_maximized()), is(window.is_minimized()));
-    let next =
-        Command::new(&app.program.path).args([AFTER, &place]).stdin(Stdio::piped()).spawn().map_err(|error| failed(&error))?;
+    let mut next = Command::new(&app.program.path);
+    let next = sona_convert::outside(next.args([AFTER, &place]).stdin(Stdio::piped())).spawn().map_err(|error| failed(&error))?;
     // The next one reads from here until this process ends.
     std::mem::forget(next);
     handle.exit(0);
@@ -147,7 +154,7 @@ mod tests {
 
     #[test]
     fn takes_only_a_newer_file_of_ours_with_a_known_content() {
-        let url = format!("{FILES}v9.0.0/Onesona.exe");
+        let url = format!("{FILES}v9.0.0/{FILE}");
         let (version, file) = newer(&release("v9.0.0", &url, json!("sha256:abc"))).unwrap();
         assert_eq!((version.as_str(), file.map(|file| (file.sha256, file.size))), ("9.0.0", Some(("abc".to_owned(), 5))));
         assert!(newer(&release(concat!("v", env!("CARGO_PKG_VERSION")), &url, json!("sha256:abc"))).is_none());
@@ -159,13 +166,17 @@ mod tests {
     #[test]
     fn makes_room_for_a_new_version() {
         let folder = tempfile::tempdir().unwrap();
-        let program = Program { path: folder.path().join(FILE) };
+        let program = Program { path: folder.path().join(FILE), is_released: true };
         fs::write(&program.path, "old").unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(&program.path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let old = program.content();
         fs::write(program.beside("new"), "new").unwrap();
         program.replace(program.beside("new")).unwrap();
         assert_eq!(fs::read(&program.path).unwrap(), b"new");
         assert_ne!(program.content(), old);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&program.path).unwrap().permissions()) & 0o777, 0o755);
         // Without a new version, this one stays.
         assert!(program.replace(program.beside("new")).is_err());
         assert_eq!(fs::read(&program.path).unwrap(), b"new");

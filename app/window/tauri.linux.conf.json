@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["appimage"],
+    "icon": ["icons/icon.png"],
+    "category": "Game",
+    "shortDescription": "Your own avatar in games that were never made for it",
+    "linux": { "appimage": { "bundleMediaFramework": true } }
+  }
+}

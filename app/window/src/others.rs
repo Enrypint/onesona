@@ -10,11 +10,10 @@ use serde::Serialize;
 use serde_json::json;
 use sona::Package;
 use sona_native::settings::{RELAY, Settings};
+use tauri::State;
 use tauri::ipc::Response;
-use tauri::{AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 
-use crate::{App, library};
+use crate::{App, library, open};
 
 /// Older ones are hardly the one that somebody looks for.
 const MOST: usize = 40;
@@ -72,14 +71,14 @@ fn is_hash(text: &str) -> bool {
 
 /// Begins a letter to whoever runs the usual relay. Any other says on its page whom to write to.
 #[tauri::command]
-pub fn report(handle: AppHandle, app: State<App>, hash: String) -> Result<()> {
+pub fn report(app: State<App>, hash: String) -> Result<()> {
     let relay = library::settings(app).relay;
     let is_usual = relay.is_empty() || relay == RELAY;
     let address = if is_usual { format!("mailto:{CONTACT}?subject=Onesona&body=Avatar%20{hash}%0A%0A") } else { relay };
     if !is_hash(&hash) || !["mailto:", "http://", "https://"].iter().any(|start| address.starts_with(start)) {
         return Err(Trouble::failed(address, "nobody can be asked"));
     }
-    handle.opener().open_url(&address, None::<&str>).map_err(|error| Trouble::failed(address, error))
+    open::show(&address)
 }
 
 /// Keeps an avatar on this computer, or lets others see it again.

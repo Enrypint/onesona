@@ -91,7 +91,7 @@ fn run(blender: &Path, file: &Path, script: &Path, out: &Path, work: &Path) -> R
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = command.spawn().map_err(|error| Error::Blender(error.to_string()))?;
+    let mut child = crate::outside(&mut command).spawn().map_err(|error| Error::Blender(error.to_string()))?;
     let start = Instant::now();
     let status = loop {
         match child.try_wait()? {

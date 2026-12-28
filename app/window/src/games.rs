@@ -6,8 +6,8 @@ use onesona_installer::{Consent, Result, Status, Step, Takeout, Trouble};
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_opener::OpenerExt;
 
+use crate::open::show;
 use crate::{App, builds, library, picture};
 
 #[tauri::command(async)]
@@ -70,32 +70,27 @@ pub fn allow_writing(app: State<App>, id: String, allow: bool) -> Result<()> {
 
 /// Opens the folder of a game, the avatars, or the page of a loader. The page here only names what it means.
 #[tauri::command(async)]
-pub fn open(handle: AppHandle, app: State<App>, what: String) -> Result<()> {
-    let opener = handle.opener();
-    let opened = match what.as_str() {
+pub fn open(app: State<App>, what: String) -> Result<()> {
+    let installer = app.installer();
+    match what.as_str() {
         "avatars" => {
             let folder = app.sona.join("avatars");
             let _ = std::fs::create_dir_all(&folder);
-            opener.open_path(folder.to_string_lossy(), None::<&str>)
+            show(&folder.to_string_lossy())
         }
-        "releases" => opener.open_url("https://github.com/Enrypint/onesona/releases", None::<&str>),
+        "releases" => show("https://github.com/Enrypint/onesona/releases"),
         // Lets Steam look for damaged files of a game and get them again.
         check if check.starts_with("check ") => {
-            let installer = app.installer();
             let steam = installer.pack.game(&check["check ".len()..])?.steam.ok_or(Trouble::Missing)?;
-            opener.open_url(format!("steam://validate/{steam}"), None::<&str>)
+            show(&format!("steam://validate/{steam}"))
         }
-        "blender" => opener.open_url("https://www.blender.org/download/", None::<&str>),
-        _ => {
-            let installer = app.installer();
-            match installer.loaders.values().find(|loader| format!("{} {}", loader.name, loader.version) == what) {
-                Some(loader) => opener.open_url(&loader.page, None::<&str>),
-                None => {
-                    let folder = installer.status_of(installer.pack.game(&what)?)?.folder.ok_or(Trouble::Missing)?;
-                    opener.open_path(folder.to_string_lossy(), None::<&str>)
-                }
+        "blender" => show("https://www.blender.org/download/"),
+        _ => match installer.loaders.values().find(|loader| format!("{} {}", loader.name, loader.version) == what) {
+            Some(loader) => show(&loader.page),
+            None => {
+                let folder = installer.status_of(installer.pack.game(&what)?)?.folder.ok_or(Trouble::Missing)?;
+                show(&folder.to_string_lossy())
             }
-        }
-    };
-    opened.map_err(|error| Trouble::failed(what, error))
+        },
+    }
 }

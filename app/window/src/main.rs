@@ -8,6 +8,7 @@ mod choices;
 mod games;
 mod library;
 mod models;
+mod open;
 mod others;
 mod picture;
 mod update;
