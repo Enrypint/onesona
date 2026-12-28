@@ -30,6 +30,11 @@ const FIGURE: [(HumanBone, Option<HumanBone>, [f32; 3]); 13] = [
 
 /// One triangle per bone, each its own part named after the bone, and a tail that swings.
 fn figure() -> Model {
+    figure_below(&[])
+}
+
+/// The same figure as exporters write it, with its hips below other bones.
+fn figure_below(holders: &[&str]) -> Model {
     let mut model = Model::default();
     let mut add = |name: &str, parent: Option<usize>, position: [f32; 3]| {
         let local = Transform { position: position.into(), rotation: Quat::IDENTITY, scale: Vec3::ONE };
@@ -37,8 +42,9 @@ fn figure() -> Model {
         model.bones.len() - 1
     };
     let mut human = HumanMap::default();
+    let holder = holders.iter().fold(None, |above, name| Some(add(name, above, [0.0; 3])));
     for (bone, parent, position) in FIGURE {
-        human[bone] = Some(add(bone.name(), parent.and_then(|parent| human[parent]), position));
+        human[bone] = Some(add(bone.name(), parent.map_or(holder, |parent| human[parent]), position));
     }
     let tail = add("tail", human[Hips], [0.0, 0.0, -0.1]);
     model.human = human;
@@ -365,6 +371,15 @@ fn tails_keep_their_shape_on_stretched_limbs() {
     assert_near(corner(tail, 0), Vec3::Y * 2.0 + turn * Vec3::NEG_Z * 0.2);
     assert_near((corner(tail, 1) - corner(tail, 0)) / 0.01, Vec3::X * 2.0);
     assert_near((corner(tail, 2) - corner(tail, 0)) / 0.01, turn * Vec3::Y * 2.0);
+}
+
+#[test]
+fn what_holds_the_hips_is_no_tail() {
+    let mut model = figure_below(&["Avatar", "Armature"]);
+    let tail = model.bones.len() - 1;
+    model.bones[tail].local.position.z = -0.5;
+    model.update_rest();
+    assert_eq!(model.tail().iter().map(|(bone, ..)| *bone).collect::<Vec<_>>(), [tail]);
 }
 
 #[test]

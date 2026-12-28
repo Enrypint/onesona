@@ -294,11 +294,13 @@ impl Model {
                 rear[parent] = rear[parent].min(rear[i]);
             }
         }
+        // The tail also counts as rear for what holds the hips, which would take the whole body along as a tail.
+        let holders: Vec<usize> = std::iter::successors(self.human[HumanBone::Hips], |&bone| self.bones[bone].parent).collect();
         let mut owners: Vec<u32> = Vec::with_capacity(self.bones.len());
         for (i, bone) in self.bones.iter().enumerate() {
             let above = bone.parent.map_or(hips, |parent| owners[parent]);
-            let is_tail =
-                [hips, spine].contains(&above) && bone.parent.is_some() && behind.is_some_and(|behind| rear[i] < behind);
+            let can_be_tail = [hips, spine].contains(&above) && bone.parent.is_some() && !holders.contains(&i);
+            let is_tail = can_be_tail && behind.is_some_and(|behind| rear[i] < behind);
             let own = self.human.0.iter().position(|human| *human == Some(i)).map(|human| human as u32);
             owners.push(own.unwrap_or(if is_tail { TAIL } else { above }));
         }
