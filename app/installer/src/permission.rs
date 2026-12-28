@@ -19,9 +19,21 @@ pub fn may_write(folder: &Path) -> bool {
     std::fs::OpenOptions::new().access_mode(FILE_ADD_FILE).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(folder).is_ok()
 }
 
+/// There is nothing to ask for elsewhere. If the player may not write there, the installation says so.
 #[cfg(not(windows))]
-pub fn may_write(folder: &Path) -> bool {
-    folder.metadata().is_ok_and(|metadata| !metadata.permissions().readonly())
+pub fn may_write(_: &Path) -> bool {
+    true
+}
+
+/// Only Windows can be asked.
+#[cfg(not(windows))]
+pub fn give(folder: &Path) -> Result<()> {
+    Err(Trouble::Forbidden { folder: folder.to_owned() })
+}
+
+#[cfg(not(windows))]
+pub fn take_back(folder: &Path) -> Result<()> {
+    give(folder)
 }
 
 #[cfg(windows)]

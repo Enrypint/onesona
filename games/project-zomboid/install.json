@@ -4,6 +4,11 @@
   "has": ["ProjectZomboid64.exe", "projectzomboid.jar"],
   "runs": ["ProjectZomboid64.exe"],
   "loaders": ["zombiebuddy"],
+  "linux": {
+    "has": ["projectzomboid/ProjectZomboid64", "projectzomboid/ProjectZomboid64.json"],
+    "runs": ["ProjectZomboid64"],
+    "loaders": ["zombiebuddy-linux"]
+  },
   "to": "{home}/Zomboid",
   "options": {
     "doll": false,

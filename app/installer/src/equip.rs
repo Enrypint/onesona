@@ -160,10 +160,11 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn asks_for_room_first() {
         let home = tempfile::tempdir().unwrap();
         let program = Loader { room: 1 << 60, ..program(&seven(&FILES), home.path()) };
         let full = equip(&program, &home.path().join("kit-1"), &mut |_| panic!("nothing begins"));
-        assert_eq!(matches!(full, Err(Trouble::Full { .. })), cfg!(windows));
+        assert!(matches!(full, Err(Trouble::Full { .. })));
     }
 }

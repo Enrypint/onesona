@@ -4,6 +4,7 @@
   "has": ["BONELAB_Steam_Windows64.exe", "GameAssembly.dll"],
   "runs": ["BONELAB_Steam_Windows64.exe"],
   "loaders": ["melonloader"],
+  "linux": { "loaders": ["melonloader", "dotnet"] },
   "engine": "UserLibs",
   "open": {
     "en": "Radial menu, My avatar.",

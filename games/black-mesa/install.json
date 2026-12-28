@@ -4,6 +4,7 @@
   "has": ["bms/gameinfo.txt", "bms.exe"],
   "runs": ["bms.exe"],
   "builds": true,
+  "only_windows": true,
   "made": ["bms/custom/sona_*.vpk"],
   "open": {
     "en": "The avatar’s hands hold the weapons. The game never shows Gordon’s body.",

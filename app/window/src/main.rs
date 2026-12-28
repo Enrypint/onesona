@@ -31,9 +31,12 @@ use update::Program;
 /// Our mods and the sample avatar, packed by `build.rs`.
 const PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/mods.zip"));
 
+#[cfg(windows)]
 const NO_WEBVIEW: &str = "Onesona needs WebView2 from Microsoft, which is not on this computer. Get it here:\n\
     Нужна программа WebView2 от Microsoft, а на этом компьютере её нет. Скачайте её здесь:\n\n\
     https://developer.microsoft.com/microsoft-edge/webview2";
+#[cfg(not(windows))]
+const NO_WEBVIEW: &str = "Onesona needs WebKitGTK 4.1, which is not on this computer.";
 
 pub struct App {
     /// Sona's folder with avatars and settings.
@@ -63,7 +66,8 @@ impl App {
     fn start() -> Result<Self, Box<dyn std::error::Error>> {
         let sona = sona_native::default_home().ok_or("this computer has no folder for application data")?;
         let mut choices = Choices::load(&sona);
-        let installer = Installer::new(Pack::read(PACK.to_vec())?, look(&sona), choices.folders.clone());
+        let installer =
+            Installer::new(Pack::read(PACK.to_vec(), cfg!(target_os = "linux"))?, look(&sona), choices.folders.clone());
         installer.recover();
         let known = choices.samples.clone();
         installer.welcome(&mut choices.samples)?;
@@ -133,6 +137,7 @@ impl App {
 /// Looks for games and running programs. `sona` is Sona's folder.
 fn look(sona: &std::path::Path) -> Computer {
     let home = std::env::home_dir().unwrap_or_default();
+    // What is in there on Windows lies in the home folder elsewhere, such as `.minecraft`.
     let appdata = std::env::var_os("APPDATA").map_or_else(|| home.clone(), PathBuf::from);
     Computer::look(home, appdata, sona.to_owned())
 }

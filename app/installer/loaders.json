@@ -13,6 +13,7 @@
     ],
     "proof": "MelonLoader/net6/MelonLoader.dll",
     "least": "0.7.3",
+    "poses_as": "version",
     "mods": [
       "Mods",
       "Plugins"
@@ -25,6 +26,25 @@
       "Mods/",
       "Plugins/",
       "UserLibs/"
+    ]
+  },
+  "dotnet": {
+    "name": ".NET",
+    "version": "6.0.36",
+    "page": "https://dotnet.microsoft.com/download/dotnet/6.0",
+    "files": [
+      {
+        "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/6.0.36/dotnet-runtime-6.0.36-win-x64.zip",
+        "size": 33057872,
+        "sha256": "c077ccc342c5571ceb7a3c06d1dfbc99b989ed5a6e0f3a0b0b450531c1259615",
+        "to": "MelonLoader/Dependencies/dotnet",
+        "unpack": ""
+      }
+    ],
+    "proof": "MelonLoader/Dependencies/dotnet/host/fxr/*/hostfxr.dll",
+    "mods": [
+      "Mods",
+      "Plugins"
     ]
   },
   "bepinex-6": {
@@ -41,6 +61,7 @@
     ],
     "proof": "BepInEx/core/BepInEx.Unity.IL2CPP.dll",
     "least": "6.0.0-be.788",
+    "poses_as": "winhttp",
     "mods": [
       "BepInEx/plugins",
       "BepInEx/patchers"
@@ -72,6 +93,7 @@
     ],
     "proof": "BepInEx/core/BepInEx.dll",
     "least": "5.4.21",
+    "poses_as": "winhttp",
     "mods": [
       "BepInEx/plugins",
       "BepInEx/patchers"
@@ -100,6 +122,7 @@
     ],
     "proof": "BepInEx/core/BepInEx.dll",
     "least": "5.4.21",
+    "poses_as": "winhttp",
     "mods": [
       "BepInEx/plugins",
       "BepInEx/patchers"
@@ -156,6 +179,26 @@
       "file": "ProjectZomboid64.json",
       "below": "\"vmArgs\": [",
       "text": "\"-agentlib:zbNative\","
+    }
+  },
+  "zombiebuddy-linux": {
+    "name": "ZombieBuddy",
+    "version": "2.3.4",
+    "page": "https://github.com/zed-0xff/ZombieBuddy/releases/tag/v2.3.4",
+    "files": [
+      {
+        "url": "https://github.com/zed-0xff/ZombieBuddy/releases/download/v2.3.4/ZombieBuddy.jar",
+        "size": 13254999,
+        "sha256": "eb79b9876332010733a8e0d7ce4fe0377846059a9e28859029e2a0fb449f6cf2",
+        "to": "projectzomboid"
+      }
+    ],
+    "proof": "projectzomboid/ZombieBuddy.jar",
+    "least": "2.3.4",
+    "line": {
+      "file": "projectzomboid/ProjectZomboid64.json",
+      "below": "\"vmArgs\": [",
+      "text": "\"-javaagent:ZombieBuddy.jar\","
     }
   },
   "fabric": {

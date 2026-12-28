@@ -13,6 +13,7 @@ const game = (id: string, more: Partial<Game> = {}): Game => ({
   folder: `C:/${id}`,
   store: 'steam',
   state: 'without',
+  need: null,
   loaders: [],
   isRunning: false,
   isWritable: true,
@@ -54,6 +55,7 @@ beforeEach(async () => {
     game('open', { isRunning: true }),
     game('doll', { builds: true, onlyBuilds: true }),
     game('ready', { state: 'ready' }),
+    game('fresh', { need: 'start' }),
     game('gone', { state: 'notFound', folder: null }),
   ];
   await games.look();
@@ -62,7 +64,7 @@ beforeEach(async () => {
 test('counts what one press can do and downloads each loader once', () => {
   expect(games.waiting.map((game) => game.id)).toEqual(['one', 'stuck', 'two']);
   expect(games.downloads(games.waiting).map(title)).toEqual(['Loader 1', 'Other 1', 'Loader 2']);
-  expect(games.found).toHaveLength(7);
+  expect(games.found).toHaveLength(8);
 });
 
 test('goes on with the next game when one fails', async () => {

@@ -4,6 +4,7 @@
   "has": ["hl2/gameinfo.txt", "hl2.exe"],
   "runs": ["hl2.exe", "hl2_win64.exe"],
   "builds": true,
+  "only_windows": true,
   "made": ["hl2/custom/sona_*.vpk"],
   "open": {
     "en": "Only you see the avatar.",

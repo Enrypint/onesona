@@ -11,7 +11,7 @@
   import Options from './Options.svelte';
   import Picture from './Picture.svelte';
   import Postal from './Postal.svelte';
-  import { explain, megabytes, pick, status } from './telling';
+  import { advise, explain, megabytes, pick, status } from './telling';
 
   interface Props {
     game: Game;
@@ -35,7 +35,7 @@
   /** Whether avatars can be built now. */
   const canBuild = $derived(game.builds && (game.onlyBuilds ? game.state !== 'notFound' : game.isWritable && game.state === 'ready'));
   const needsRight = $derived(!game.isWritable && (game.onlyBuilds || game.state !== 'ready'));
-  const action = $derived({ without: t('Install'), old: t('Update'), broken: t('Repair'), ready: '', notFound: '' }[game.state]);
+  const action = $derived(game.need ? '' : { without: t('Install'), old: t('Update'), broken: t('Repair'), ready: '', notFound: '' }[game.state]);
 
   const remove = $derived(game.onlyBuilds ? t('Remove all avatars') : t('Remove the mod'));
 
@@ -58,7 +58,7 @@
         {step?.kind === 'download' ? t('{name}: {done} of {size}', { name: step.name, done: megabytes(step.done), size: megabytes(step.size) }) : t('Installing')}
       </span>
       {#if step?.kind === 'download'}<button onclick={() => games.cancel()}>{t('Cancel')}</button>{/if}
-    {:else if game.state === 'notFound'}
+    {:else if game.state === 'notFound' || game.need === 'steam'}
       <button class="primary" onclick={() => games.chooseFolder(game)}>{t('Choose the folder')}</button>
     {:else if needsRight}
       <button class="primary" disabled={games.queue.length > 0} onclick={() => games.allow(game)}>{game.onlyBuilds ? t('Allow') : t('Install')}</button>
@@ -68,6 +68,7 @@
   </header>
   {#if step?.kind === 'download'}<progress value={step.done} max={step.size}></progress>{/if}
 
+  {#if game.need}<p class="notice"><Icon name="problem" />{advise(game.need)}</p>{/if}
   {#if game.isRunning && action && !game.onlyBuilds && !games.renews(game)}<p class="notice"><Icon name="problem" />{t('Close the game first.')}</p>{/if}
   {#if game.tooOld}
     <p class="notice"><Icon name="problem" />{t('The mod needs version {madeFor}, yours is {found}. Update the game.', { madeFor: game.tooOld[1], found: game.tooOld[0] })}</p>
@@ -110,7 +111,7 @@
     {/if}
   {/if}
 
-  {#if game.state !== 'notFound'}
+  {#if game.state !== 'notFound' && !game.need}
     <section class="about">
       <p>{pick(game.open)}</p>
       {#if game.note}<p class="dim">{pick(game.note)}</p>{/if}

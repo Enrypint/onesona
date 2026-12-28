@@ -23,7 +23,7 @@ use serde::Serialize;
 
 pub use computer::{Computer, Store};
 pub use equip::{equip, left};
-pub use install::{Consent, Installer, LoaderState, State, Status, Step, Takeout};
+pub use install::{Consent, Installer, LoaderState, Need, State, Status, Step, Takeout};
 pub use record::hash_of;
 pub use version::is_newer;
 
@@ -43,6 +43,8 @@ pub enum Trouble {
     Old { name: String },
     #[error("the game is running")]
     Running,
+    #[error("the mod cannot go in yet: {need:?}")]
+    Needs { need: Need },
     #[error("no permission to write into {folder}")]
     Forbidden { folder: PathBuf },
     #[error("other files are in the way: {}", files.join(", "))]

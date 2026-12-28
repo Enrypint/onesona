@@ -13,6 +13,7 @@ export interface Game {
   folder: string | null;
   store: 'steam' | 'gog' | 'epic' | 'windows' | 'usual' | 'named' | null;
   state: 'notFound' | 'without' | 'ready' | 'old' | 'broken';
+  need: Need | null;
   loaders: Loader[];
   isRunning: boolean;
   isWritable: boolean;
@@ -33,6 +34,9 @@ export interface Game {
   /** The options of the mod that can also be changed here, with what they are at first. */
   options: Options;
 }
+
+/** What the player has to do before the mod can go into a game on Linux. `windows` means that nothing helps. */
+export type Need = 'windows' | 'proton' | 'noProton' | 'start' | 'steam';
 
 export interface Options {
   firstPerson?: 'body' | 'arms';
@@ -64,6 +68,7 @@ export type Step = { kind: 'download' | 'unpack'; name: string; done: number; si
 /** Why something did not work, as the program tells it. */
 export type Trouble =
   | { kind: 'missing' | 'wrongFolder' | 'running' | 'cancelled' }
+  | { kind: 'needs'; need: Need }
   | { kind: 'lacks'; files: string[] }
   | { kind: 'old' | 'refused'; name: string }
   | { kind: 'full'; folder: string; lacks: number }

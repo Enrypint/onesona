@@ -1,5 +1,5 @@
 // How the window tells sizes, troubles and texts of games.
-import type { Game, Text, Trouble } from './computer';
+import type { Game, Need, Text, Trouble } from './computer';
 import { sentence } from '../avatar';
 import { language, t } from '../words.svelte';
 import { games } from './installing.svelte';
@@ -8,12 +8,32 @@ export const pick = (text: Text) => text[language.now];
 
 /** Whether a game has the mod, in a few words. */
 export function status(game: Game): string {
-  const { state, onlyBuilds } = game;
+  const { state, need, onlyBuilds } = game;
+  if (need) {
+    return {
+      windows: t('Only on Windows'),
+      proton: t('Needs Proton'),
+      noProton: t('Needs the Linux version'),
+      start: t('Start the game once'),
+      steam: t('Needs Steam'),
+    }[need];
+  }
   if (game.isRunning && games.renews(game)) return t('Updates when the game is closed');
   if (state === 'notFound') return t('Not found');
   if (onlyBuilds && state === 'without') return t('No mod needed');
   if (onlyBuilds) return state === 'broken' ? t('The avatars do not show') : game.isOff ? t('The avatars are off') : t('Avatars added');
   return { without: t('Mod not installed'), ready: t('Mod installed'), old: t('Update available'), broken: t('Mod needs repair') }[state];
+}
+
+/** What the player can do about it. */
+export function advise(need: Need): string {
+  return {
+    windows: t('The programs that build avatars for this game exist only for Windows.'),
+    proton: t("The mod works with the Windows version of the game. In Steam, open the game's properties, then Compatibility, and choose Proton."),
+    noProton: t("The mod works with the Linux version of the game. In Steam, open the game's properties, then Compatibility, and turn Proton off."),
+    start: t('Start the game in Steam once and close it. After that, the mod can be installed.'),
+    steam: t('On Linux, the mod works only with a game from Steam. Steam from Flatpak or Snap does not work.'),
+  }[need];
 }
 
 export function megabytes(bytes: number): string {
@@ -29,6 +49,8 @@ export function explain(trouble: Trouble): string {
       return t('The game was moved. Choose its folder.');
     case 'wrongFolder':
       return t('The game is not in this folder.');
+    case 'needs':
+      return advise(trouble.need);
     case 'lacks':
       return t('There is no {file} in this folder.', { file: trouble.files.join(', ') });
     case 'old':

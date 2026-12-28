@@ -64,6 +64,20 @@ export const russian = {
   'Not found': 'Не найдена',
   'Not found ({count})': 'Не найдены ({count})',
   'No mod needed': 'Мод не нужен',
+  'Only on Windows': 'Только на Windows',
+  'Needs Proton': 'Нужен Proton',
+  'Needs the Linux version': 'Нужна версия для Linux',
+  'Start the game once': 'Запустите игру один раз',
+  'Needs Steam': 'Нужен Steam',
+  'The programs that build avatars for this game exist only for Windows.': 'Программы, которые собирают аватары для этой игры, есть только для Windows.',
+  "The mod works with the Windows version of the game. In Steam, open the game's properties, then Compatibility, and choose Proton.":
+    'Мод работает с версией игры для Windows. В Steam откройте свойства игры, раздел «Совместимость», и выберите Proton.',
+  "The mod works with the Linux version of the game. In Steam, open the game's properties, then Compatibility, and turn Proton off.":
+    'Мод работает с версией игры для Linux. В Steam откройте свойства игры, раздел «Совместимость», и отключите Proton.',
+  'Start the game in Steam once and close it. After that, the mod can be installed.':
+    'Запустите игру в Steam один раз и закройте её. После этого мод можно будет установить.',
+  'On Linux, the mod works only with a game from Steam. Steam from Flatpak or Snap does not work.':
+    'На Linux мод работает только с игрой из Steam. Steam из Flatpak и Snap не подходит.',
   'Avatars added': 'Аватары добавлены',
   'The avatars are off': 'Аватары выключены',
   'The avatars do not show': 'Аватары не видны',

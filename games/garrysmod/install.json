@@ -2,6 +2,7 @@
   "name": "Garry's Mod",
   "steam": 4000,
   "has": ["garrysmod/gameinfo.txt", "garrysmod/lua"],
+  "linux": { "has": ["garrysmod/gameinfo.txt", "garrysmod/lua", "gmod.exe"] },
   "runs": ["gmod.exe", "gmod_win64.exe"],
   "made": ["garrysmod/data/sona"],
   "options": {

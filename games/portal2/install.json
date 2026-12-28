@@ -4,6 +4,7 @@
   "has": ["portal2/gameinfo.txt", "portal2.exe"],
   "runs": ["portal2.exe"],
   "builds": true,
+  "only_windows": true,
   "open": {
     "en": "Only you see the avatar.",
     "ru": "Аватар видите только вы."

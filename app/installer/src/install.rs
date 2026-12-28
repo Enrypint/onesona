@@ -9,13 +9,17 @@ use serde_json::{Map, Value};
 
 use crate::archive::unpack;
 use crate::change::{Change, Wanted, merge, shorten};
-use crate::computer::{Computer, Store, within};
+use crate::computer::{Computer, Store, is, within};
 use crate::download::fetch;
 use crate::game::{Game, Line, Loader, Pack, Text, loaders};
 use crate::permission;
 use crate::record::{Part, Placed, Record, hash, hash_of, remove, remove_empty, write};
 use crate::version;
 use crate::{At, Result, Trouble, text};
+
+/// The settings of the player in a Windows of Proton, and the part of them about libraries.
+const REGISTRY: &str = "user.reg";
+const RULES: &str = r"[Software\\Wine\\DllOverrides]";
 
 /// The version of this program.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -38,6 +42,8 @@ pub struct Status {
     pub folder: Option<PathBuf>,
     pub store: Option<Store>,
     pub state: State,
+    /// What the player has to do before the mod can go in.
+    pub need: Option<Need>,
     pub loaders: Vec<LoaderStatus>,
     pub is_running: bool,
     pub is_writable: bool,
@@ -72,6 +78,22 @@ pub enum State {
     Old,
     /// Something is missing or was changed since, often by an update of the game.
     Broken,
+}
+
+/// Why a mod cannot go into a game on Linux.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Need {
+    /// The avatars are built by programs for Windows.
+    Windows,
+    /// The version for Linux is there, and the mod is for the one for Windows.
+    Proton,
+    /// The version for Windows is there, and the mod is for the one for Linux.
+    NoProton,
+    /// The game has never run, so Proton has no Windows for it yet.
+    Start,
+    /// Nobody knows where the game has its Windows, because Steam does not run it, or a Steam in a sandbox does.
+    Steam,
 }
 
 #[derive(Debug, Serialize)]
@@ -205,7 +227,46 @@ impl Installer {
     }
 
     pub fn status(&self) -> Result<Vec<Status>> {
-        self.pack.games.iter().map(|game| self.status_of(game)).collect()
+        let statuses = self.pack.games.iter().map(|game| self.status_of(game));
+        // Nobody has to look for a game in which nothing works.
+        let is_of_use = |status: &Status| status.folder.is_some() || status.need.is_none();
+        statuses.filter(|status| status.as_ref().map_or(true, is_of_use)).collect()
+    }
+
+    fn need(&self, game: &Game, folder: Option<&Path>) -> Option<Need> {
+        if !self.computer.is_linux {
+            return None;
+        }
+        if game.only_windows {
+            return Some(Need::Windows);
+        }
+        let folder = folder?;
+        if !is(game, folder) {
+            return Some(if game.is_for_windows() { Need::Proton } else { Need::NoProton });
+        }
+        if self.loaders(game).all(|loader| loader.poses_as.is_none()) {
+            return None;
+        }
+        match self.computer.windows_of(folder) {
+            None => Some(Need::Steam),
+            Some(windows) => (!windows.join(REGISTRY).is_file()).then_some(Need::Start),
+        }
+    }
+
+    /// The line that lets a loader into the Windows of Proton. A game starts the loader because it has the name of a library of
+    /// Windows, and Proton prefers its own library to the one in the game's folder.
+    fn rule(&self, loader: &Loader, folder: &Path) -> Option<Line> {
+        let library = loader.poses_as.as_ref().filter(|_| self.computer.is_linux)?;
+        let registry = self.computer.windows_of(folder)?.join(REGISTRY);
+        let text = text::letters(&fs::read(&registry).ok()?);
+        // A number follows the name of the section.
+        let section = text.lines().find(|line| line.split(' ').next() == Some(RULES)).unwrap_or(RULES);
+        Some(Line {
+            file: registry.to_string_lossy().into_owned(),
+            text: format!("\"{library}\"=\"native,builtin\""),
+            below: Some(section.to_owned()),
+            ..Line::default()
+        })
     }
 
     pub fn status_of(&self, game: &Game) -> Result<Status> {
@@ -217,6 +278,7 @@ impl Installer {
             folder: None,
             store: None,
             state: State::NotFound,
+            need: self.need(game, place.as_ref().map(|(folder, _)| folder.as_path())),
             loaders: Vec::new(),
             is_running: self.computer.runs(game),
             is_writable: true,
@@ -232,6 +294,10 @@ impl Installer {
             note: game.note.clone(),
         };
         let Some((folder, store)) = place else { return Ok(status) };
+        if status.need.is_some() {
+            (status.folder, status.store, status.state) = (Some(folder), Some(store), State::Without);
+            return Ok(status);
+        }
 
         let base = self.base(game, &folder);
         status.leaves = game.leaves.iter().flat_map(|leaf| matches(&base, leaf)).map(|path| shorten(&path, &base)).collect();
@@ -315,10 +381,7 @@ impl Installer {
             .find(|(proof, _)| proof.is_none())
             .unwrap_or_else(|| proof_in(loader, folder));
         let is_old = || is_too_old(loader, found.as_deref());
-        let is_plugged = || match &loader.line {
-            Some(line) => has_line(folder, line),
-            None => true,
-        };
+        let is_plugged = || loader.line.iter().chain(&self.rule(loader, folder)).all(|line| has_line(folder, line));
         // Files that the loader itself rewrites do not count.
         let rewritten: Vec<PathBuf> = loader.leaves.iter().flat_map(|leaf| matches(folder, leaf)).collect();
         let ours = record.iter().flat_map(|record| &record.files).filter(|file| file.part == Part::Loader);
@@ -399,6 +462,9 @@ impl Installer {
         let file = self.record_file(game);
         let old = self.record(game)?;
         let (folder, _) = self.folder(game, old.as_ref()).ok_or(Trouble::Missing)?;
+        if let Some(need) = self.need(game, Some(&folder)) {
+            return Err(Trouble::Needs { need });
+        }
 
         // Everything that is needed is here before anything changes.
         let mut wanted = Vec::new();
@@ -417,12 +483,13 @@ impl Installer {
             return Err(Trouble::Cancelled);
         }
 
-        let mut lines: Vec<(&Line, Part)> = game.line.iter().map(|line| (line, Part::Mod)).collect();
-        lines.extend(self.loaders(game).filter_map(|loader| loader.line.as_ref()).map(|line| (line, Part::Loader)));
+        let mut lines: Vec<(Line, Part)> = game.line.iter().map(|line| (line.clone(), Part::Mod)).collect();
+        let of_loaders = self.loaders(game).flat_map(|loader| loader.line.clone().into_iter().chain(self.rule(loader, &folder)));
+        lines.extend(of_loaders.map(|line| (line, Part::Loader)));
 
         let mut change = Change::plan(&file, &folder, old, wanted, consent)?;
         for (line, part) in lines {
-            change.plan_line(line, part)?;
+            change.plan_line(&line, part)?;
         }
         for json in self.loaders(game).filter_map(|loader| loader.json.as_ref()) {
             change.plan_merge(&folder.join(&json.file), &json.add)?;
@@ -599,7 +666,6 @@ impl Installer {
     }
 
     /// Asks Windows to let the player write into the game's folder.
-    #[cfg(windows)]
     pub fn allow_writing(&self, id: &str) -> Result<()> {
         let game = self.pack.game(id)?;
         let file = self.record_file(game);
@@ -613,7 +679,6 @@ impl Installer {
     }
 
     /// Takes back what [`Installer::allow_writing`] gave.
-    #[cfg(windows)]
     pub fn forbid_writing(&self, id: &str) -> Result<()> {
         let game = self.pack.game(id)?;
         let file = self.record_file(game);

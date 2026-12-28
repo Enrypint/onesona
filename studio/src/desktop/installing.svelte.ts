@@ -24,7 +24,7 @@ class Games {
   /** Games where one press is enough. The others say what they need first. */
   waiting = $derived(
     this.found.filter(
-      (game) => WAITING.includes(game.state) && !game.onlyBuilds && game.isWritable && !game.isRunning && !game.tooOld && !game.foreign.length,
+      (game) => WAITING.includes(game.state) && !game.need && !game.onlyBuilds && game.isWritable && !game.isRunning && !game.tooOld && !game.foreign.length,
     ),
   );
 

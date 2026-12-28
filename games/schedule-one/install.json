@@ -8,6 +8,7 @@
     "made_for": "0.4.7"
   },
   "loaders": ["melonloader"],
+  "linux": { "loaders": ["melonloader", "dotnet"] },
   "engine": "UserLibs",
   "options": {
     "doll": true,

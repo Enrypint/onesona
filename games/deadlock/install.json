@@ -4,6 +4,7 @@
   "has": ["game/citadel/pak01_dir.vpk"],
   "runs": ["deadlock.exe"],
   "builds": true,
+  "only_windows": true,
   "made": ["game/citadel/onesona"],
   "line": {
     "file": "game/citadel/gameinfo.gi",

@@ -11,9 +11,9 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::change::Change;
 use crate::computer::Place;
-use crate::game::{Download, Game, Line, Loader, Pack, loaders};
+use crate::game::{Download, Game, Line, Loader, Pack, describe, loaders};
 use crate::record::{Record, hash};
-use crate::{Computer, Consent, Installer, LoaderState, State, Store, Trouble};
+use crate::{Computer, Consent, Installer, LoaderState, Need, State, Store, Trouble};
 
 const YES: Consent = Consent { replace: true };
 const NO: Consent = Consent { replace: false };
@@ -48,12 +48,16 @@ fn pack(version: &[u8], more: &[(&str, &[u8])]) -> Pack {
         ("avatars/pip.sona", b"Pip"),
         ("avatars/rusk.sona", b"Rusk"),
     ];
-    Pack::read(archive(&[&files, more].concat())).unwrap()
+    Pack::read(archive(&[&files, more].concat()), false).unwrap()
 }
 
 /// A library that tells its version as Windows' libraries do.
 fn library(version: &str) -> Vec<u8> {
     format!("ProductVersion\0{version}\0").encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+fn place(store: Store, folder: PathBuf) -> Place {
+    Place { store, app: None, folder, windows: None }
 }
 
 struct Stand {
@@ -81,8 +85,10 @@ impl Stand {
             appdata: at("home/AppData"),
             sona: at("sona"),
             steam: None,
-            places: ["Bonk", "Zombies"].map(|name| Place { store: Store::Gog, app: None, folder: at("games").join(name) }).into(),
+            places: ["Bonk", "Zombies"].map(|name| place(Store::Gog, at("games").join(name))).into(),
             running: Vec::new(),
+            steam_runs: Vec::new(),
+            is_linux: false,
             inner: Default::default(),
         };
         let mut installer = Installer::new(pack(b"one", &[]), computer, IndexMap::new());
@@ -96,6 +102,7 @@ impl Stand {
             proof: "Loader/core.dll".into(),
             least: Some("2.0".into()),
             line: None,
+            poses_as: None,
             json: None,
             mods: vec!["Mods".into()],
             leaves: vec!["Loader".into(), "Config/loader.cfg".into(), "Mods/".into()],
@@ -320,7 +327,8 @@ fn keeps_the_samples_new_and_the_players_changes() {
     assert_eq!(fs::read(stand.at("sona/avatars/pip.sona")).unwrap(), b"Pip");
     assert_eq!(known.len(), 2);
 
-    let next = |pip: &[u8], rusk: &[u8]| Pack::read(archive(&[("avatars/pip.sona", pip), ("avatars/rusk.sona", rusk)])).unwrap();
+    let next =
+        |pip: &[u8], rusk: &[u8]| Pack::read(archive(&[("avatars/pip.sona", pip), ("avatars/rusk.sona", rusk)]), false).unwrap();
     stand.put("sona/avatars/rusk.sona", b"my Rusk");
     stand.installer.pack = next(b"Pip 2", b"Rusk 2");
     stand.installer.welcome(&mut known).unwrap();
@@ -513,7 +521,7 @@ fn refuses_a_download_that_changed() {
 #[test]
 fn finds_a_game_in_a_collection() {
     let mut stand = Stand::new();
-    stand.installer.computer.places = vec![Place { store: Store::Windows, app: None, folder: stand.at("games") }];
+    stand.installer.computer.places = vec![place(Store::Windows, stand.at("games"))];
     let status = stand.installer.status_of(stand.game("bonk")).unwrap();
     assert_eq!((status.folder, status.store), (Some(stand.at("games/Bonk")), Some(Store::Windows)));
 }
@@ -618,6 +626,93 @@ fn follows_a_launcher_that_keeps_versions_apart() {
     assert_eq!(stand.snapshot(), before);
 }
 
+/// The settings of a Windows of Proton, as Wine writes them.
+const REGISTRY: &str = "WINE REGISTRY Version 2\n\n#arch=win64\n\n[Software\\\\Wine\\\\DllOverrides] 1798252490\n#time=1dd94e1ae689f4e\n\
+    \"atl100\"=\"native,builtin\"\n\n[Software\\\\Wine\\\\Fonts] 1798252490\n\"Codepages\"=\"1252,437\"\n";
+const RULE: &str = "\"winhttp\"=\"native,builtin\"\n";
+
+/// Bonk on Linux, where Steam runs it with Proton.
+fn on_linux() -> Stand {
+    let mut stand = Stand::new();
+    let windows = stand.at("home/steamapps/compatdata/7/pfx");
+    let bonk = Place { store: Store::Steam, app: Some(7), folder: stand.at("games/Bonk"), windows: Some(windows) };
+    (stand.installer.computer.places, stand.installer.computer.is_linux) = (vec![bonk], true);
+    stand.installer.loaders["loader"].poses_as = Some("winhttp".into());
+    stand.installer.pack.games.iter_mut().find(|game| game.id == "bonk").unwrap().steam = Some(7);
+    stand
+}
+
+fn need(stand: &Stand, id: &str) -> Option<Need> {
+    let status = stand.installer.status().unwrap().into_iter().find(|status| status.id == id);
+    status.and_then(|status| status.need)
+}
+
+#[test]
+fn lets_the_loader_into_proton() {
+    const FILE: &str = "home/steamapps/compatdata/7/pfx/user.reg";
+    let stand = on_linux();
+    assert_eq!(need(&stand, "bonk"), Some(Need::Start));
+    assert!(matches!(stand.install("bonk", NO), Err(Trouble::Needs { need: Need::Start })));
+
+    stand.put(FILE, REGISTRY.as_bytes());
+    let before = stand.snapshot();
+    stand.install("bonk", NO).unwrap();
+    assert_eq!(stand.state("bonk"), State::Ready);
+    let text = fs::read_to_string(stand.at(FILE)).unwrap();
+    assert_eq!(text, REGISTRY.replace("52490\n#time", &format!("52490\n{RULE}#time")));
+
+    // Wine puts everything in its own order when the game runs.
+    let sorted = |rule: &str| REGISTRY.replace("\"\n\n[", &format!("\"\n{rule}\n[")).replace("52490\n#", "99999\n#");
+    stand.put(FILE, sorted(RULE).as_bytes());
+    assert_eq!(stand.state("bonk"), State::Ready);
+    stand.installer.remove("bonk", false).unwrap();
+    assert_eq!(fs::read_to_string(stand.at(FILE)).unwrap(), sorted(""));
+    stand.put(FILE, REGISTRY.as_bytes());
+    assert_eq!(stand.snapshot(), before);
+
+    // Somebody who deletes the game's Windows gets a new one, which knows nothing of the loader.
+    stand.install("bonk", NO).unwrap();
+    stand.put(FILE, REGISTRY.as_bytes());
+    let status = stand.installer.status_of(stand.game("bonk")).unwrap();
+    assert_eq!((status.state, status.loaders[0].state), (State::Broken, LoaderState::Unplugged));
+}
+
+#[test]
+fn leaves_the_rule_of_the_player_in_proton() {
+    let stand = on_linux();
+    let registry = REGISTRY.replace("52490\n#time", &format!("52490\n{RULE}#time"));
+    stand.put("home/steamapps/compatdata/7/pfx/user.reg", registry.as_bytes());
+    let before = stand.snapshot();
+    stand.install("bonk", NO).unwrap();
+    stand.installer.remove("bonk", false).unwrap();
+    assert_eq!(stand.snapshot(), before);
+}
+
+#[test]
+fn says_what_a_game_on_linux_needs() {
+    let mut stand = on_linux();
+    stand.put("games/Heroes/Heroes.exe", b"game");
+    stand.installer.computer.places.push(place(Store::Named, stand.at("games/Heroes")));
+    assert_eq!(need(&stand, "heroes"), None);
+    let heroes = stand.installer.pack.games.iter_mut().find(|game| game.id == "heroes").unwrap();
+    heroes.only_windows = true;
+    assert_eq!(need(&stand, "heroes"), Some(Need::Windows));
+    // Whoever does not have it does not hear of it.
+    stand.installer.computer.places.pop();
+    assert!(stand.installer.status().unwrap().iter().all(|status| status.id != "heroes"));
+
+    // Steam brought the version for Linux.
+    fs::rename(stand.at("games/Bonk/Bonk.exe"), stand.at("games/Bonk/Bonk.x86_64")).unwrap();
+    assert_eq!(need(&stand, "bonk"), Some(Need::Proton));
+    fs::rename(stand.at("games/Bonk/Bonk.x86_64"), stand.at("games/Bonk/Bonk.exe")).unwrap();
+
+    // Nobody knows where a game from elsewhere has its Windows.
+    stand.installer.computer.places[0].windows = None;
+    assert_eq!(need(&stand, "bonk"), Some(Need::Steam));
+    stand.installer.computer.steam_runs = vec![7];
+    assert!(matches!(stand.install("bonk", NO), Err(Trouble::Running)));
+}
+
 /// The real descriptions of the games in this repository.
 #[test]
 fn descriptions_are_sound() {
@@ -636,9 +731,8 @@ fn descriptions_are_sound() {
     let files =
         fs::read_dir(games).unwrap().map(|entry| entry.unwrap().path().join("install.json")).filter(|file| file.is_file());
     let mut count = 0;
-    for file in files {
-        let game: Game =
-            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+    for (file, is_linux) in files.flat_map(|file| [(file.clone(), false), (file, true)]) {
+        let game = describe(&fs::read(&file).unwrap(), is_linux).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
         assert!(game.loaders.iter().all(|loader| loaders.contains_key(loader)), "{}", file.display());
         assert!(!game.has.is_empty() && !game.open.en.is_empty() && !game.open.ru.is_empty(), "{}", file.display());
         for pattern in game.made.iter().chain(&game.leaves) {
@@ -656,5 +750,5 @@ fn descriptions_are_sound() {
         }
         count += 1;
     }
-    assert!(count >= 13);
+    assert!(count >= 38);
 }

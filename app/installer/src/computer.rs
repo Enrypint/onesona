@@ -1,4 +1,5 @@
-//! What is on this computer: the folders that stores and installers filled, and the programs that run.
+//! What is on this computer: the folders that stores and installers filled, and the programs that run. On Linux, Steam runs games
+//! for Windows with Proton, which gives each of them a Windows of its own.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -20,6 +21,9 @@ pub struct Computer {
     pub places: Vec<Place>,
     /// Names of running programs in lower case.
     pub running: Vec<String>,
+    /// The numbers of the games on Steam whose Proton runs now.
+    pub steam_runs: Vec<u32>,
+    pub is_linux: bool,
     /// What is in the folders one level below those of installed programs. They are many, so they are listed once
     /// and only if needed.
     pub inner: Arc<OnceLock<Vec<Inner>>>,
@@ -35,6 +39,8 @@ pub struct Place {
     /// The number of a game on Steam.
     pub app: Option<u32>,
     pub folder: PathBuf,
+    /// Where Proton keeps the Windows of this game. It is made when the game starts for the first time.
+    pub windows: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -54,11 +60,13 @@ pub enum Store {
 impl Computer {
     /// Looks around on this computer. `home`, `appdata` and `sona` are the folders that the system names.
     pub fn look(home: PathBuf, appdata: PathBuf, sona: PathBuf) -> Self {
-        let steam = SteamDir::locate().ok();
-        let mut places = steam.as_ref().map(steam_games).unwrap_or_default();
+        let mut steams = steamlocate::locate_all().unwrap_or_default();
+        steams.sort_by_key(|steam| is_sandboxed(steam.path()));
+        let mut places: Vec<Place> = steams.iter().flat_map(steam_games).collect();
         places.extend(system::places());
-        let steam = steam.map(|steam| steam.path().to_owned());
-        Self { home, appdata, sona, steam, places, running: system::running(), inner: Arc::default() }
+        let steam = steams.first().map(|steam| steam.path().to_owned());
+        let (running, steam_runs, is_linux) = (system::running(), system::steam_runs(), cfg!(target_os = "linux"));
+        Self { home, appdata, sona, steam, places, running, steam_runs, is_linux, inner: Arc::default() }
     }
 
     /// The folder of a game and how it was found. A folder that the player named comes first.
@@ -84,6 +92,18 @@ impl Computer {
             .or_else(|| on_steam().or_else(anywhere).map(|place| (place.folder.clone(), place.store)))
             .or_else(|| usual().map(|folder| (folder, Store::Usual)))
             .or_else(deeper)
+            .or_else(|| self.other_version(game))
+    }
+
+    /// On Linux, Steam may have the version for the other system, which the mod is not for.
+    fn other_version(&self, game: &Game) -> Option<(PathBuf, Store)> {
+        let mut places = self.places.iter().filter(|place| self.is_linux && place.app.is_some() && place.app == game.steam);
+        places.find(|place| place.folder.is_dir()).map(|place| (place.folder.clone(), place.store))
+    }
+
+    /// Where Proton keeps the Windows of the game in a folder, if Steam runs it.
+    pub fn windows_of(&self, folder: &Path) -> Option<&Path> {
+        self.places.iter().find(|place| place.folder == folder && place.windows.is_some())?.windows.as_deref()
     }
 
     /// Fills in `{home}` and `{appdata}`.
@@ -95,10 +115,11 @@ impl Computer {
 
     pub fn runs(&self, game: &Game) -> bool {
         game.runs.iter().any(|name| self.running.contains(&name.to_lowercase()))
+            || game.steam.is_some_and(|app| self.steam_runs.contains(&app))
     }
 }
 
-fn is(game: &Game, folder: &Path) -> bool {
+pub fn is(game: &Game, folder: &Path) -> bool {
     game.has.iter().all(|file| folder.join(file).exists())
 }
 
@@ -120,11 +141,23 @@ fn names(folder: &Path) -> HashSet<String> {
 
 fn steam_games(steam: &SteamDir) -> Vec<Place> {
     let libraries = steam.libraries().into_iter().flatten().flatten();
+    // Flatpak and Snap hide the player's folder from their programs, so games there would not find the avatars.
+    let has_windows = cfg!(target_os = "linux") && !is_sandboxed(steam.path());
     let games = libraries.flat_map(|library| {
-        let place = |app: steamlocate::App| (app.app_id, library.resolve_app_dir(&app));
+        let windows = |app: u32| library.path().join(format!("steamapps/compatdata/{app}/pfx"));
+        let place = |app: steamlocate::App| Place {
+            store: Store::Steam,
+            app: Some(app.app_id),
+            folder: library.resolve_app_dir(&app),
+            windows: has_windows.then(|| windows(app.app_id)),
+        };
         library.apps().flatten().map(place).collect::<Vec<_>>()
     });
-    games.map(|(app, folder)| Place { store: Store::Steam, app: Some(app), folder }).collect()
+    games.collect()
+}
+
+fn is_sandboxed(steam: &Path) -> bool {
+    steam.components().any(|folder| [".var", "snap"].iter().any(|name| folder.as_os_str() == *name))
 }
 
 #[cfg(windows)]
@@ -152,7 +185,7 @@ mod system {
         };
         let folders = |store: Store, paths: Vec<String>| {
             let folders = paths.into_iter().map(|path| path.trim_matches('"').to_owned()).filter(|path| !path.is_empty());
-            folders.map(move |path| Place { store, app: None, folder: path.into() })
+            folders.map(move |path| Place { store, app: None, folder: path.into(), windows: None })
         };
         let known = folders(Store::Gog, list(GOG, "path")).chain(folders(Store::Epic, epic()));
         known.chain(folders(Store::Windows, list(PROGRAMS, "InstallLocation"))).collect()
@@ -189,24 +222,43 @@ mod system {
         }
         names
     }
+
+    pub fn steam_runs() -> Vec<u32> {
+        Vec::new()
+    }
 }
 
 #[cfg(not(windows))]
 mod system {
+    use std::path::PathBuf;
+
     use super::Place;
 
     pub fn places() -> Vec<Place> {
         Vec::new()
     }
 
+    /// The name of every running program and the folder that tells about it.
+    fn programs() -> impl Iterator<Item = (String, PathBuf)> {
+        let folders = std::fs::read_dir("/proc").into_iter().flatten().flatten().map(|entry| entry.path());
+        folders.filter_map(|folder| {
+            let line = std::fs::read(folder.join("cmdline")).ok()?;
+            let program = String::from_utf8_lossy(line.split(|byte| *byte == 0).next()?).into_owned();
+            Some((program.rsplit(['/', '\\']).next()?.to_lowercase(), folder))
+        })
+    }
+
     /// Games in Proton show up with the name of their Windows program.
     pub fn running() -> Vec<String> {
-        let programs = std::fs::read_dir("/proc").into_iter().flatten().flatten();
-        let lines = programs.filter_map(|program| std::fs::read(program.path().join("cmdline")).ok());
-        let name = |line: Vec<u8>| {
-            let program = String::from_utf8_lossy(line.split(|byte| *byte == 0).next()?).into_owned();
-            Some(program.rsplit(['/', '\\']).next()?.to_lowercase())
-        };
-        lines.filter_map(name).collect()
+        programs().map(|(name, _)| name).collect()
+    }
+
+    /// The heart of Wine goes on for some seconds after a game, and only then writes down the settings of its Windows. Steam names
+    /// the game to everything that it starts.
+    pub fn steam_runs() -> Vec<u32> {
+        let app = |variable: &[u8]| std::str::from_utf8(variable.strip_prefix(b"SteamAppId=")?).ok()?.parse().ok();
+        let hearts = programs().filter(|(name, _)| name == "wineserver");
+        let about = hearts.filter_map(|(_, folder)| std::fs::read(folder.join("environ")).ok());
+        about.filter_map(|about| about.split(|byte| *byte == 0).find_map(app)).collect()
     }
 }

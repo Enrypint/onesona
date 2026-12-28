@@ -4,6 +4,7 @@
   "has": ["left4dead2/gameinfo.txt", "left4dead2.exe"],
   "runs": ["left4dead2.exe"],
   "builds": true,
+  "only_windows": true,
   "made": ["left4dead2/addons/sona_*.vpk"],
   "open": {
     "en": "Only you see the avatar. Versus servers turn such mods off.",

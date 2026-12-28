@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use zip::ZipArchive;
 
 use crate::archive::unpack;
+use crate::change::merge;
 use crate::launcher::Apart;
 use crate::{Result, Trouble};
 
@@ -51,12 +52,22 @@ pub struct Game {
     /// Whether avatars are built into the game's own format.
     #[serde(default)]
     pub builds: bool,
+    /// The builds need programs for Windows, so the game is left out on Linux.
+    #[serde(default)]
+    pub only_windows: bool,
     /// The options of the mod that the program can also change, with what they are at first. They live in the settings under
     /// `games.<game>`.
     #[serde(default)]
     pub options: Map<String, Value>,
     pub open: Text,
     pub note: Option<Text>,
+}
+
+impl Game {
+    /// Whether the mod is for the version for Windows, which Linux runs with Proton.
+    pub fn is_for_windows(&self) -> bool {
+        self.has.iter().any(|file| file.ends_with(".exe"))
+    }
 }
 
 /// Where a game keeps its version number, and the one the mod was made for.
@@ -114,6 +125,8 @@ pub struct Loader {
     /// The oldest version that works, as the proof tells it.
     pub least: Option<String>,
     pub line: Option<Line>,
+    /// A library of Windows whose name the loader has taken, so that games start it. Proton has to be told, or it takes its own.
+    pub poses_as: Option<String>,
     /// A piece of JSON that the game's launcher needs to see.
     pub json: Option<Json>,
     /// Folders in which other mods live. While one of them has any, the loader stays.
@@ -189,12 +202,22 @@ pub struct Pack {
 
 const ENGINE: &str = "sona_native.dll";
 
+/// Reads an `install.json`. What stands under `linux` in it takes the place of the rest there.
+pub fn describe(bytes: &[u8], is_linux: bool) -> serde_json::Result<Game> {
+    let mut description: Value = serde_json::from_slice(bytes)?;
+    let linux = description.as_object_mut().and_then(|description| description.shift_remove("linux"));
+    if let Some(linux) = linux.filter(|_| is_linux) {
+        merge(&mut description, &linux);
+    }
+    serde_json::from_value(description)
+}
+
 impl Pack {
-    pub fn read(archive: Vec<u8>) -> Result<Self> {
+    pub fn read(archive: Vec<u8>, is_linux: bool) -> Result<Self> {
         let mut games = Vec::new();
         for (path, bytes) in unpack(&archive, "")? {
             let Some(id) = path.strip_suffix("/install.json") else { continue };
-            let game: Game = serde_json::from_slice(&bytes).map_err(|error| Trouble::failed(&path, error))?;
+            let game = describe(&bytes, is_linux).map_err(|error| Trouble::failed(&path, error))?;
             games.push(Game { id: id.to_owned(), ..game });
         }
         games.sort_by_key(|game| game.name.to_lowercase());
