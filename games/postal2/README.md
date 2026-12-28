@@ -7,7 +7,7 @@ copy of the game and writes one package per avatar. No part of the game is copie
 
 ## Install
 
-1. Unpack the [download](https://github.com/Enrypint/onesona/releases) for POSTAL 2 into the game's folder. If you play
+1. Unpack `onesona-postal2` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the game's folder. If you play
    xPatch from its own `xPatch` folder, copy `Sona.int` and `Sona.rut` from `System` to `xPatch\System` as well.
 2. Put `.sona` files into Sona's `avatars` folder, `%APPDATA%\Sona\avatars` on Windows.
 3. Run `sona-postal2`. It finds the game through Steam or in Windows' list of programs and converts every avatar. Run it again

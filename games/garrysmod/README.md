@@ -7,7 +7,7 @@ wear, then all others. Each takes from a few seconds to a minute, once per set o
 
 ## Install
 
-1. Unpack the [download](https://github.com/Enrypint/onesona/releases) for Garry's Mod into the `GarrysMod` folder.
+1. Unpack `onesona-garrysmod` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `GarrysMod` folder.
 2. Start the game as usual, not its 32-bit version. You can only wear your own avatar in the 64-bit game on Windows, because
    others cannot convert it. Everybody sees the avatars of other players.
 3. Put `.sona` files into Sona's avatars folder. The window shows where it is.

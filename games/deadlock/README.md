@@ -46,7 +46,8 @@ about 2 GB, and removing Sona from Deadlock deletes it. If you have them already
 
 In Russian, the heroes have the names of the Russian game.
 
-The same without Onesona, with `sona-deadlock.exe` from the [download](https://github.com/Enrypint/onesona/releases) for Deadlock:
+The same without Onesona, with `sona-deadlock.exe` out of `onesona-deadlock` from
+[the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip):
 
 ```sh
 sona-deadlock heroes

@@ -8,7 +8,7 @@ Nobody has played with this mod yet. It is built and checked against the game's 
 ## Install
 
 1. Install [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) 0.7.3 or newer and start the game once.
-2. Unpack the [download](https://github.com/Enrypint/onesona/releases) for Schedule I into the `Schedule I` folder. It adds files to `Mods` and `UserLibs`.
+2. Unpack `onesona-schedule-one` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `Schedule I` folder. It adds files to `Mods` and `UserLibs`.
 
 The Mono branches of the game (`alternate`) are not supported.
 

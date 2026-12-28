@@ -103,7 +103,7 @@ The settings are one short JSON file, described in [Avatar format](docs/avatar-f
 
 The program and its editor run on Windows. On Linux and macOS, or if you like to do it yourself:
 
-1. Get the mod for your game from the [downloads](https://github.com/Enrypint/onesona/releases). Its README says how to
+1. Get the mod for your game from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip). Its README says how to
    install it.
 2. Put a `.sona` file into the avatars folder: `%APPDATA%\Sona\avatars` on Windows, `~/.local/share/Sona/avatars` on
    Linux, `~/Library/Application Support/Sona/avatars` on macOS.

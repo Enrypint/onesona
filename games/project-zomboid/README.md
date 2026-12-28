@@ -14,7 +14,7 @@ Nobody has played with this mod yet. It is built and checked against the game's 
      [`zbNative.dll`](https://github.com/zed-0xff/ZombieBuddy/releases/tag/v2.3.3) next to `ProjectZomboid64.exe`. Then
      add the line `"-agentlib:zbNative",` directly below `"vmArgs": [` in `ProjectZomboid64.json`. The first `vmArgs` in
      the file is the right one. An update of the game may undo this.
-2. Unpack the [download](https://github.com/Enrypint/onesona/releases) for Project Zomboid into the folder `Zomboid` in your
+2. Unpack `onesona-project-zomboid` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the folder `Zomboid` in your
    user folder. It adds the folder `mods/Sona`.
 3. Turn on Sona in the game's mod list. ZombieBuddy asks whether it may load `Sona.jar`.
 

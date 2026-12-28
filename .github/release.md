@@ -1,11 +1,15 @@
-Your own avatar in games that were never made for it. Download **Onesona.exe**, open it, choose a game and press **Install**.
+Your own avatar in games that were never made for it.
 
-- The program is one file for Windows and installs nothing on your computer. It gets the mods and the loaders by itself, and removing a mod
-  brings everything back. Windows may warn about it, because it is new and not signed.
-- Pip and Rusk are there from the start. Your own avatars can be `.vrm`, `.glb`, `.fbx`, `.blend`, `.unitypackage` or an archive with
-  one of them.
+**Download [Onesona.exe](https://github.com/Enrypint/onesona/releases/latest/download/Onesona.exe)**, open it, choose a game and press **Install**. It is the only file you need on Windows: the mods for all
+games and the avatars Pip and Rusk are inside.
+
+- The program adds only the mods you choose and what they need to load, and removing a mod brings everything back. Windows may warn about it,
+  because it is new and not signed.
+- Your own avatars can be `.vrm`, `.glb`, `.fbx`, `.blend`, `.unitypackage` or an archive with one of them.
 - Players with Onesona see each other's avatars on any server, through [onesona.app](https://onesona.app). You decide who sees yours, and
   a private avatar never leaves your computer: [privacy policy](https://onesona.app/en/privacy/).
 
-The other files are the mods for those who install by hand. The guides are on [onesona.app](https://onesona.app/docs/), and questions are
-welcome on [Discord](https://discord.gg/hg2jFBYfBM).
+On Linux or macOS, or to install by hand, take the archive with all mods. The [guide of each game](https://onesona.app/docs/) says where it
+goes.
+
+Questions are welcome on [Discord](https://discord.gg/hg2jFBYfBM).

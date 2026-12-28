@@ -48,6 +48,11 @@ jobs:
         with:
           path: natives
       - run: ./package.ps1 -Natives natives -Output downloads
-      - run: gh release create $env:GITHUB_REF_NAME --draft --title "Onesona $env:GITHUB_REF_NAME" --notes-file .github/release.md (Get-ChildItem downloads -File)
+      # People should not have to choose among twenty files. The program has all of them inside, and the others get one archive.
+      - run: Compress-Archive downloads/onesona-* Onesona_mods_for_manual_install.zip
+      - run: >-
+          gh release create $env:GITHUB_REF_NAME --draft --title "Onesona $env:GITHUB_REF_NAME" --notes-file .github/release.md
+          "downloads/Onesona.exe#Onesona.exe: the only file you need on Windows"
+          "Onesona_mods_for_manual_install.zip#All mods without the program: for Linux, macOS and installing by hand"
         env:
           GH_TOKEN: ${{ github.token }}

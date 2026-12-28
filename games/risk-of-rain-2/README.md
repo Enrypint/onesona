@@ -10,7 +10,7 @@ It was played with version 1.5.1.
    for this game.
 2. Put `Newtonsoft.Json.dll` from [Newtonsoft.Json](https://www.nuget.org/packages/Newtonsoft.Json/12.0.3) 12.0.3, folder
    `lib/netstandard2.0`, into `BepInEx/core`. The pack loads no mod without it, and the game has not brought it since version 1.5.1.
-3. Unpack the [download](https://github.com/Enrypint/onesona/releases) for Risk of Rain 2 into the `Risk of Rain 2` folder. It adds the
+3. Unpack `onesona-risk-of-rain-2` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `Risk of Rain 2` folder. It adds the
    folder `BepInEx/plugins/Sona`.
 
 ## Use

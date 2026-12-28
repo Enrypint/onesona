@@ -9,7 +9,7 @@ Avatars were tried in real runs. Nobody has played with the mod for long yet.
 
 1. Install [BepInExPack IL2CPP](https://thunderstore.io/c/megabonk/p/BepInEx/BepInExPack_IL2CPP/) 6.0.788 and start the
    game once. The first start takes about half a minute and needs the internet.
-2. Unpack the [download](https://github.com/Enrypint/onesona/releases) for Megabonk into the `Megabonk` folder. It adds the folder `BepInEx/plugins/Sona`.
+2. Unpack `onesona-megabonk` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `Megabonk` folder. It adds the folder `BepInEx/plugins/Sona`.
 
 On Linux, use the Windows version of the game with Proton.
 

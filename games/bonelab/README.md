@@ -6,7 +6,7 @@ changes what is seen, and your size if you like. For the PC version on Steam.
 ## Install
 
 1. Install [MelonLoader](https://github.com/LavaGang/MelonLoader/releases) 0.7.3 or newer and start the game once.
-2. Unpack the [download](https://github.com/Enrypint/onesona/releases) for BONELAB into the `BONELAB` folder. It adds files to `Mods` and `UserLibs`.
+2. Unpack `onesona-bonelab` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `BONELAB` folder. It adds files to `Mods` and `UserLibs`.
 
 BoneLib is not needed.
 

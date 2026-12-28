@@ -8,7 +8,7 @@ Avatars were tried in the real game, version 1.1.0, with all three of its charac
 ## Install
 
 1. Install [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) for 64-bit Windows.
-2. Unpack the [download](https://github.com/Enrypint/onesona/releases) for Casualties: Unknown into the `Casualties Unknown` folder. It adds
+2. Unpack `onesona-casualties-unknown` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `Casualties Unknown` folder. It adds
    the folder `BepInEx/plugins/Sona`.
 
 ## Use

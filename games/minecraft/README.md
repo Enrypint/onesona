@@ -6,7 +6,7 @@ Play Minecraft Java Edition as your own avatar. Needs Minecraft 26.4.1, Fabric L
 
 ## Install
 
-Put the [download](https://github.com/Enrypint/onesona/releases), a `.jar` file, into the `mods` folder of Minecraft. If your launcher keeps versions apart, take the `mods` folder of the version. Servers do not need it.
+Put `onesona-minecraft`, a `.jar` file from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip), into the `mods` folder of Minecraft. If your launcher keeps versions apart, take the `mods` folder of the version. Servers do not need it.
 
 ## Use
 
