@@ -96,7 +96,7 @@ found out. And whoever runs a relay could change it to watch who is connected.
 ## Another relay
 
 Friends can meet on a relay of their own. Each of them names it in the file `settings.json` in Onesona's folder, which is
-`%APPDATA%\Sona` on Windows:
+`%APPDATA%\Sona` on Windows and `~/.local/share/Sona` on Linux:
 
 ```json
 "relay": "https://relay.example.com"

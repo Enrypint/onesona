@@ -11,7 +11,7 @@ Avatars were tried in real runs. Nobody has played with the mod for long yet.
    game once. The first start takes about half a minute and needs the internet.
 2. Unpack `onesona-megabonk` from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip) into the `Megabonk` folder. It adds the folder `BepInEx/plugins/Sona`.
 
-On Linux, use the Windows version of the game with Proton.
+[On Linux](../../docs/linux.md), use the Windows version of the game with Proton.
 
 ## Use
 

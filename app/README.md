@@ -25,6 +25,9 @@ The pages and the editor are Svelte code in [`../studio`](../studio). The work i
 - Builds for Deadlock need two programs by other people, and they do start them: Source 2 Viewer and Valve's compiler from CSDK 13.
   They are in the same list, are downloaded when the player presses the button that says so, and stay in Sona's folder `tools`.
   Removing Sona from Deadlock deletes them.
+- On Linux, mods go into the version for Windows, which Steam runs with Proton. The loader's library has the name of one that Wine
+  brings along, so the line `"winhttp"="native,builtin"` goes into `user.reg` of the game's Proton, and out again on removal.
+  Launch options in Steam stay as they are.
 - The program runs without administrator rights. If Windows protects the folder of a game, Windows itself asks whether you may
   write into that one folder.
 - Mods that it installed renew by themselves while their games are closed. Files that somebody changed, and mod loaders that would
@@ -72,6 +75,9 @@ Add `games/<game>/install.json`. `installer/src/game.rs` explains every key.
 Games that load no foreign code get `"builds": true` instead: their avatars come out of a converter, and `window/src/builds.rs`
 calls it. If such a game needs no files of ours at all, the page Games leads to the page Avatars.
 
+`linux` holds what is different there: its keys take the place of the others. `only_windows` leaves a game out on Linux, because its
+builds need programs for Windows.
+
 `options` lists the settings of the mod that the page Games can change, with what they are before the player chooses: `firstPerson`,
 `doll`, `dollCorner` and `dollSize`. The mod reads them from `games.<game>` in the shared settings.
 
@@ -92,6 +98,13 @@ cd ../app && cargo build --release --features tauri/custom-protocol
 ```
 
 The result is one file, `target/release/Onesona.exe`. It needs WebView2, which Windows 11 has and Windows 10 gets with Edge.
+
+On Ubuntu, install the packages that [the release](../.github/workflows/release.yml) names. The mods are built on Windows, so take their
+archives from there. This makes `Onesona.AppImage` beside them:
+
+```sh
+./package-linux.sh downloads
+```
 
 To work on the pages, run `npm run dev` in `studio` and `cargo run` in `app`. `SONA_HOME` names another folder than your own for
 avatars, settings and records.

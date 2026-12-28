@@ -132,6 +132,7 @@ ${layers.map((name) => `<img class="${name}" src="/images/stage/${name}.webp" al
 // Documentation
 
 const guides = {
+  linux: { en: 'How to start Onesona on Linux, and which version of each game to take', ru: ['Linux и Steam Deck', 'Как запустить Onesona на Linux и какая версия каждой игры нужна'] },
   'avatar-format': { en: 'For people who make characters: what can be set up, what the file looks like inside, and what comes along from VRChat, FBX and Blender', ru: ['Файл персонажа', 'Для тех, кто делает персонажей: что можно настроить, как устроен файл внутри и что переносится из VRChat, FBX и Blender'] },
   multiplayer: { en: 'How players see each other’s characters, and what the server learns about you', ru: ['Игра по сети', 'Как игроки видят персонажей друг друга и что при этом узнаёт сервер'] },
   'run-a-relay': { en: 'How to run a server for your community instead of using onesona.app', ru: ['Свой сервер', 'Как запустить сервер для своей компании, если не хочется пользоваться onesona.app'] },

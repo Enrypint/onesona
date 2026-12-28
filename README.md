@@ -16,7 +16,7 @@ character. When you change the avatar, it changes in every game. The mods, the e
 ## Start
 
 1. Download [Onesona.exe](https://github.com/Enrypint/onesona/releases/latest/download/Onesona.exe) for Windows and open it. It is one file and installs nothing
-   on your computer.
+   on your computer. For Linux there is [Onesona.AppImage](docs/linux.md).
 2. Under **Games**, choose a game and press **Install**. The program finds your games and gets the mod loader a game needs from its
    author. Removing the mod brings everything back.
 3. Under **Avatars**, choose who you are. All games wear the same avatar.
@@ -101,12 +101,12 @@ The settings are one short JSON file, described in [Avatar format](docs/avatar-f
 
 ## Without the program
 
-The program and its editor run on Windows. On Linux, or if you like to do it yourself:
+The program does all of this for you, on Windows and on [Linux](docs/linux.md). If you like to do it yourself:
 
 1. Get the mod for your game from [the archive with all mods](https://github.com/Enrypint/onesona/releases/latest/download/Onesona_mods_for_manual_install.zip). Its README says how to
    install it.
 2. Put a `.sona` file into the avatars folder: `%APPDATA%\Sona\avatars` on Windows, `~/.local/share/Sona/avatars` on
-   Linux.
+   Linux, also for games in Proton.
 3. Choose the avatar in the game's Sona menu. The other games remember the choice.
 
 There is no version for macOS.
