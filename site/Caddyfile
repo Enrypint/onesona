@@ -48,6 +48,15 @@
 			header / Vary Accept-Language
 			redir @russian /ru/
 			redir / /en/
+			# The main page offers the program for the system that the browser names. Android calls itself Linux as well.
+			@home path /en/ /ru/
+			header @home +Vary User-Agent
+			@linux {
+				path /en/ /ru/
+				header_regexp User-Agent (?i)linux
+				not header_regexp User-Agent (?i)android
+			}
+			rewrite @linux {path}linux.html
 			file_server
 		}
 	}

@@ -263,8 +263,12 @@ for (const language of ['en', 'ru']) {
   const { privacy, docs } = words[language];
   const file = (pages) => `${pages[language].slice(1)}index.html`;
   const values = { github: GITHUB, discord: DISCORD, brand: brand(language), links: links(language, home, 'home'), count: games.length, more: games.length - 2, seen: gameList(groups.seen), alone: gameList(groups.alone), stage: stage(language), rusk: switches(language, 'rusk'), pip: switches(language, 'pip') };
-  const main = read(`site/pages/${language}.html`).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? missing(name));
-  write(file(home), page(language, 'Onesona', `${main}${footer(language)}`, { kind: 'home' }));
+  // A line that begins with [windows] or [linux] is only for visitors with that system. The Caddyfile knows who gets linux.html.
+  for (const [system, name] of [['windows', 'index'], ['linux', 'linux']]) {
+    const text = read(`site/pages/${language}.html`).replace(/^\[(\w+)\] (.*\n)/gm, (_, only, line) => (only === system ? line : ''));
+    const main = text.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? missing(name));
+    write(`${language}/${name}.html`, page(language, 'Onesona', `${main}${footer(language)}`, { kind: 'home' }));
+  }
   write(file(policies), page(language, `${privacy} · Onesona`, `${policy(language)}${footer(language)}`, { pages: policies }));
   write(file(shelves), page(language, `${docs} · Onesona`, shelf(language), { pages: shelves }));
 }

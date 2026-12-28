@@ -242,6 +242,7 @@ dd {
   --lean: calc(var(--high) * var(--slant));
   --line: calc(72.08 * var(--part));
   --gap: calc(0.25 * var(--part));
+  --deep: calc(var(--slant) * (var(--high) + 2 * var(--gap) + var(--low)));
   position: relative;
   width: calc(100 * var(--part));
   height: var(--high);
@@ -317,7 +318,6 @@ dd {
 /* Right below the button above it, between the edge of the window and the same slanted line, which begins at --line in the row above. In
    Discord's own blue. */
 .base .chat {
-  --deep: calc(var(--slant) * (var(--high) + 2 * var(--gap) + var(--low)));
   top: calc(var(--high) + 2 * var(--gap));
   left: calc(var(--line) - var(--deep));
   bottom: auto;
@@ -340,6 +340,20 @@ dd {
 .base .chat img {
   width: 1.5em;
   height: 1.5em;
+}
+
+/* The program for the other system, before the button for Discord. */
+.base .other {
+  top: calc(var(--high) + 2 * var(--gap));
+  right: calc(100 * var(--part) - var(--line) + var(--deep));
+  bottom: auto;
+  width: auto;
+  height: var(--low);
+  padding: 0 calc(1.4 * var(--part));
+  background: none;
+  font-size: clamp(16px, 1.1 * var(--part), 24px);
+  white-space: nowrap;
+  clip-path: none;
 }
 
 .base > a:focus-visible {
@@ -1010,6 +1024,13 @@ td:not(:last-child) code {
   .base > .get {
     left: calc(43.9vw - var(--lean));
     width: calc(56.1vw + var(--lean));
+  }
+
+  .base .other {
+    left: 24px;
+    padding: 0;
+    line-height: 1.25;
+    white-space: normal;
   }
 
   .base > p,
