@@ -311,7 +311,8 @@ impl Host {
     }
 
     pub fn draw_wheel(&mut self, size: u32) -> Option<&Image> {
-        let pixels = self.with_wheel(|wheel, now| wheel.draw(now, size))?;
+        let mut pixels = std::mem::take(&mut self.wheel_picture.0);
+        self.with_wheel(|wheel, now| wheel.draw(now, &mut pixels, size))?;
         let image = Image { pixels: pixels.as_ptr(), width: size, height: size };
         self.wheel_picture = (pixels, image);
         Some(&self.wheel_picture.1)

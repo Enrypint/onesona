@@ -5,7 +5,8 @@
 //! the wheel open without holding the key.
 
 use std::collections::BTreeSet;
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -29,18 +30,23 @@ const WALL: f32 = 0.0055;
 const GAP: f32 = 0.045;
 /// Closer to the middle nothing is chosen, so letting go there changes nothing.
 const REST: f32 = 0.22;
+/// That draw at the same time.
+const MOST_THREADS: usize = 8;
 
-/// Draws `count` white arcs clockwise from the top as RGBA. `on` has a bit for every toggle that is on.
-pub fn draw(size: u32, count: u32, chosen: Option<u32>, on: u64) -> Vec<u8> {
+/// Draws `count` white arcs clockwise from the top as RGBA. `on` has a bit for every toggle that is on. The picture takes the place
+/// of the last one in `pixels`, because new memory costs more time than the drawing.
+pub fn draw(pixels: &mut Vec<u8>, size: u32, count: u32, chosen: Option<u32>, on: u64) {
     let pixel = 2.0 / size as f32;
     let step = TAU / count.max(1) as f32;
     let opacity = |x: f32, y: f32| {
-        let radius = x.hypot(y);
-        if (radius - RING).abs() > 0.1 {
+        // Most pixels are not near the ring, and `hypot` takes many times longer.
+        let radius = (x * x + y * y).sqrt();
+        if (radius - RING).abs() > LIFT + CHOSEN + pixel {
             return 0.0;
         }
-        let segment = nearest(count, x, y);
-        let off_middle = ((x.atan2(-y) - segment as f32 * step + PI).rem_euclid(TAU) - PI).abs();
+        let turn = x.atan2(-y) / step;
+        let segment = (turn.round() as i32).rem_euclid(count.max(1) as i32) as u32;
+        let off_middle = (turn - turn.round()).abs() * step;
         // A single toggle fills the whole ring and has no ends.
         let end = if count > 1 { radius * (off_middle - step / 2.0).sin() + GAP } else { -1.0 };
         let is_on = on >> segment & 1 != 0;
@@ -53,9 +59,23 @@ pub fn draw(size: u32, count: u32, chosen: Option<u32>, on: u64) -> Vec<u8> {
         };
         strength * (0.5 - distance / pixel).clamp(0.0, 1.0)
     };
-    let center = |i: u32| (i as f32 + 0.5) * pixel - 1.0;
-    let pixels = (0..size).flat_map(|y| (0..size).map(move |x| (x, y)));
-    pixels.flat_map(|(x, y)| [255, 255, 255, (opacity(center(x), center(y)) * 255.0).round() as u8]).collect()
+    let center = |i: usize| (i as f32 + 0.5) * pixel - 1.0;
+    let row = size as usize * 4;
+    pixels.resize(row * size as usize, 255);
+    // The game waits for the picture whenever the mouse comes to another arc.
+    let threads = thread::available_parallelism().map_or(1, |threads| threads.get().min(MOST_THREADS));
+    let rows = (size as usize).div_ceil(threads).max(1);
+    let paint = |(part, above): (&mut [u8], usize)| {
+        for (y, line) in part.chunks_exact_mut(row).enumerate() {
+            for (x, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                pixel[3] = (opacity(center(x), center(above + y)) * 255.0).round() as u8;
+            }
+        }
+    };
+    thread::scope(|scope| {
+        let parts = pixels.chunks_mut((rows * row).max(1)).zip((0..).step_by(rows));
+        parts.for_each(|part| drop(scope.spawn(|| paint(part))));
+    });
 }
 
 /// The toggle at a point, measured from the middle of the wheel.
@@ -316,11 +336,11 @@ impl Wheel {
         })
     }
 
-    pub fn draw(&self, now: &Now, size: u32) -> Vec<u8> {
+    pub fn draw(&self, now: &Now, pixels: &mut Vec<u8>, size: u32) {
         let places = self.places();
         let is_on = |place: &Place| matches!(place, Place::Entry(entry) if now.is_on(entry));
         let on = places.iter().enumerate().fold(0, |bits, (i, place)| bits | u64::from(is_on(place)) << i);
-        draw(size, places.len() as u32, self.chosen, on)
+        draw(pixels, size, places.len() as u32, self.chosen, on);
     }
 }
 
@@ -410,7 +430,13 @@ mod tests {
     #[test]
     fn an_arc_that_is_on_is_thicker() {
         let size = 200;
-        let ink = |on: u64| draw(size, 3, None, on).chunks(4).map(|pixel| pixel[3] as u32).sum::<u32>();
-        assert!(ink(0b001) > ink(0) && ink(0b111) > ink(0b001));
+        let mut pixels = Vec::new();
+        let mut ink = |on: u64| {
+            draw(&mut pixels, size, 3, None, on);
+            pixels.chunks(4).map(|pixel| pixel[3] as u32).sum::<u32>()
+        };
+        let [none, one, all] = [0, 0b001, 0b111].map(&mut ink);
+        assert!(none < one && one < all);
+        assert_eq!(ink(0), none, "nothing is left of the last picture");
     }
 }

@@ -21,7 +21,7 @@ sealed class Wheel
     readonly Paint paint;
     readonly int stageLayer;
     RectTransform? layer, words;
-    RawImage? ring;
+    Texture2D? drawing;
     Preview? preview;
     Vector2 aim;
     string title = "";
@@ -75,8 +75,11 @@ sealed class Wheel
     {
         layer = Look.Layer("Sona Wheel");
         Look.Box(layer, 0, 0, Look.Width, Look.Height).gameObject.AddComponent<Image>().color = new Color(0, 0, 0, Darkness);
-        ring = Middle(Size);
+        RawImage ring = Middle(Size);
         ring.uvRect = new Rect(0, 1, 1, -1);
+        // It has the pixels of the screen and needs no smaller copies, which would take longer than the drawing.
+        int pixels = Look.Pixels(Size);
+        ring.texture = drawing = new Texture2D(pixels, pixels, TextureFormat.RGBA32, false, false) { hideFlags = HideFlags.DontUnloadUnusedAsset };
         preview = new Preview(paint, stageLayer, Look.Pixels(Size * Inside), Look.Pixels(Size * Inside));
         Middle(Size * Inside).texture = preview.Picture;
         words = Look.Box(layer, 0, 0, 0, 0);
@@ -91,7 +94,7 @@ sealed class Wheel
     {
         Native.sona_wheel_close();
         preview!.Dispose();
-        Object.Destroy(ring!.texture);
+        Object.Destroy(drawing!);
         Object.Destroy(layer!.gameObject);
         layer = null;
     }
@@ -100,8 +103,10 @@ sealed class Wheel
     unsafe bool Draw()
     {
         if (Json.Parse(Marshal.PtrToStringUTF8(Native.sona_wheel_view())!) is not { } view) return false;
-        Object.Destroy(ring!.texture);
-        ring.texture = Wardrobe.Load(*Native.sona_wheel_picture((uint)Look.Pixels(Size)));
+        Native.Image picture = *Native.sona_wheel_picture((uint)drawing!.width);
+        long size = picture.Width * picture.Height * 4L;
+        Buffer.MemoryCopy((void*)picture.Pixels, (void*)drawing.GetWritableImageData(0), size, size);
+        drawing.Apply(false, false);
 
         Look.Clear(words!);
         Entry[] places = Entry.List(view, "places");
