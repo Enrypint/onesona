@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# When a tag moves, only its last place counts.
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   libraries:
     strategy:
@@ -16,7 +21,6 @@ jobs:
           - { os: windows-latest, platform: windows-x64, library: sona_native.dll }
           # An older Linux, so that the library also runs on older ones.
           - { os: ubuntu-22.04, platform: linux-x64, library: libsona_native.so }
-          - { os: macos-latest, platform: macos-arm64, library: libsona_native.dylib }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +57,6 @@ jobs:
       - run: >-
           gh release create $env:GITHUB_REF_NAME --draft --title "Onesona $env:GITHUB_REF_NAME" --notes-file .github/release.md
           "downloads/Onesona.exe#Onesona.exe: the only file you need on Windows"
-          "Onesona_mods_for_manual_install.zip#All mods without the program: for Linux, macOS and installing by hand"
+          "Onesona_mods_for_manual_install.zip#All mods without the program: for Linux and installing by hand"
         env:
           GH_TOKEN: ${{ github.token }}

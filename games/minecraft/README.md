@@ -43,7 +43,7 @@ Your `.sona` files go into the folder behind the button "Open Folder". Minecraft
 ```
 
 `-Pnatives=<folder>` takes finished libraries instead of building one. The folder has one subfolder per platform, such as
-`windows-x64/sona_native.dll`, `linux-x64/libsona_native.so` and `macos-arm64/libsona_native.dylib`.
+`windows-x64/sona_native.dll` and `linux-x64/libsona_native.so`.
 
 ## Where things are
 

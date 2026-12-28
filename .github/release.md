@@ -9,7 +9,7 @@ games and the avatars Pip and Rusk are inside.
 - Players with Onesona see each other's avatars on any server, through [onesona.app](https://onesona.app). You decide who sees yours, and
   a private avatar never leaves your computer: [privacy policy](https://onesona.app/en/privacy/).
 
-On Linux or macOS, or to install by hand, take the archive with all mods. The [guide of each game](https://onesona.app/docs/) says where it
-goes.
+On Linux, or to install by hand, take the archive with all mods. The [guide of each game](https://onesona.app/docs/) says where it goes.
+There is no version for macOS.
 
 Questions are welcome on [Discord](https://discord.gg/hg2jFBYfBM).

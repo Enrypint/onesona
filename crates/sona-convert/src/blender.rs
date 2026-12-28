@@ -156,7 +156,6 @@ pub fn find() -> Option<PathBuf> {
         found.extend(versions);
     }
     found.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|folder| folder.join(name)));
-    found.push("/Applications/Blender.app/Contents/MacOS/Blender".into());
     found.push("/snap/bin/blender".into());
     found.into_iter().find(|path| path.is_file())
 }
