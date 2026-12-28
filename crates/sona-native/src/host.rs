@@ -802,9 +802,19 @@ fn my_toggles(settings: &Settings, avatar: &Avatar) -> Vec<bool> {
         .collect()
 }
 
-/// `SONA_HOME`, or the `Sona` folder in the user's application data.
+/// `SONA_HOME`, or the `Sona` folder in the user's application data. Proton gives every game a Windows of its own, so games there use
+/// the folder of the Linux around them, as all others do.
 pub fn default_home() -> Option<PathBuf> {
-    std::env::var_os("SONA_HOME").map(PathBuf::from).or_else(|| Some(dirs::data_dir()?.join("Sona")))
+    let around_wine = || std::env::var("WINEHOMEDIR").ok().map(|home| linux_data(&home)).filter(|data| data.is_dir());
+    let data = || Some(around_wine().or_else(dirs::data_dir)?.join("Sona"));
+    std::env::var_os("SONA_HOME").map(PathBuf::from).or_else(data)
+}
+
+/// The usual folder for application data below a home that Wine names, such as `\??\Z:\home\robin` or `\??\unix\home\robin`.
+fn linux_data(home: &str) -> PathBuf {
+    let home = home.trim_start_matches(['\\', '?']);
+    let home = home.strip_prefix("unix").map_or(home.to_owned(), |home| format!("Z:{home}"));
+    PathBuf::from(home + r"\.local\share")
 }
 
 #[cfg(test)]
@@ -815,6 +825,13 @@ mod tests {
 
     use super::*;
     use crate::settings::RELAY;
+
+    #[test]
+    fn finds_the_linux_around_wine() {
+        for home in [r"\??\Z:\home\robin", r"\\?\Z:\home\robin", r"\??\unix\home\robin", r"\\?\unix\home\robin"] {
+            assert_eq!(linux_data(home).to_str(), Some(r"Z:\home\robin\.local\share"));
+        }
+    }
 
     /// Ticks until `ready` returns something, as a game would every frame.
     fn wait<T>(host: &mut Host, mut ready: impl FnMut(&mut Host) -> Option<T>) -> T {

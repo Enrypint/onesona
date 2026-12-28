@@ -232,8 +232,12 @@ fn keep_open(settings: &mut Value) {
 /// A path as Windows also understands it, but without the player's name in it.
 fn without_name(path: &Path) -> String {
     let data = std::env::var_os("APPDATA").map(PathBuf::from);
-    let inner = data.and_then(|data| path.strip_prefix(data).ok().map(Path::to_owned));
-    inner.map_or(path.to_owned(), |inner| Path::new("%APPDATA%").join(inner)).display().to_string()
+    if let Some(inner) = data.and_then(|data| path.strip_prefix(data).ok().map(Path::to_owned)) {
+        return Path::new("%APPDATA%").join(inner).display().to_string();
+    }
+    // In Proton it is a folder of the Linux around the game.
+    let names: Vec<_> = path.iter().map(|name| name.to_string_lossy()).skip_while(|name| name != ".local").collect();
+    if names.is_empty() { path.display().to_string() } else { format!("~/{}", names.join("/")) }
 }
 
 /// Offers methods of [`Sona`] to Lua. A bug in one must not take the game down, so panics end in an empty answer.
